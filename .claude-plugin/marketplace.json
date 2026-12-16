@@ -13,8 +13,8 @@
       "source": {
         "source": "github",
         "repo": "modeled-information-format/mif-docs-plugin",
-        "ref": "v0.10.3",
-        "sha": "1622f7e4c4d263ceb8a93b20b71c87cfa8ded34a"
+        "ref": "v0.10.4",
+        "sha": "f4cff20a41e790edeb065a22e680b2d5432a4455"
       },
       "description": "MIF-first documentation skill suite: one skill per document genre (Diataxis, ADR, RFC/PEP, runbook, PRD, Kiro, arc42/C4, changelog) over a MIF L1->L3 floor.",
       "author": {
