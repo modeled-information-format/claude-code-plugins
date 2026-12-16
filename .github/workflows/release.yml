@@ -137,7 +137,7 @@ jobs:
     needs: [meta]
     permissions: { security-events: write, contents: read, actions: read, packages: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-sast-codeql.yml@2b830628985b935875a8d954740f10758868c9ee
+      modeled-information-format/.github/.github/workflows/reusable-sast-codeql.yml@0d1d922afecafee20f87cd6784ed708c58c82c29
     with: { languages: actions, build-mode: none }
   gate-sca:
     needs: [meta]
