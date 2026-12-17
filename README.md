@@ -52,18 +52,19 @@ layered scanning, and marketplace integrity — described in
 ## What this catalog ships
 
 Two externally-sourced plugins, each pinned to an immutable, attestation-verified
-commit:
+commit, and one plugin stored in this repository, `project-standards`:
 
 ```
 .claude-plugin/marketplace.json   # the catalog (name: "modeled-information-format"): Claude Code, Copilot CLI
 .agents/plugins/marketplace.json  # the same plugins at the same commits, for Codex
+plugins/project-standards/        # the plugin stored here, with its tests and evals
 external_plugins/                 # empty placeholder for future git-subdir + sha plugins
 docs/                             # Diátaxis docs (this README links into them)
 ```
 
 `external_plugins/` is reserved for future plugins referenced by `git-subdir`
-plus a 40-char `sha` pin — or a plugin vendored directly inside this repo, via
-a local-path source with no separate sha to pin. See
+plus a 40-char `sha` pin. A plugin stored in this repository goes under `plugins/`,
+with a local-path source and no separate sha to pin. See
 [Registered plugins](docs/reference/registered-plugins.md) for the full
 current catalog.
 

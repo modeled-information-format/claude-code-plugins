@@ -12,11 +12,11 @@ provenance:
     '@type': prov:Activity
   trustLevel: user_stated
   agentVersion: 2.1.208
-modified: '2026-07-14T10:49:51.525Z'
+modified: '2026-12-17T00:00:00Z'
 ---
 # Registered plugins
 
-Every plugin listed here is registered in [`marketplace.json`](https://github.com/modeled-information-format/claude-code-plugins/blob/main/.claude-plugin/marketplace.json) and passed the [attested admission gates](/claude-code-plugins/explanation/attested-marketplace/) before being added to the catalog. **External** plugins (sourced via `github` or `git-subdir`) are additionally SHA-pinned to an immutable, attestation-verified commit; a **vendored, local-path** plugin — one that lives inside this repo — would have no separate source to pin, since it's already version-controlled alongside this catalog.
+Every plugin listed here is registered in [`marketplace.json`](https://github.com/modeled-information-format/claude-code-plugins/blob/main/.claude-plugin/marketplace.json) and passed the [attested admission gates](/claude-code-plugins/explanation/attested-marketplace/) before being added to the catalog. **External** plugins (sourced via `github` or `git-subdir`) are additionally SHA-pinned to an immutable, attestation-verified commit; a **vendored, local-path** plugin — one that lives inside this repo — has no separate source to pin, since it's already version-controlled alongside this catalog.
 
 Codex reads the same plugins, at the same commits, from [`.agents/plugins/marketplace.json`](https://github.com/modeled-information-format/claude-code-plugins/blob/main/.agents/plugins/marketplace.json).
 
@@ -27,7 +27,7 @@ MIF-first documentation skill suite: one skill per document genre (Diataxis, ADR
 | Field | Value |
 | --- | --- |
 | Source | [modeled-information-format/mif-docs-plugin](https://github.com/modeled-information-format/mif-docs-plugin) |
-| Ref | `v0.4.3` |
+| Ref | `v0.11.0` |
 | Category | documentation |
 | License | MIT |
 | Keywords | documentation, mif, adr, diataxis, rfc, runbook, prd, spec |
@@ -44,6 +44,20 @@ In Codex this plugin is named `attested-delivery`, the name in its own manifest,
 | Ref | `v0.1.0` |
 | License | Apache-2.0 |
 | Keywords | slsa, attestation, supply-chain, sigstore, sbom, ci-cd, release-signing |
+
+## project-standards
+
+A project owner's standing decisions as skills: languages, layout, documentation, errors, configuration, testing, security, and releases, with a read-only audit for existing repositories.
+
+Start with `/project-standards:project-start`. The plugin's [decision log](https://github.com/modeled-information-format/claude-code-plugins/blob/main/plugins/project-standards/skills/project-start/references/decisions.md) says which rules the owner decided and which were derived.
+
+| Field | Value |
+| --- | --- |
+| Source | [`plugins/project-standards`](https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/project-standards) in this repository |
+| Version | `0.1.0` |
+| Category | development |
+| License | MIT |
+| Keywords | standards, conventions, scaffolding, rust, typescript, python, security, audit |
 
 ## Adding a plugin
 
