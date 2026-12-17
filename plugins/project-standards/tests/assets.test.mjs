@@ -78,7 +78,7 @@ test("the pin check refuses a tag, a short SHA, no reference, and a folded branc
     assert.equal(status, 1, uses);
     assert.match(stderr, /ci\.yml:[23]: /);
   }
-  assert.equal(pins().status, 2);
+  assert.equal(pins().status, 4);
 });
 
 test("each hook runs the global hook of its name once, before its own checks", () => {
@@ -87,16 +87,73 @@ test("each hook runs the global hook of its name once, before its own checks", (
   mkdirSync(join(root, "bin"));
   const script = (path, text) => writeFileSync(join(root, path), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
   script("bin/just", 'echo "just $*"');
+  script("bin/npm", 'echo "npm $*"');
   writeFileSync(join(root, "gitconfig"), `[core]\n\thooksPath = ${join(root, "global")}\n`);
   const env = { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, GIT_CONFIG_GLOBAL: join(root, "gitconfig") };
-  for (const [hook, own] of [["pre-commit", "just fmt-check lint"], ["pre-merge-commit", "just check"], ["pre-push", "just check"]]) {
+  for (const [hook, own, node] of [
+    ["pre-commit", "just fmt-check lint", "npm run lint"],
+    ["pre-merge-commit", "just check", "npm run check"],
+    ["pre-push", "just check", "npm run check"],
+  ]) {
+    rmSync(join(root, "justfile"), { force: true });
     const path = join(skills, "testing/assets/githooks", hook);
     script(`global/${hook}`, "echo global");
     const ran = spawnSync(path, [], { encoding: "utf8", env, cwd: root });
-    assert.equal(ran.stdout, `global\n${own}\n`, ran.stderr);
+    assert.equal(ran.stdout, `global\n${node}\n`, ran.stderr);
+    writeFileSync(join(root, "justfile"), "");
+    assert.equal(spawnSync(path, [], { encoding: "utf8", env, cwd: root }).stdout, `global\n${own}\n`);
     script(`global/${hook}`, "exit 1");
     assert.equal(spawnSync(path, [], { encoding: "utf8", env, cwd: root }).stdout, "", "a failing global hook must stop the commit");
   }
+});
+
+test("the manifest version is read from each kind of project", () => {
+  const cargo = '[workspace.package] # shared\nedition = "2024"\nversion = "1.2.3"\n\n[workspace.dependencies.core]\nversion = "9.9.9"\n';
+  for (const [name, text, version] of [
+    ["Cargo.toml", cargo, "1.2.3"],
+    ["Cargo.toml", '[dependencies.x]\nversion = "9.9.9"\n\n[package]\nversion = "0.1.0-rc.1"\n', "0.1.0-rc.1"],
+    ["package.json", '{ "version": "2.0.0" }', "2.0.0"],
+    ["pyproject.toml", '[tool.x]\nversion = "9.9.9"\n[project]\nversion = "3.1.0"\n', "3.1.0"],
+    ["Cargo.toml", "[workspace]\n", null],
+    ["README.md", "", null],
+  ]) {
+    const root = mkdtempSync(join(work, "version-"));
+    mkdirSync(join(root, "scripts"));
+    cpSync(join(skills, "releases/assets/manifest-version.sh"), join(root, "scripts/v.sh"));
+    writeFileSync(join(root, name), text);
+    const { status, stdout } = spawnSync("bash", [join(root, "scripts/v.sh")], { encoding: "utf8" });
+    assert.deepEqual([status, stdout], version === null ? [4, ""] : [0, `${version}\n`], text);
+  }
+});
+
+test("a release run by hand from a tag cannot publish", () => {
+  const jobs = asset("releases/assets/release.yml").split(/^ {2}(?=\w+:$)/m);
+  const job = (name) => jobs.find((text) => text.startsWith(`${name}:`));
+  assert.match(job("attest"), /if: github\.event_name == 'push' && startsWith/);
+  assert.match(job("verify"), /needs: attest/);
+  assert.match(job("publish"), /needs: verify/);
+});
+
+test("a Node and a Python repository built from the templates pass the audit", () => {
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const ci = asset("ci-security/assets/ci.yml").replaceAll("<full-sha>", sha);
+  const good = goodFiles();
+  const keep = (pattern) => Object.fromEntries(Object.entries(good).filter(([path]) => !pattern.test(path)));
+  const node = {
+    ...keep(/Cargo|\.py$|pyproject|uv\.lock|justfile|crates|clippy|rustfmt|deny/),
+    ".github/workflows/ci.yml": ci.replace("just check", "npm ci && npm run check"),
+    "package.json": asset("typescript/assets/package.json"),
+    "vitest.config.ts": asset("typescript/assets/vitest.config.ts"),
+    "tsconfig.json": asset("typescript/assets/tsconfig.app.json"),
+  };
+  const python = {
+    ...keep(/Cargo|package|tsconfig|eslint|\.ts$|crates|clippy|rustfmt|deny/),
+    ".github/workflows/ci.yml": ci,
+    justfile: asset("python/assets/justfile"),
+    "pyproject.toml": asset("python/assets/pyproject.toml"),
+    "tests/test_tides.py": "",
+  };
+  for (const files of [node, python]) assert.deepEqual(audit(repoOf(files), { today: "2026-12-16" }).findings, []);
 });
 
 test("a repository built from the templates passes the audit", () => {

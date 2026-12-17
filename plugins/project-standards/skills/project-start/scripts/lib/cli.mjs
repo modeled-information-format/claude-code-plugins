@@ -44,20 +44,19 @@ function parse(args) {
 }
 
 const PROBLEMS = [
-  [UsageError, "usage", "The command line is not valid", 400, 2, "Run with --help to see the options."],
-  [RepoError, "repository-unreadable", "The repository cannot be read", 404, 4, "Name the root folder of a Git repository."],
-  [ExceptionsError, "exceptions-invalid", "The exceptions file is not valid", 400, 4, "Correct the entry named in the message."],
+  [UsageError, "usage", "The command line is not valid", 400, 2, "run with --help to see the options"],
+  [RepoError, "repository-unreadable", "The repository cannot be read", 404, 4, "name the root folder of a Git repository"],
+  [ExceptionsError, "exceptions-invalid", "The exceptions file is not valid", 400, 4, "correct the entry named in the message"],
 ];
 
 function problem(error) {
   const known = PROBLEMS.find(([type]) => error instanceof type);
-  const [, slug, title, status, exitCode, fix] = known ?? [null, "internal", "The audit failed", 500, 70, "Report this with the command you ran."];
+  const [, slug, title, status, exitCode, fix] = known ?? [null, "internal", "The audit failed", 500, 70, "report this with the command you ran"];
   return {
     type: `https://github.com/modeled-information-format/claude-code-plugins/blob/main/plugins/project-standards/skills/project-start/references/audit.md#${slug}`,
     title,
     status,
     detail: error.message,
-    instance: `urn:project-standards-audit:${slug}`,
     exit_code: exitCode,
     retry_after: null,
     suggested_fix: { description: fix, applicability: "unspecified" },

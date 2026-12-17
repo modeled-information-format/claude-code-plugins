@@ -2,7 +2,7 @@
 # <What it does, in one or two sentences. What it deliberately leaves out.>
 #
 # usage: scripts/<name>.sh NAME [BASE]
-# exit:  0 ok, 1 the check failed, 2 usage or a missing tool
+# exit:  0 ok, 1 the check failed, 2 usage, 4 a missing tool or file
 set -euo pipefail
 
 if [ "$#" -lt 1 ]; then
@@ -17,7 +17,7 @@ cd "$root"
 
 command -v jq >/dev/null || {
   echo "<name>: jq is required" >&2
-  exit 2
+  exit 4
 }
 
 work="$(mktemp -d)"

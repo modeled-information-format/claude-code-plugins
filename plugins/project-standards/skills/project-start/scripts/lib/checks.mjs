@@ -46,10 +46,18 @@ export function parseJsonc(text) {
   return JSON.parse(bare.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string) => string ?? ""));
 }
 
+/** Text with YAML, shell, and TOML comments removed, so that a mention is not a use. */
+const uncommented = (text) => text.replace(/(^|\s)#.*$/gm, "$1");
+
+/** The body of a workflow's top-level `on:` block. */
+function triggers(text) {
+  return /^["']?on["']?:(.*(?:\r?\n(?:[ \t].*|[ \t]*))*)/m.exec(uncommented(text))?.[1] ?? "";
+}
+
 const workflows = (repo) => repo.match(/^\.github\/workflows\/[^/]+\.ya?ml$/);
 /** Everything CI can run: workflows, local actions, and the task runner they call. */
 const gateText = (repo) =>
-  [...workflows(repo), ...repo.match(/^\.github\/actions\/.+\.ya?ml$/), "justfile", "package.json"].map((path) => repo.read(path)).join("\n");
+  [...workflows(repo), ...repo.match(/^\.github\/actions\/.+\.ya?ml$/), "justfile", "package.json"].map((path) => uncommented(repo.read(path))).join("\n");
 const records = (repo) => repo.match(/^docs\/decisions\/(?!README\.md$|index\.md$)[^/]+\.md$/);
 const scripts = (repo) => repo.match(/\.(sh|bash)$|^\.githooks\/[^/.]+$/);
 const missing = (repo, path, message) => (repo.has(path) ? [] : [{ path, message }]);
@@ -92,6 +100,14 @@ const STRICT_FLAGS = [
 ];
 const RUST_DENIED = ["unwrap_used", "expect_used", "panic", "todo", "print_stdout", "print_stderr"];
 const MODES = new Set(["tutorial", "how-to", "reference", "explanation"]);
+
+/** Whether a script sets -e, -u, and pipefail, or says in a comment why it omits -e. */
+function isStrict(text) {
+  const set = [...text.matchAll(/^\s*set\s+(-.*)$/gm)].map((found) => found[1]).join(" ");
+  const has = (letter, name) => new RegExp(`(^|\\s)-[A-Za-z]*${letter}|-o\\s+${name}\\b`).test(set);
+  const explained = /^\s*#.*(\s-e\b|errexit)/m.test(text);
+  return /\bpipefail\b/.test(set) && has("u", "nounset") && (has("e", "errexit") || explained);
+}
 
 /** Ecosystem name for Dependabot, and the file that shows it is in use. */
 const ECOSYSTEMS = [
@@ -324,9 +340,9 @@ const checks = [
     run: (repo) =>
       workflows(repo)
         .filter((path) => {
-          const text = repo.read(path);
+          const text = uncommented(repo.read(path));
           // A local action may do the installing, so a workflow that uses one is left alone.
-          return /\bnpm (test|run)\b/.test(text) && !/\bnpm (ci|install)\b|uses:\s*\.\//.test(text);
+          return /\bnpm (test|run)\b/.test(text) && !/\bnpm ci\b|uses:\s*\.\//.test(text);
         })
         .map((path) => ({ path, message: "npm scripts run, but nothing installs their packages with npm ci" })),
   },
@@ -410,7 +426,7 @@ const checks = [
     level: "required",
     run: (repo) =>
       workflows(repo)
-        .filter((path) => /^\s{2}release:\s*$/m.test(repo.read(path)) && /gh release upload/.test(repo.read(path)))
+        .filter((path) => /\brelease\b/.test(triggers(repo.read(path))) && /gh release upload/.test(repo.read(path)))
         .map((path) => ({ path, message: "files are uploaded after the release is public; start from the tag and publish last" })),
   },
   {
@@ -470,16 +486,20 @@ const checks = [
     level: "required",
     when: hasTypeScript,
     run: (repo) =>
-      repo.match(/(^|\/)tsconfig\.json$/).flatMap((path) => {
+      repo.match(/(^|\/)tsconfig[^/]*\.json$/).flatMap((path) => {
         let config;
         try {
           config = parseJsonc(repo.read(path));
         } catch {
           return [{ path, message: "the file is not valid JSON" }];
         }
-        // A config that extends another, or only lists references, may set them there.
-        if (config.extends || config.references) return [];
-        const off = STRICT_FLAGS.filter((flag) => config.compilerOptions?.[flag] !== true);
+        // A config that extends another, or lists references, may set them there, so
+        // only a flag that it turns off itself counts.
+        const elsewhere = Boolean(config.extends || config.references);
+        const off = STRICT_FLAGS.filter((flag) => {
+          const value = config.compilerOptions?.[flag];
+          return elsewhere ? value === false : value !== true;
+        });
         return off.length > 0 ? [{ path, message: `flags not on: ${off.join(", ")}` }] : [];
       }),
   },
@@ -549,7 +569,7 @@ const checks = [
       // A file in lib/ is sourced, and must not change its caller's options.
       scripts(repo)
         .filter((path) => !/(^|\/)lib\//.test(path))
-        .filter((path) => /^#!.*\bbash\b/.test(repo.read(path)) && !/^set -(euo|uo) pipefail/m.test(repo.read(path)))
+        .filter((path) => /^#!.*\bbash\b/.test(repo.read(path)) && !isStrict(repo.read(path)))
         .map((path) => ({ path, message: "the script does not set -euo pipefail" })),
   },
   {
@@ -563,7 +583,7 @@ const checks = [
           .read(path)
           .split(/\r?\n/)
           .flatMap((line, index) =>
-            /\b(test|pytest|lint|clippy|ruff|mypy|check|audit)\b.*\|\|\s*(true|echo|:)(\s|"|$)/.test(line) && !/^\s*#/.test(line)
+            /\b(test(?!\s+(?:-[a-zA-Z]\s|["$!]))|pytest|lint|clippy|ruff|mypy|check|audit)\b.*\|\|\s*(true|echo|:)(\s|"|$)/.test(line) && !/^\s*#/.test(line)
               ? [{ path, line: index + 1, message: `this step hides its own failure: ${line.trim()}` }]
               : [],
           ),

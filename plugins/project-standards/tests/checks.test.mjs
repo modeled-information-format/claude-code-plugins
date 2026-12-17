@@ -33,6 +33,7 @@ const BROKEN = [
   }, /single `check`/],
   ["layout-gitignore", "no ignore file", without(".gitignore"), /gitignore/],
   ["ci-install", "scripts with no install", set(".github/workflows/t.yml", "permissions: {}\nrun: npm test\n"), /npm ci/],
+  ["ci-install", "npm install in place of npm ci", set(".github/workflows/t.yml", "permissions: {}\n# npm ci\nrun: npm install && npm test\n"), /npm ci/],
   ["tests-present", "no tests", without("tests/tide-table.test.ts"), /no tests/],
   ["layout-env-file", "an environment file", set("app/.env", "X=1\n"), /not ignored/],
   ["docs-changelog", "no changelog", without("CHANGELOG.md"), /no CHANGELOG/],
@@ -56,6 +57,7 @@ const BROKEN = [
   ["ci-pins", "a folded branch", set(".github/workflows/b.yml", "permissions: {}\njobs:\n  a:\n    uses: >-\n      o/r/.github/workflows/x.yml@main\n"), /@main/],
   ["ci-permissions", "no permissions", replace(CI, "permissions:", "other:"), /permissions/],
   ["ci-actionlint", "no actionlint", replace(CI, "actionlint", "true"), /actionlint/],
+  ["ci-actionlint", "actionlint only in a comment", replace(CI, "run: actionlint", "run: true # actionlint"), /actionlint/],
   ["ci-secret-scan", "no secret scan", replace(CI, "gitleaks git", "true"), /secrets/],
   ["ci-shellcheck", "no ShellCheck", replace(CI, "shellcheck", "true"), /ShellCheck/],
   ["ci-dependabot", "no Dependabot", without(".github/dependabot.yml"), /no Dependabot/],
@@ -74,6 +76,8 @@ const BROKEN = [
   ["rust-lints", "a crate outside the lints", set("crates/tidepool-core/Cargo.toml", "[package]\n"), /inherit/],
   ["rust-files", "no deny.toml", without("deny.toml"), /deny\.toml/],
   ["ts-strict", "a flag off", replace("tsconfig.json", '"noUnusedLocals": true,', ""), /noUnusedLocals/],
+  ["ts-strict", "a flag turned off in an extending file", set("tsconfig.app.json", '{ "extends": "./tsconfig.json", "compilerOptions": { "strict": false } }'), /flags not on: strict$/],
+  ["ts-strict", "a loose file with another name", set("tsconfig.app.json", "{}"), /strict/],
   ["ts-strict", "a broken file", set("tsconfig.json", "{"), /not valid JSON/],
   ["node-package", "a caret", replace("package.json", "4.0.0", "^4.0.0"), /vitest/],
   ["node-package", "CommonJS", replace("package.json", '"module"', '"commonjs"'), /module/],
@@ -96,6 +100,7 @@ const BROKEN = [
     delete files["uv.lock"];
   }, /ruff|uv\.lock/],
   ["shell-strict", "no strict mode", set("scripts/build.sh", "#!/bin/bash\n"), /pipefail/],
+  ["shell-strict", "no -e and no reason", set("scripts/build.sh", "#!/bin/bash\nset -uo pipefail\n"), /pipefail/],
   ["step-cannot-fail", "a hidden failure", replace(CI, "just check", "pytest || echo none"), /hides its own failure: - run: pytest/],
   ["coverage-threshold", "no threshold", replace("justfile", "--fail-under-lines 90", ""), /threshold/],
   ["plugin-overrides", "overrides in a plugin", (files) => {
@@ -145,6 +150,24 @@ test("tests inside a Rust source file count", () => {
 
 test("an example environment file is allowed", () => {
   assert.equal(audit(repoOf({ ...goodFiles(), ".env.example": "" }), { today }).required, 0);
+});
+
+test("a job named release is not a release trigger", () => {
+  const text = "on:\n  push:\n    tags: [v*]\n\npermissions: {}\njobs:\n  release:\n    run: gh release upload\n";
+  assert.equal(audit(repoOf({ ...goodFiles(), ".github/workflows/r.yml": text }), { today }).required, 0);
+});
+
+test("other ways to write strict mode count", () => {
+  for (const line of ["set -Eeuo pipefail", "set -o errexit -o nounset -o pipefail", "# Without -e: it counts failures.\nset -uo pipefail", "set -eu\nset -o pipefail"]) {
+    const files = { ...goodFiles(), "scripts/build.sh": `#!/bin/bash\n${line}\n` };
+    assert.equal(audit(repoOf(files), { today }).required, 0, line);
+  }
+});
+
+test("a shell test that may fail is not a hidden failure", () => {
+  const files = goodFiles();
+  files.justfile += "\nclean:\n    test -f x || true\n";
+  assert.equal(audit(repoOf(files), { today }).required, 0);
 });
 
 test("a tsconfig that extends another is not judged by itself", () => {

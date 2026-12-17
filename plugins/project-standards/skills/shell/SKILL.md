@@ -14,7 +14,7 @@ Start from [assets/script.sh](assets/script.sh).
 - `#!/usr/bin/env bash` and `set -euo pipefail`. Drop `-e` only in a script that
   must continue after failures and count them, and say so in the header.
 - A header comment: what it does, what it leaves out, usage, exit codes.
-- Exit 2 for a usage error or missing tool, 1 for a failed check. Errors go to
+- Exit 2 for a usage error, 4 for a missing tool or file, 1 for a failed check. Errors go to
   standard error, prefixed with the script's name.
 - Quote every expansion. `local` in functions. `printf` for data.
 - **Work on macOS as shipped:** bash 3.2 and BSD tools. No associative arrays,
@@ -24,7 +24,8 @@ Start from [assets/script.sh](assets/script.sh).
 - JSON through `jq` with `--arg`, YAML through `yq`. Never by text matching.
 - Read lines with `while IFS= read -r line; do ...; done < <(command)`.
 - **ShellCheck blocks the build.** Justify each `disable` on the line above it.
-- Never hide a failure with `|| true` or `|| echo`.
+- Never hide a failure with `|| true` or `|| echo`. The one use for `|| true` is a
+  command whose empty answer is normal and handled on the next line.
 - Never pipe a download into a shell. Download, verify the checksum, then run.
 - In a workflow, pass `${{ }}` values in through `env:` and quote them.
 - Logic worth testing goes in `scripts/lib/*.sh`, with functions that tests

@@ -8,6 +8,9 @@ import { join } from "node:path";
 /** Folders that hold other people's code or build output. */
 const SKIPPED = /(^|\/)(node_modules|vendor|target|dist|\.venv)\//;
 
+/** A repository's own Git settings can name a program to run. Never run it. */
+const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+
 /** The repository cannot be read. `message` says why and what to do. */
 export class RepoError extends Error {
   constructor(message) {
@@ -23,7 +26,7 @@ export function openRepo(root) {
   }
   let listed;
   try {
-    listed = execFileSync("git", ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+    listed = execFileSync("git", [...SAFE_GIT, "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
       encoding: "utf8",
       maxBuffer: 256 * 1024 * 1024,
       stdio: ["ignore", "pipe", "ignore"],
@@ -34,16 +37,30 @@ export function openRepo(root) {
   // A file deleted but not yet committed is still listed, so check each one. A
   // symbolic link counts as present but is never read: it may lead outside.
   const files = [...new Set(listed.split("\0"))]
-    .filter((path) => path !== "" && !SKIPPED.test(path) && present(join(root, path)))
+    .filter((path) => path !== "" && !SKIPPED.test(path) && readable(path, () => present(join(root, path))))
     .sort();
   return makeRepo(files, (path) => {
     const full = join(root, path);
-    return lstatSync(full).isFile() ? readFileSync(full, "utf8") : "";
+    return readable(path, () => (lstatSync(full).isFile() ? readFileSync(full, "utf8") : ""));
   });
 }
 
 function present(path) {
-  return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  try {
+    return lstatSync(path, { throwIfNoEntry: false }) !== undefined;
+  } catch (error) {
+    // A folder in the path was replaced by a file, so the path is gone.
+    if (error.code === "ENOTDIR") return false;
+    throw error;
+  }
+}
+
+function readable(path, read) {
+  try {
+    return read();
+  } catch (error) {
+    throw new RepoError(`cannot read '${path}' (${error.code}); check its permissions`);
+  }
 }
 
 /** A repository view over a file list and a reader. Tests pass a plain map. */

@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -140,6 +140,30 @@ test("ignored and deleted files are not read, and links are not followed", () =>
   symlinkSync(join(root, "secret.txt"), join(root, "link.sh"));
   const { findings } = JSON.parse(run([root]).stdout);
   assert.deepEqual(findings.filter((finding) => ["shell-strict", "layout-env-file"].includes(finding.check)), []);
+});
+
+test("a program named in the repository's Git settings is not run", () => {
+  const root = folder("fsmonitor", { "README.md": "" });
+  const marker = join(work, "ran");
+  execFileSync("git", ["-C", root, "config", "core.fsmonitor", `touch ${marker}; echo`]);
+  run([root]);
+  assert.equal(existsSync(marker), false);
+});
+
+test("a tracked folder that became a file counts as deleted", () => {
+  const root = folder("swapped", { "a/b.sh": "#!/bin/bash\n" });
+  execFileSync("git", ["-C", root, "add", "."]);
+  rmSync(join(root, "a"), { recursive: true });
+  writeFileSync(join(root, "a"), "");
+  assert.equal(run([root]).code, 1);
+});
+
+test("a file that cannot be read is an input problem", { skip: process.getuid?.() === 0 }, () => {
+  const root = folder("locked", { "README.md": "", LICENSE: "MIT License\n" });
+  chmodSync(join(root, "LICENSE"), 0o000);
+  const { code, stderr } = run([root]);
+  assert.equal(code, 4);
+  assert.match(JSON.parse(stderr).detail, /'LICENSE'/);
 });
 
 test("the script itself runs", () => {

@@ -1,6 +1,6 @@
 ---
 # A pushed version tag is the release: build, attest, verify, then publish.
-# Running it by hand is a dry run: it builds, and publishes nothing.
+# Running it by hand, even from a tag, is a dry run: it publishes nothing.
 name: release
 
 "on":
@@ -26,7 +26,14 @@ jobs:
           TAG: ${{ github.ref_name }}
         # Fails when the tag differs from the manifest version, or when
         # CHANGELOG.md has no text under the heading for this version.
-        run: scripts/release-notes.sh "${TAG#v}"
+        run: |
+          set -euo pipefail
+          version="$(scripts/manifest-version.sh)"
+          if [ "$version" != "${TAG#v}" ]; then
+            echo "::error::the tag is $TAG but the manifest says $version" >&2
+            exit 1
+          fi
+          scripts/release-notes.sh "$version"
       # Build into dist/ reproducibly, with an SBOM and checksums.txt. For several
       # platforms, make this a matrix and gather the files in one later job.
       - uses: actions/upload-artifact@<full-sha> # vX.Y.Z
@@ -36,7 +43,7 @@ jobs:
           if-no-files-found: error
 
   attest:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
     permissions:

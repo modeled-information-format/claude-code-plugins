@@ -14,11 +14,9 @@ add scaffolding nobody asked for.
 
 ## Set up
 
-Copy [assets/pyproject.toml](assets/pyproject.toml). Then the gate is:
-
-```bash
-uv run ruff format --check . && uv run ruff check . && uv run mypy . && uv run pytest
-```
+Copy [assets/pyproject.toml](assets/pyproject.toml) and
+[assets/justfile](assets/justfile). The gate is `just check`: ruff format and lint,
+mypy, pytest with coverage, and the workflow and script checks.
 
 - uv with a committed `uv.lock`. Python 3.11 or later as the floor; test the
   floor and the current release in CI. Do not raise the floor of an existing script by

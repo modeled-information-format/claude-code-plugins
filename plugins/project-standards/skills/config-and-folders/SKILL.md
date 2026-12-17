@@ -41,7 +41,8 @@ command line  >  project file (only if there is one)  >  user file  >  built-in
 working on it should share it: ignore patterns, accepted exceptions. Preferences
 such as output format belong to the user. When there is one, it is
 `.config/<tool>/config.toml` at the project root. Search upward from the working
-folder, stop at the home folder, and never guess a sibling project.
+folder, stop at the home folder, and never guess a sibling project. A tool with
+no dependencies, in a language that cannot read TOML, may use JSON there.
 
 ## The user file
 

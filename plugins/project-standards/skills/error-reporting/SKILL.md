@@ -16,11 +16,10 @@ JSON. Both come from the same value, so they cannot disagree.
   "title": "Configuration is not valid",
   "status": 400,
   "detail": "unknown key 'formt' in /home/ana/.config/tool/config.toml",
-  "instance": "urn:tool:config-invalid",
   "exit_code": 4,
   "retry_after": null,
   "suggested_fix": {
-    "description": "Rename 'formt' to 'format', or remove the line.",
+    "description": "rename 'formt' to 'format', or remove the line",
     "applicability": "maybe_incorrect"
   },
   "code_actions": []
@@ -29,7 +28,7 @@ JSON. Both come from the same value, so they cannot disagree.
 
 ```
 Error: unknown key 'formt' in /home/ana/.config/tool/config.toml
-  Fix: rename 'formt' to 'format', or remove the line.
+  Fix: rename 'formt' to 'format', or remove the line
 ```
 
 **A single script** with no documentation of its own needs only the second form,
@@ -43,7 +42,7 @@ for anything that other programs call or that has reference pages.
 | `title` | The same for every occurrence of the type |
 | `status` | The closest HTTP status, even in a command-line tool |
 | `detail` | This occurrence. Exactly the error's own message |
-| `instance` | `urn:<tool>:<slug>` |
+| `instance` | Only when this occurrence has an id that can be looked up, such as a request id in the log: `urn:<tool>:<slug>:<id>`. RFC 9457 defines it as one occurrence, so never the same value for a whole type |
 | `exit_code` | From the table in `cli-design` |
 | `retry_after` | Always present: seconds, or null when retrying will not help |
 | `suggested_fix` | What to do, with `applicability`: `machine_applicable`, `maybe_incorrect`, `has_placeholders`, or `unspecified` |

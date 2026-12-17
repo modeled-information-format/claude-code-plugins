@@ -2,7 +2,8 @@
 
 The audit reads the files Git knows about: tracked ones, and new ones that are
 not ignored. It skips `node_modules`, `vendor`, `target`, `dist`, and `.venv`. It
-runs no project code and makes no network request.
+runs no project code, not even a program named in the repository's Git settings,
+and makes no network request.
 
 ## Checks
 
@@ -13,7 +14,7 @@ lockfile, for example, needs a dependency scan.
 | Check | Level | Finds |
 |---|---|---|
 | `step-cannot-fail` | required | A test or lint step followed by `\|\| true` or `\|\| echo` |
-| `ci-install` | required | A workflow that runs npm scripts without installing packages |
+| `ci-install` | required | A workflow that runs npm scripts without `npm ci` |
 | `tests-present` | required | Code with no tests |
 | `layout-env-file` | required | An environment file that Git does not ignore |
 | `ci-pins` | required | An action not pinned to a full commit SHA, folded references included |
@@ -47,12 +48,12 @@ lockfile, for example, needs a dependency scan.
 | `rust-workspace` | required | Not a virtual workspace, another edition, or no `rust-version` |
 | `rust-lints` | required | `unsafe` not forbidden, lints not denied, or a crate that does not inherit them |
 | `rust-files` | required | No `Cargo.lock`, `clippy.toml`, `rustfmt.toml`, or `deny.toml` |
-| `ts-strict` | required | A strict flag that is off in a `tsconfig.json` that extends nothing |
+| `ts-strict` | required | A strict flag that is off in any `tsconfig*.json`, or turned off in one that extends another |
 | `node-package` | required | Not ESM, no `engines.node`, inexact versions, or no lockfile |
 | `ts-lint` | required | TypeScript without an ESLint configuration |
 | `ts-file-names` | advice | `.ts` files in `src` or `tests` named in camelCase |
 | `python-tools` | required | Python without ruff, strict mypy, or `uv.lock` |
-| `shell-strict` | required | A bash script without `set -euo pipefail` |
+| `shell-strict` | required | A bash script without `set -euo pipefail`, or without `-e` and no comment that says why |
 | `plugin-overrides` | required | npm `overrides` beside a Claude Code plugin manifest |
 
 The audit does not check repository settings on GitHub, whether a pinned SHA
@@ -62,7 +63,8 @@ anything useful, or whether documentation is true.
 ## Exceptions
 
 When a project differs on purpose, record it in
-`.config/project-standards/exceptions.json`:
+`.config/project-standards/exceptions.json` (JSON, because the audit has no
+dependencies and Node.js cannot read TOML):
 
 ```json
 {
@@ -101,7 +103,8 @@ Exit 2. An unknown option, format, or check prefix, or more than one repository.
 
 ### repository-unreadable
 
-Exit 4. The folder does not exist or is not a Git repository.
+Exit 4. The folder does not exist, is not a Git repository, or holds a file that
+cannot be read.
 
 ### exceptions-invalid
 

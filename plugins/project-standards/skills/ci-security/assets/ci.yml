@@ -37,7 +37,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      # Gitleaks over the history, then TruffleHog, which fails on a live secret.
+      # Install gitleaks and trufflehog first, at exact versions with verified
+      # checksums. Gitleaks reads the history; TruffleHog fails on a live secret.
       - run: gitleaks git --redact
       - run: trufflehog git file://. --only-verified --fail
 
@@ -47,7 +48,31 @@ jobs:
       - uses: actions/checkout@<full-sha> # vX.Y.Z
         with:
           persist-credentials: false
+      # Install osv-scanner first, in the same way.
       - run: osv-scanner scan source --recursive .
+
+  dependency-review:
+    # Needs a paid feature on a private repository, like code-scanning below.
+    if: ${{ github.event_name == 'pull_request' && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@<full-sha> # vX.Y.Z
+        with:
+          fail-on-severity: high
+
+  decisions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: modeled-information-format/structured-madr@<full-sha> # vX.Y.Z
+        with:
+          path: docs/decisions
+          strict: "true"
 
   code-scanning:
     # Needs a paid feature on a private repository. Leave this job out until the

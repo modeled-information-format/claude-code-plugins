@@ -9,8 +9,15 @@ argument-hint: "<the package, file, or task>"
 ## Set up
 
 Copy from [assets/](assets/): `package.json`, `eslint.config.mjs`,
-`vitest.config.ts`, and one tsconfig: `tsconfig.app.json` for code a bundler
-builds, `tsconfig.node.json` for a Node server or library.
+`vitest.config.ts`, `esbuild.config.mjs`, and one tsconfig, saved as
+`tsconfig.json`: `tsconfig.app.json` for code a bundler builds,
+`tsconfig.node.json` for a Node server or library. Then install the tools, which
+writes their exact versions:
+
+```bash
+npm install --save-dev --save-exact 'typescript@<6.1' typescript-eslint eslint \
+  @eslint/js vitest @vitest/coverage-v8 esbuild @types/node
+```
 
 - **Node: the current active LTS, looked up when the project starts** (26 in
   December 2026; `https://nodejs.org/dist/index.json` lists them). Put that

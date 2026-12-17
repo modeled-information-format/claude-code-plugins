@@ -67,5 +67,5 @@ passes both ways shows nothing about the plugin.
   the marketplace keeps, under the name in its manifest.
 - Keep the version the same everywhere it is written.
 - Pin an outside plugin in a marketplace to a full commit SHA. **A plugin stored
-  inside the marketplace repository is live as soon as its entry reaches the
-  default branch**, so hold the entry until the owner approves the release.
+  inside the marketplace repository can be installed by anyone as soon as its entry
+  reaches the default branch**, so hold the entry until the owner approves the release.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Print the CHANGELOG.md section of one version, to use as release notes. Fails
-# when the section is missing or empty. Compare the manifest's version here too;
-# how to read it depends on the project, so that part is left out.
+# when the section is missing or empty. manifest-version.sh gives the version
+# that the project itself declares.
 #
 # usage: scripts/release-notes.sh X.Y.Z
 # exit:  0 ok, 1 no entry for the version, 2 usage

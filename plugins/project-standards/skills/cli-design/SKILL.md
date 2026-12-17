@@ -35,7 +35,7 @@ results, standard error for errors.
 
 | Outcome | Standard output | Standard error | Code |
 |---|---|---|---|
-| The command ran | Its result | Nothing, or log lines | 0, 1, or 3 |
+| The command ran | Its result | Nothing, or log lines | 0 or 1 |
 | The command stopped | Nothing | One problem (see `error-reporting`) | The problem's code |
 
 JSON output is one document, with fields documented and only ever added within a
@@ -49,7 +49,7 @@ major version. Pretty output may change at any time.
 | 1 | findings | It ran, and found something the caller should look at |
 | 2 | usage | Wrong command, flag, or value |
 | 3 | refused | It understood and declined, for example to overwrite |
-| 4 | input | A file, document, or configuration is missing or invalid |
+| 4 | input | A file, configuration, or program it needs is missing or invalid |
 | 5 | target | Another system failed or said no |
 | 70 | internal | A bug |
 

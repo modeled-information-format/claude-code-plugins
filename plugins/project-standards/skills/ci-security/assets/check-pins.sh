@@ -3,14 +3,14 @@
 # `uses: >-` too. It does not prove that the SHA exists upstream.
 #
 # usage: scripts/check-pins.sh [FOLDER]
-# exit:  0 every action is pinned, 1 one is not, 2 nothing to check
+# exit:  0 every action is pinned, 1 one is not, 4 there is nothing to check
 set -euo pipefail
 
 cd "${1:-.}"
 files="$(find .github -type f \( -name '*.yml' -o -name '*.yaml' \) 2>/dev/null | sort || true)"
 if [ -z "$files" ]; then
   echo "check-pins: there are no workflows in .github" >&2
-  exit 2
+  exit 4
 fi
 
 bad="$(while IFS= read -r file; do

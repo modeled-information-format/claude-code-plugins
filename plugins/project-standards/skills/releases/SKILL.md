@@ -30,8 +30,9 @@ runbook lists it as the next step.
 5. Verify from a clean folder with the commands in `SECURITY.md`. A green
    pipeline is not the acceptance test.
 
-Start from [assets/release.yml](assets/release.yml) and
-[assets/release-notes.sh](assets/release-notes.sh).
+Start from [assets/release.yml](assets/release.yml), and copy
+[release-notes.sh](assets/release-notes.sh) and
+[manifest-version.sh](assets/manifest-version.sh), which it calls, to `scripts/`.
 
 ## The workflow
 
