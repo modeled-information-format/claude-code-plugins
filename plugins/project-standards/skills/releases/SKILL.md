@@ -1,0 +1,62 @@
+---
+name: releases
+description: The owner's release standard - signed tags, Semantic Versioning, changelog gate, build, attest, verify, then publish, immutable releases, SBOM and provenance, and the explicit approval that every publish needs. Use whenever preparing, versioning, tagging, or publishing anything, writing or editing a release or deploy workflow, bumping a version, publishing to a registry, or when the user says ship, cut, release, publish, or deploy.
+argument-hint: "<the version to prepare, or the release workflow to review>"
+---
+
+# Releases
+
+## Approval comes first
+
+Only the owner decides that something is released. Before pushing a tag,
+publishing a package, or starting a deploy, ask in plain words and wait for a
+yes to exactly that: the tag, the commit, whether it is signed, and that
+publishing cannot be undone.
+
+"When it's ready", "finalize it", and an earlier yes are not approval. They mean
+prepare it and report. Never start a deploy nobody asked for, even where a
+runbook lists it as the next step.
+
+## The tag is the release
+
+1. Read the release workflow first: what triggers it and what it publishes. If
+   it disagrees with a runbook, the workflow is right; fix the runbook.
+2. Open a pull request titled `chore(release): vX.Y.Z` that moves `[Unreleased]`
+   into a dated section and updates every place the version is written. Merge it.
+3. After the owner's yes, push one signed, annotated tag on that commit:
+   `git tag -s vX.Y.Z -m "vX.Y.Z" <commit>`.
+4. The workflow publishes. **Never run `gh release create` by hand as well.** The
+   release is immutable, so one made by hand stays empty for good.
+5. Verify from a clean folder with the commands in `SECURITY.md`. A green
+   pipeline is not the acceptance test.
+
+Start from [assets/release.yml](assets/release.yml) and
+[assets/release-notes.sh](assets/release-notes.sh).
+
+## The workflow
+
+- Build, attest, verify, publish, each needing the one before. Nothing
+  unattested is ever public.
+- Attest SLSA provenance and a CycloneDX SBOM for every file, signed keylessly.
+- `verify` counts the files, so a partial set cannot be published.
+- Draft the release, upload everything, then publish. A leftover draft is
+  replaced; a published release stops the run.
+- **The release fails without a changelog entry** for its version. That entry is
+  the release notes, not a generated commit list.
+- It also fails when the tag and the manifest version differ.
+- Run by hand, it is a dry run. Do one before the first real tag.
+- Archives are reproducible, with one `checksums.txt`.
+- If there is a documentation site, deploy it here, after publishing.
+
+## Versions
+
+Semantic Versioning. Below 1.0, a minor version may break; say so in the entry.
+One version for a whole workspace. A tag with `-` in it is a prerelease.
+
+A published version never changes. Fix forward with a new one; never re-run a
+release for an existing tag, and never edit a released schema or snapshot.
+Release upstream first, then update what depends on it.
+
+Follow the platform where it has its own form: Obsidian plugins use a bare
+`1.2.3`, a GitHub Action also keeps a moving `v1`, and a Claude Code plugin that
+others depend on needs `<name>--vX.Y.Z`.

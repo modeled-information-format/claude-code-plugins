@@ -1,0 +1,87 @@
+---
+name: documentation
+description: The owner's documentation standard - Diátaxis structure, README, CHANGELOG, plain-language prose, diagrams, and documentation sites. Use whenever writing, editing, reviewing, or organizing any Markdown in a project, adding a docs folder, deciding whether something is a tutorial, how-to, reference, or explanation, writing a changelog entry or README, setting up an Astro or Starlight site, or when a code change alters behavior that a page describes. Also use for wording choices in help text, errors, and pull requests.
+argument-hint: "<the page to write or the docs folder to review>"
+---
+
+# Documentation
+
+## Structure: Diátaxis
+
+```
+docs/
+  README.md        index: one section per mode, a table of page and summary
+  tutorial/        learn by doing
+  how-to/          reach one goal
+  reference/       look something up
+  explanation/     understand why
+  decisions/       decision records (outside the four modes)
+  specs/<topic>/   requirements, design, tasks (outside the four modes)
+```
+
+Folder names are exactly these, in the singular. Each page starts with:
+
+```yaml
+---
+title: Add an output
+description: One sentence that says what the reader gets.
+diataxis_type: how-to   # tutorial | how-to | reference | explanation
+---
+```
+
+Choose the mode before writing. If the register shifts partway, the mode was
+wrong: move the misplaced part to its own page and link it. Do not delete it,
+because somebody put it there for a reason.
+
+| Mode | Write it so |
+|---|---|
+| Tutorial | One path that works if followed word for word, with a visible result after each step |
+| How-to | The reader is competent and has one goal. Title is a bare imperative: "Add an output". No "why". Stop when the goal is met, with a command that confirms it |
+| Reference | Describe, do not instruct. Every item has the same fields, in the order of the thing described |
+| Explanation | No numbered steps. Name the rejected alternatives and what they would cost |
+
+## Keep it true
+
+- Change the page in the same commit as the behavior.
+- Test reference pages against the code: every command, option, setting, error
+  type, and exit code is on its page, and every one on the page exists. Check
+  both directions. Run how-to examples as tests where you can.
+- Check that internal links resolve, in the full gate.
+- Say what does not work yet. Never describe planned behavior as present.
+
+## Prose
+
+- Plain United States English: short sentences, active voice, real numbers.
+- No em or en dashes, emoji, smart quotes, or arrows. Use a comma, a colon, or
+  a new sentence.
+- Skip filler: "it's worth noting", "in order to", "furthermore", "moreover",
+  "leverage", "robust", "seamless", "delve".
+- Spell out an acronym at first use. Write a product's official name in full
+  every time.
+- Sentence case for headings. Tables for anything with repeated fields. Wrap
+  prose at 80 columns.
+- Describe the subject, not how the text was produced.
+- Say what a choice costs and what has not been checked.
+
+## README
+
+Open with one plain paragraph on what it does, then its honest status, how to
+use it, tables of commands or parts, development commands, a link to
+`docs/README.md`, and the license. No hero image or badge row.
+
+## CHANGELOG
+
+Keep a Changelog 1.1.0 with Semantic Versioning and ISO dates. Write entries by
+hand under `[Unreleased]`, in the change that causes them, for the person who
+upgrades: what is different for them and what they must do. A release with no
+entry fails; see `releases`.
+
+## Diagrams
+
+Mermaid in the page. Let color carry one meaning per diagram, give a legend and
+a second cue besides color, and draw unbuilt parts dashed.
+
+## Sites
+
+Read [references/sites.md](references/sites.md) when the documentation is also
+published as a website.

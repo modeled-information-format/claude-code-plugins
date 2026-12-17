@@ -1,0 +1,68 @@
+// Holds the plugin's text to its own rules: links, names, lists, and wording.
+
+import assert from "node:assert/strict";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { CHECKS, frontMatter, topKeys } from "../skills/project-start/scripts/lib/checks.mjs";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const read = (path) => readFileSync(join(root, path), "utf8");
+const skills = readdirSync(join(root, "skills")).sort();
+const textFiles = readdirSync(root, { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile() && /\.(md|mjs|json|ya?ml|toml|sh)$|justfile$/.test(entry.name))
+  .map((entry) => relative(root, join(entry.parentPath, entry.name)))
+  .filter((path) => !path.startsWith("evals/results/"));
+const markdown = textFiles.filter((path) => path.endsWith(".md"));
+
+test("each skill is named after its folder and says when to use it", () => {
+  for (const skill of skills) {
+    const keys = topKeys(frontMatter(read(`skills/${skill}/SKILL.md`)));
+    assert.equal(keys.get("name"), skill);
+    assert.match(keys.get("description"), /\bUse (when|whenever|at|before)\b/, skill);
+    assert.match(read(`skills/${skill}/SKILL.md`), /^argument-hint: ".*[<[].+[>\]]"$/m, `${skill}: no quoted argument-hint`);
+    assert.ok(keys.get("description").length <= 1024, `${skill}: the description is over 1024 characters`);
+    assert.ok(read(`skills/${skill}/SKILL.md`).split("\n").length <= 160, `${skill}: SKILL.md is too long`);
+  }
+});
+
+test("the entry skill and the README name every skill, and no other", () => {
+  const card = read("skills/project-start/SKILL.md").split("## The card")[1].split("\n## ")[0];
+  const named = [...card.matchAll(/^\|.*\|([^|]+)\|$/gm)].flatMap((row) => [...row[1].matchAll(/`([a-z-]+)`/g)].map((found) => found[1]));
+  assert.deepEqual([...new Set(named)].sort(), skills.filter((skill) => skill !== "project-start"));
+  const table = read("README.md").split("| Area | Skills |")[1].split("\n\n")[0];
+  assert.deepEqual([...table.matchAll(/`([a-z-]+)`/g)].map((found) => found[1]).sort(), skills);
+});
+
+test("the audit reference lists every check with its level, and no other", () => {
+  const rows = [...read("skills/project-start/references/audit.md").matchAll(/^\| `([a-z-]+)` \| (required|advice) \|/gm)];
+  assert.deepEqual(rows.map((row) => [row[1], row[2]]), CHECKS.map((check) => [check.id, check.level]));
+});
+
+test("each check points at a skill that exists", () => {
+  for (const check of CHECKS) assert.ok(skills.includes(check.skill), `${check.id} names ${check.skill}`);
+});
+
+test("every relative link opens a file", () => {
+  for (const path of markdown) {
+    for (const [, target] of read(path).matchAll(/\]\((?!https?:|#)([^)#\s]+)/g)) {
+      assert.ok(existsSync(join(root, dirname(path), target)), `${path} links to ${target}`);
+    }
+  }
+});
+
+test("the text follows its own prose rules", () => {
+  for (const path of textFiles) {
+    const found = /[\u2013\u2014\u2018\u2019\u201c\u201d\u2026\u2190-\u21ff]|\p{Extended_Pictographic}/u.exec(read(path));
+    assert.equal(found, null, `${path} contains '${found?.[0]}'`);
+  }
+});
+
+test("nothing names a home folder or an email address", () => {
+  for (const path of textFiles) {
+    if (path === "tests/plugin.test.mjs") continue;
+    assert.doesNotMatch(read(path), /\/Users\/|\/home\/(?!ana\/)|[\w.+-]+@[\w-]+\.(com|org|net)\b/, path);
+  }
+});

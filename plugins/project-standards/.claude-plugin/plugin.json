@@ -1,0 +1,12 @@
+{
+  "name": "project-standards",
+  "version": "0.1.0",
+  "description": "One owner's project standards as skills: languages, repository layout, documentation, decision records, command lines, configuration, errors, testing, security, releases, and ways of working, with a read-only audit that lists what a repository is missing.",
+  "author": {
+    "name": "modeled-information-format"
+  },
+  "homepage": "https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/project-standards",
+  "repository": "https://github.com/modeled-information-format/claude-code-plugins",
+  "license": "MIT",
+  "keywords": ["standards", "conventions", "rust", "python", "typescript", "documentation", "security", "audit"]
+}

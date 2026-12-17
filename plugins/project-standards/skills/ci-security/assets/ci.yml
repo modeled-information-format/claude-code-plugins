@@ -1,0 +1,68 @@
+---
+# Every check a pull request needs. `gate` runs the same command as a developer.
+name: ci
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "37 6 * * 1" # weekly, at a minute that is not round
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      # Install the toolchain, and the tools the gate calls (actionlint and
+      # ShellCheck among them), at exact versions with verified checksums.
+      # In a Node project: npm ci, then npm run check.
+      - run: just check
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-sha> # vX.Y.Z
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Gitleaks over the history, then TruffleHog, which fails on a live secret.
+      - run: gitleaks git --redact
+      - run: trufflehog git file://. --only-verified --fail
+
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - run: osv-scanner scan source --recursive .
+
+  code-scanning:
+    # Needs a paid feature on a private repository. Leave this job out until the
+    # repository is public.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # uploads results to the Security tab
+    steps:
+      - uses: actions/checkout@<full-sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@<full-sha> # vX.Y.Z
+        with:
+          languages: actions # plus the project's languages
+          build-mode: none
+      - uses: github/codeql-action/analyze@<full-sha> # vX.Y.Z

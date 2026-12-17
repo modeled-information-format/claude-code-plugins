@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Quick checks before every commit. Git runs this hook, not pre-merge-commit,
+# for the commit that ends a merge with conflicts, so that one gets every gate.
+set -euo pipefail
+
+# This folder replaces a global hooks folder, so run the global hook first. The
+# variable stops a loop if that hook calls this one.
+global="$(git config --global --type=path core.hooksPath || true)"
+if [ -z "${GLOBAL_HOOK_RAN:-}" ] && [ -n "$global" ] && [ -x "$global/pre-commit" ]; then
+  GLOBAL_HOOK_RAN=1 "$global/pre-commit" "$@"
+fi
+
+if git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then
+  exec just check
+fi
+exec just fmt-check lint

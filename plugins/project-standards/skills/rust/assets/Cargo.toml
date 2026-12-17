@@ -1,0 +1,70 @@
+# Workspace root. Members live under crates/ and are listed by name.
+[workspace]
+resolver = "3"
+members = [
+    "crates/<project>-core",
+    "crates/<project>-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/<owner>/<project>"
+
+# Declare each dependency once, at full precision, with only the features used.
+[workspace.dependencies]
+thiserror = "2.0.18"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = { version = "1.0.150", features = ["preserve_order"] }
+clap = { version = "4.6.10", default-features = false, features = ["std", "help", "usage", "error-context", "string", "derive"] }
+
+[workspace.dependencies.<project>-core]
+path = "crates/<project>-core"
+version = "0.1.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+rust_2024_compatibility = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+nursery = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+redundant_pub_crate = "allow"
+multiple_crate_versions = "allow"
+assert_is_empty = "allow"
+
+[profile.dev]
+debug = 1
+opt-level = 0
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# For profiling an optimized build.
+[profile.release-debug]
+inherits = "release"
+debug = true
+strip = false

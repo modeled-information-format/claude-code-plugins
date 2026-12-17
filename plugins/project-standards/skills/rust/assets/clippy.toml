@@ -1,0 +1,85 @@
+# Clippy configuration
+# https://doc.rust-lang.org/clippy/configuration.html
+
+# Maximum cognitive complexity for functions
+cognitive-complexity-threshold = 25
+
+# Maximum allowed nesting depth
+excessive-nesting-threshold = 4
+
+# Maximum number of lines in a function
+too-many-lines-threshold = 100
+
+# Maximum number of arguments a function or method can have
+too-many-arguments-threshold = 7
+
+# Maximum number of bools in struct fields
+max-struct-bools = 3
+
+# Maximum number of bool function parameters
+max-fn-params-bools = 3
+
+# Warn on large types passed by value
+pass-by-value-size-limit = 256
+
+# Largest error type, in bytes, that a Result may carry by value
+large-error-threshold = 128
+
+# Number of one-letter names allowed in one scope
+single-char-binding-names-threshold = 4
+
+# Allow certain patterns in test code
+allow-dbg-in-tests = true
+allow-expect-in-tests = true
+allow-unwrap-in-tests = true
+allow-print-in-tests = true
+
+# Same value as rust-version in Cargo.toml
+msrv = "1.95"
+
+# Type complexity threshold
+type-complexity-threshold = 250
+
+# Names that need no backticks in documentation; add the project's own
+doc-valid-idents = [
+    "GitHub",
+    "GitLab",
+    "JavaScript",
+    "TypeScript",
+    "PostgreSQL",
+    "SQLite",
+    "MongoDB",
+    "WebAssembly",
+    "WebSocket",
+    "OAuth",
+    "OpenAPI",
+    "GraphQL",
+    "README",
+    "API",
+    "APIs",
+    "CLI",
+    "HTTP",
+    "HTTPS",
+    "JSON",
+    "YAML",
+    "TOML",
+    "XML",
+    "SQL",
+    "UUID",
+    "UTF",
+    "ASCII",
+    "macOS",
+    "iOS",
+    "FreeBSD",
+    "OpenBSD",
+    "NetBSD",
+]
+
+# Allowed wildcard imports
+allowed-wildcard-imports = []
+
+# Trivial copy size
+trivial-copy-size-limit = 16
+
+# Enum variant size threshold
+enum-variant-size-threshold = 200

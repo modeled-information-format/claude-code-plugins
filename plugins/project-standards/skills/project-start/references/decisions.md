@@ -1,0 +1,51 @@
+# Decision log
+
+`Owner` means the owner chose it when asked. `Derived` means it was read from
+the owner's repositories, taking the newest practice where they differ. A
+derived rule is a default that the owner may correct; do not present it as
+something they said.
+
+| # | Decision | Basis |
+|---|---|---|
+| 1 | General preferences only: no branding, product naming, or organization facts | Owner, 2026-12-16 |
+| 2 | One plugin with many skills, plus a read-only audit script | Owner, 2026-12-16 |
+| 3 | Where repositories differ, the newest practice wins; ask on a real tie | Owner, 2026-12-16 |
+| 4 | Decision records live in `docs/decisions/` | Owner, 2026-12-16 |
+| 5 | Decision records use the full Structured MADR form and must validate | Owner, 2026-12-16 |
+| 6 | Exit codes: 0 ok, 1 findings, 2 usage, 3 refused, 4 input, 5 target, 70 internal | Owner, 2026-12-16 |
+| 7 | `--format pretty\|json`, chosen by whether the stream is a terminal | Owner, 2026-12-16 |
+| 8 | A project configuration file only when a setting belongs to the project | Owner, 2026-12-16 |
+| 9 | Text or structured results from MCP tools: decided per server | Owner, 2026-12-16 |
+| 10 | Local checks run from a plain `.githooks/` folder | Owner, 2026-12-16 |
+| 11 | Squash merges | Owner, 2026-12-16 |
+| 12 | Commits and pull requests may credit Claude | Owner, 2026-12-16 |
+| 13 | 90% coverage, strict Python everywhere, blocking ShellCheck, every strict TypeScript flag | Owner, 2026-12-16 |
+| 14 | Changelog and gate, immutable releases, secret scanning, expiry on waivers | Owner, 2026-12-16 |
+| 15 | The current Node.js LTS, looked up, not copied from an older repository | Owner asked whether 24 was out of date, 2026-12-16; 26 is the active LTS |
+| 16 | TypeScript files are named in kebab-case | Owner, 2026-12-16 |
+| 17 | `main` needs a pull request, passing checks, resolved conversations, and linear history, but no approval | Owner, 2026-12-16 |
+| 18 | Documentation sites publish on release only | Owner, 2026-12-16 |
+| 19 | XDG folders on every platform, located by flag, then configuration file, then XDG variable, then home default | Owner, in an earlier decision record |
+| 20 | Tools emit signals and never route alerts; telemetry is off until switched on | Owner, in earlier feedback |
+| 21 | Whoever creates a data store decides how personal data in it is handled | Owner, in earlier feedback |
+| 22 | MIT license | Owner, in an earlier decision record |
+| 23 | A new project starts with a core setup; the rest is listed, and added when needed | Owner, 2026-12-16 |
+| 24 | `jiff` for time in new Rust projects, because `chrono` is unmaintained; existing projects stay as they are | Owner, 2026-12-16 |
+| 25 | Everything else in these skills | Derived |
+
+## Gaps filled
+
+The owner's repositories hold no practice for these, so they were chosen to fit
+the rest. They are the weakest rules here. Correct them freely.
+
+| Rule | Skill |
+|---|---|
+| `$XDG_STATE_HOME` for logs, locks, and history, with `state_dir` | `config-and-folders` |
+| The project file is TOML at `.config/<tool>/config.toml` (earlier ones were YAML) | `config-and-folders` |
+| No credentials in command-line flags | `config-and-folders` |
+| `npm run check` as the one gate in a Node project | `typescript`, `testing` |
+| Coverage inside the local gate; line coverage for Rust | `rust`, `testing` |
+| Move a shell script past about 100 lines to Python or Node | `shell` |
+| About 150 lines as the size of a `SKILL.md` | `claude-plugins` |
+| `persist-credentials: false` on every checkout | `ci-security` |
+| When to write a spec set ("more than a day or so") | `planning` |

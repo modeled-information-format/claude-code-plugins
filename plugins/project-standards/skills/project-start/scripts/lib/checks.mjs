@@ -1,0 +1,631 @@
+// The audit's checks. Each is data: an id, the skill that explains it, a level,
+// when it applies, and a function that returns one entry for each problem found.
+// Checks are text-based on purpose, so the audit needs no packages. They look for
+// what is plainly missing or wrong; they do not prove that a repository is good.
+
+const FENCE = /^```[\s\S]*?^```/gm;
+const SHA = /^[0-9a-f]{40}$/;
+
+/** The YAML front matter of a Markdown file as text, or null. */
+export function frontMatter(text) {
+  const found = /^---\r?\n([\s\S]*?)\r?\n---(\r?\n|$)/.exec(text);
+  return found ? found[1] : null;
+}
+
+/** Top-level keys in a front matter block, with their inline values. */
+export function topKeys(block) {
+  const keys = new Map();
+  for (const line of block.split(/\r?\n/)) {
+    const found = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
+    if (found) keys.set(found[1], found[2].replace(/^(["'])(.*)\1$/, "$2"));
+  }
+  return keys;
+}
+
+/** Every `uses:` in a workflow as {line, ref}, folded values included. */
+export function usesRefs(text) {
+  const lines = text.split(/\r?\n/);
+  const refs = [];
+  lines.forEach((line, index) => {
+    const found = /^\s*(?:-\s*)?uses:\s*(.*)$/.exec(line);
+    if (!found) return;
+    let value = found[1].replace(/\s+#.*$/, "").trim();
+    let at = index;
+    if (/^[>|][+-]?$/.test(value)) {
+      at = index + 1;
+      value = (lines[at] ?? "").trim();
+    }
+    refs.push({ line: at + 1, ref: value.replace(/^["']|["']$/g, "") });
+  });
+  return refs;
+}
+
+/** Remove comments and trailing commas, so a tsconfig parses as JSON. */
+export function parseJsonc(text) {
+  const bare = text.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, string) => string ?? "");
+  return JSON.parse(bare.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_, string) => string ?? ""));
+}
+
+const workflows = (repo) => repo.match(/^\.github\/workflows\/[^/]+\.ya?ml$/);
+/** Everything CI can run: workflows, local actions, and the task runner they call. */
+const gateText = (repo) =>
+  [...workflows(repo), ...repo.match(/^\.github\/actions\/.+\.ya?ml$/), "justfile", "package.json"].map((path) => repo.read(path)).join("\n");
+const records = (repo) => repo.match(/^docs\/decisions\/(?!README\.md$|index\.md$)[^/]+\.md$/);
+const scripts = (repo) => repo.match(/\.(sh|bash)$|^\.githooks\/[^/.]+$/);
+const missing = (repo, path, message) => (repo.has(path) ? [] : [{ path, message }]);
+
+const hasRust = (repo) => repo.has("Cargo.toml");
+const hasTypeScript = (repo) => repo.match(/(^|\/)tsconfig[^/]*\.json$/).length > 0;
+const hasNode = (repo) => repo.has("package.json");
+const hasPython = (repo) => repo.match(/\.py$/).length > 0;
+const hasPlugin = (repo) => repo.match(/(^|\/)\.claude-plugin\/plugin\.json$/).length > 0;
+const hasWorkflows = (repo) => workflows(repo).length > 0;
+
+const ADR_FIELDS = ["title", "description", "type", "category", "tags", "status", "created", "updated", "author", "project"];
+const ADR_STATUSES = ["proposed", "accepted", "deprecated", "superseded"];
+const ADR_HEADINGS = [
+  "## Status",
+  "## Context",
+  "### Background and Problem Statement",
+  "## Decision Drivers",
+  "### Primary Decision Drivers",
+  "### Secondary Decision Drivers",
+  "## Considered Options",
+  "## Decision",
+  "## Consequences",
+  "### Positive",
+  "### Negative",
+  "### Neutral",
+  "## Decision Outcome",
+  "## Related Decisions",
+  "## Links",
+  "## More Information",
+  "## Audit",
+];
+const STRICT_FLAGS = [
+  "strict",
+  "noUncheckedIndexedAccess",
+  "noImplicitOverride",
+  "noImplicitReturns",
+  "noUnusedLocals",
+  "noUnusedParameters",
+];
+const RUST_DENIED = ["unwrap_used", "expect_used", "panic", "todo", "print_stdout", "print_stderr"];
+const MODES = new Set(["tutorial", "how-to", "reference", "explanation"]);
+
+/** Ecosystem name for Dependabot, and the file that shows it is in use. */
+const ECOSYSTEMS = [
+  ["cargo", /(^|\/)Cargo\.toml$/],
+  ["npm", /(^|\/)package-lock\.json$/],
+  ["uv", /(^|\/)uv\.lock$/],
+  ["docker", /(^|\/)Dockerfile$/],
+];
+
+const checks = [
+  // Layout
+  {
+    id: "layout-readme",
+    skill: "repo-layout",
+    level: "required",
+    run: (repo) => missing(repo, "README.md", "there is no README.md"),
+  },
+  {
+    id: "layout-license",
+    skill: "repo-layout",
+    level: "required",
+    run: (repo) =>
+      !repo.has("LICENSE")
+        ? [{ path: "LICENSE", message: "there is no LICENSE; the standard is MIT" }]
+        : /MIT License|Permission is hereby granted, free of charge/.test(repo.read("LICENSE"))
+          ? []
+          : [{ path: "LICENSE", message: "the license is not MIT" }],
+  },
+  {
+    id: "layout-security",
+    skill: "repo-layout",
+    level: "required",
+    run: (repo) =>
+      repo.has("SECURITY.md") || repo.has(".github/SECURITY.md")
+        ? []
+        : [{ path: "SECURITY.md", message: "there is no SECURITY.md" }],
+  },
+  {
+    id: "layout-agents",
+    skill: "repo-layout",
+    level: "required",
+    run: (repo) => missing(repo, "AGENTS.md", "there is no AGENTS.md to hold the rules for agents"),
+  },
+  {
+    id: "layout-claude-import",
+    skill: "repo-layout",
+    level: "required",
+    run: (repo) =>
+      !repo.has("CLAUDE.md")
+        ? [{ path: "CLAUDE.md", message: "there is no CLAUDE.md that imports @AGENTS.md" }]
+        : /^@AGENTS\.md\s*$/m.test(repo.read("CLAUDE.md"))
+          ? []
+          : [{ path: "CLAUDE.md", message: "CLAUDE.md does not import @AGENTS.md, so the two can drift" }],
+  },
+  {
+    id: "layout-gate",
+    skill: "testing",
+    level: "required",
+    when: (repo) => hasRust(repo) || hasNode(repo) || hasPython(repo),
+    run(repo) {
+      if (/^check\b[^\n]*:/m.test(repo.read("justfile"))) return [];
+      if (hasNode(repo) && json(repo, "package.json")?.scripts?.check) return [];
+      return [{ path: hasNode(repo) ? "package.json" : "justfile", message: "there is no single `check` command that runs every gate" }];
+    },
+  },
+  {
+    id: "layout-gitignore",
+    skill: "repo-layout",
+    level: "required",
+    run: (repo) => missing(repo, ".gitignore", "there is no .gitignore, so build output and environment files can be committed"),
+  },
+  {
+    id: "layout-env-file",
+    skill: "config-and-folders",
+    level: "required",
+    run: (repo) =>
+      repo
+        .match(/(^|\/)\.env(\.[^/]+)?$/)
+        .filter((path) => !/\.(example|sample|template)$/.test(path))
+        .map((path) => ({ path, message: "an environment file is not ignored by Git; it may hold credentials" })),
+  },
+
+  // Documentation
+  {
+    id: "docs-changelog",
+    skill: "documentation",
+    level: "required",
+    run: (repo) =>
+      !repo.has("CHANGELOG.md")
+        ? [{ path: "CHANGELOG.md", message: "there is no CHANGELOG.md" }]
+        : /^## \[Unreleased\]/im.test(repo.read("CHANGELOG.md"))
+          ? []
+          : [{ path: "CHANGELOG.md", message: "there is no [Unreleased] section on top" }],
+  },
+  {
+    id: "docs-index",
+    skill: "documentation",
+    level: "required",
+    run: (repo) => missing(repo, "docs/README.md", "there is no docs/README.md index"),
+  },
+  {
+    id: "docs-mode-folders",
+    skill: "documentation",
+    level: "required",
+    run(repo) {
+      const wrong = { tutorials: "tutorial", "how-tos": "how-to", howto: "how-to", references: "reference", explanations: "explanation" };
+      return Object.entries(wrong)
+        .filter(([name]) => repo.files.some((path) => path.startsWith(`docs/${name}/`)))
+        .map(([name, right]) => ({ path: `docs/${name}`, message: `rename this folder to docs/${right}` }));
+    },
+  },
+  {
+    id: "docs-mode-declared",
+    skill: "documentation",
+    level: "advice",
+    run: (repo) =>
+      repo
+        .match(/^docs\/(tutorials?|how-tos?|references?|explanations?)\/.+\.mdx?$/)
+        .filter((path) => !/(^|\/)(README|index)\.mdx?$/.test(path))
+        .flatMap((path) => {
+          const block = frontMatter(repo.read(path));
+          const mode = block === null ? undefined : topKeys(block).get("diataxis_type");
+          const folder = path.split("/")[1].replace(/s$/, "");
+          if (mode === folder) return [];
+          if (MODES.has(mode)) return [{ path, message: `the page says it is ${mode} but sits in ${folder}` }];
+          return [{ path, message: `the front matter has no diataxis_type: ${folder}` }];
+        }),
+  },
+
+  // Decision records
+  {
+    id: "adr-folder",
+    skill: "decision-records",
+    level: "required",
+    run: (repo) =>
+      ["adr", "adrs", "docs/adr", "docs/adrs"]
+        .filter((folder) => repo.files.some((path) => path.startsWith(`${folder}/`) && path.endsWith(".md")))
+        .map((folder) => ({ path: folder, message: "decision records belong in docs/decisions" })),
+  },
+  {
+    id: "adr-name",
+    skill: "decision-records",
+    level: "required",
+    run(repo) {
+      const seen = new Map();
+      return records(repo).flatMap((path) => {
+        const name = path.split("/").at(-1);
+        const number = /^(\d{4})-[a-z0-9]+(-[a-z0-9]+)*\.md$/.exec(name)?.[1];
+        if (!number) return [{ path, message: "the file name is not NNNN-kebab-title.md" }];
+        if (seen.has(number)) return [{ path, message: `the number ${number} is also used by ${seen.get(number)}` }];
+        seen.set(number, name);
+        return [];
+      });
+    },
+  },
+  {
+    id: "adr-form",
+    skill: "decision-records",
+    level: "required",
+    run: (repo) =>
+      records(repo).flatMap((path) => {
+        const text = repo.read(path);
+        const block = frontMatter(text);
+        if (block === null) return [{ path, message: "there is no front matter" }];
+        const keys = topKeys(block);
+        const problems = [];
+        const absent = ADR_FIELDS.filter((field) => !keys.has(field));
+        if (absent.length > 0) problems.push(`missing fields: ${absent.join(", ")}`);
+        if (keys.has("status") && !ADR_STATUSES.includes(keys.get("status"))) {
+          problems.push(`status '${keys.get("status")}' is not one of ${ADR_STATUSES.join(", ")}`);
+        }
+        if ((keys.get("description") ?? "").length > 300) problems.push("the description is over 300 characters");
+        const lines = new Set(text.replace(FENCE, "").split(/\r?\n/).map((line) => line.trimEnd()));
+        const headings = ADR_HEADINGS.filter((heading) => !lines.has(heading));
+        if (headings.length > 0) problems.push(`missing headings: ${headings.join(", ")}`);
+        return problems.map((message) => ({ path, message }));
+      }),
+  },
+
+  // Continuous integration and supply chain
+  {
+    id: "ci-present",
+    skill: "ci-security",
+    level: "required",
+    run: (repo) => (hasWorkflows(repo) ? [] : [{ path: ".github/workflows", message: "there is no workflow" }]),
+  },
+  {
+    id: "ci-pins",
+    skill: "ci-security",
+    level: "required",
+    run: (repo) =>
+      [...workflows(repo), ...repo.match(/(^|\/)action\.ya?ml$/)].flatMap((path) =>
+        usesRefs(repo.read(path))
+          .filter(({ ref }) => !ref.startsWith("./") && !/^docker:\/\/.+@sha256:[0-9a-f]{64}$/.test(ref))
+          .filter(({ ref }) => !SHA.test(ref.split("@").at(-1)))
+          .map(({ line, ref }) => ({ path, line, message: `'${ref}' is not pinned to a full commit SHA` })),
+      ),
+  },
+  {
+    id: "ci-permissions",
+    skill: "ci-security",
+    level: "required",
+    run: (repo) =>
+      workflows(repo)
+        .filter((path) => !/^permissions:/m.test(repo.read(path)))
+        .map((path) => ({ path, message: "there is no top-level permissions block" })),
+  },
+  {
+    id: "ci-actionlint",
+    skill: "ci-security",
+    level: "required",
+    when: hasWorkflows,
+    run: (repo) =>
+      /actionlint/i.test(gateText(repo)) ? [] : [{ path: ".github/workflows", message: "nothing runs actionlint" }],
+  },
+  {
+    id: "ci-secret-scan",
+    skill: "ci-security",
+    level: "required",
+    when: hasWorkflows,
+    run: (repo) =>
+      /gitleaks|trufflehog|reusable-secrets/i.test(gateText(repo))
+        ? []
+        : [{ path: ".github/workflows", message: "no workflow scans for secrets" }],
+  },
+  {
+    id: "ci-install",
+    skill: "ci-security",
+    level: "required",
+    run: (repo) =>
+      workflows(repo)
+        .filter((path) => {
+          const text = repo.read(path);
+          // A local action may do the installing, so a workflow that uses one is left alone.
+          return /\bnpm (test|run)\b/.test(text) && !/\bnpm (ci|install)\b|uses:\s*\.\//.test(text);
+        })
+        .map((path) => ({ path, message: "npm scripts run, but nothing installs their packages with npm ci" })),
+  },
+  {
+    id: "ci-dependency-scan",
+    skill: "ci-security",
+    level: "required",
+    when: (repo) => hasWorkflows(repo) && repo.match(/(^|\/)(Cargo\.lock|package-lock\.json|uv\.lock)$/).length > 0,
+    run: (repo) =>
+      /osv|cargo[- ]deny|dependency-review/i.test(gateText(repo))
+        ? []
+        : [{ path: ".github/workflows", message: "there is a lockfile, but nothing scans it for known vulnerabilities" }],
+  },
+  {
+    id: "ci-shellcheck",
+    skill: "shell",
+    level: "required",
+    when: (repo) => hasWorkflows(repo) && scripts(repo).length > 0,
+    run: (repo) =>
+      /shellcheck/i.test(gateText(repo))
+        ? []
+        : [{ path: ".github/workflows", message: "there are shell scripts, but nothing runs ShellCheck" }],
+  },
+  {
+    id: "ci-dependabot",
+    skill: "ci-security",
+    level: "required",
+    run(repo) {
+      const path = repo.has(".github/dependabot.yaml") ? ".github/dependabot.yaml" : ".github/dependabot.yml";
+      if (!repo.has(path)) return [{ path, message: "there is no Dependabot configuration" }];
+      const text = repo.read(path);
+      const wanted = ECOSYSTEMS.filter(([, file]) => repo.match(file).length > 0).map(([name]) => name);
+      if (hasWorkflows(repo)) wanted.push("github-actions");
+      return wanted
+        .filter((name) => !new RegExp(`package-ecosystem:\\s*["']?${name}["']?\\s*(#.*)?$`, "m").test(text))
+        .map((name) => ({ path, message: `the ${name} ecosystem is not covered` }));
+    },
+  },
+  {
+    id: "ci-waiver-expiry",
+    skill: "ci-security",
+    level: "required",
+    run: (repo) =>
+      repo.match(/(^|\/)osv-scanner\.toml$/).flatMap((path) => {
+        const text = repo.read(path).replace(/^\s*#.*$/gm, "");
+        return text
+          .split(/^\s*\[\[/m)
+          .filter((table) => /^\s*IgnoredVulns\s*\]\]/.test(table) && !/^\s*ignoreUntil\s*=/m.test(table))
+          .map((table) => ({ path, message: `the waiver for ${/^\s*id\s*=\s*["']([^"']+)/m.exec(table)?.[1] ?? "an entry"} has no ignoreUntil date` }));
+      }),
+  },
+  {
+    id: "ci-sample-vex",
+    skill: "repo-layout",
+    level: "required",
+    run: (repo) =>
+      repo
+        .match(/^\.vex\/.+\.json$/)
+        .filter((path) => /CVE-0000-0+/.test(repo.read(path)))
+        .map((path) => ({ path, message: "this still holds the template's sample vulnerability" })),
+  },
+  {
+    id: "ci-node-version",
+    skill: "typescript",
+    level: "required",
+    run: (repo) =>
+      workflows(repo).flatMap((path) =>
+        repo
+          .read(path)
+          .split(/\r?\n/)
+          .flatMap((line, index) =>
+            /node-version:\s*["']?(lts\/\*|latest|node|current)["']?/.test(line)
+              ? [{ path, line: index + 1, message: "the Node version floats; name the current LTS major" }]
+              : [],
+          ),
+      ),
+  },
+  {
+    id: "release-trigger",
+    skill: "releases",
+    level: "required",
+    run: (repo) =>
+      workflows(repo)
+        .filter((path) => /^\s{2}release:\s*$/m.test(repo.read(path)) && /gh release upload/.test(repo.read(path)))
+        .map((path) => ({ path, message: "files are uploaded after the release is public; start from the tag and publish last" })),
+  },
+  {
+    id: "hooks-present",
+    skill: "testing",
+    level: "advice",
+    when: (repo) => hasRust(repo) || hasNode(repo) || hasPython(repo),
+    run: (repo) => missing(repo, ".githooks/pre-commit", "there are no local hooks in .githooks; turning them on replaces a global core.hooksPath"),
+  },
+
+  // Rust
+  {
+    id: "rust-workspace",
+    skill: "rust",
+    level: "required",
+    when: hasRust,
+    run(repo) {
+      const text = repo.read("Cargo.toml");
+      const problems = [];
+      if (!/^\[workspace\]/m.test(text) || /^\[package\]/m.test(text)) problems.push("the root is not a virtual workspace");
+      if (!/^edition\s*=\s*"2024"/m.test(text)) problems.push("the edition is not set to 2024 in [workspace.package]");
+      if (!/^rust-version\s*=/m.test(text)) problems.push("there is no rust-version");
+      return problems.map((message) => ({ path: "Cargo.toml", message }));
+    },
+  },
+  {
+    id: "rust-lints",
+    skill: "rust",
+    level: "required",
+    when: hasRust,
+    run(repo) {
+      const text = repo.read("Cargo.toml");
+      const problems = [];
+      if (!/^unsafe_code\s*=\s*"forbid"/m.test(text)) problems.push({ path: "Cargo.toml", message: "unsafe_code is not forbidden" });
+      const open = RUST_DENIED.filter((name) => !new RegExp(`^${name}\\s*=\\s*"deny"`, "m").test(text));
+      if (open.length > 0) problems.push({ path: "Cargo.toml", message: `lints not denied: ${open.join(", ")}` });
+      for (const path of repo.match(/^crates\/[^/]+\/Cargo\.toml$/)) {
+        if (!/^\[lints\]\s*\r?\nworkspace\s*=\s*true/m.test(repo.read(path))) {
+          problems.push({ path, message: "the crate does not inherit the workspace lints" });
+        }
+      }
+      return problems;
+    },
+  },
+  {
+    id: "rust-files",
+    skill: "rust",
+    level: "required",
+    when: hasRust,
+    run: (repo) => ["Cargo.lock", "clippy.toml", "rustfmt.toml", "deny.toml"].flatMap((path) => missing(repo, path, `there is no ${path}`)),
+  },
+
+  // TypeScript and JavaScript
+  {
+    id: "ts-strict",
+    skill: "typescript",
+    level: "required",
+    when: hasTypeScript,
+    run: (repo) =>
+      repo.match(/(^|\/)tsconfig\.json$/).flatMap((path) => {
+        let config;
+        try {
+          config = parseJsonc(repo.read(path));
+        } catch {
+          return [{ path, message: "the file is not valid JSON" }];
+        }
+        // A config that extends another, or only lists references, may set them there.
+        if (config.extends || config.references) return [];
+        const off = STRICT_FLAGS.filter((flag) => config.compilerOptions?.[flag] !== true);
+        return off.length > 0 ? [{ path, message: `flags not on: ${off.join(", ")}` }] : [];
+      }),
+  },
+  {
+    id: "node-package",
+    skill: "typescript",
+    level: "required",
+    when: hasNode,
+    run(repo) {
+      const path = "package.json";
+      const config = json(repo, path);
+      if (config === null) return [{ path, message: "the file is not valid JSON" }];
+      const problems = [];
+      if (config.type !== "module") problems.push('"type" is not "module"');
+      if (!config.engines?.node) problems.push("engines.node is not set");
+      const loose = Object.entries({ ...config.dependencies, ...config.devDependencies })
+        .filter(([, version]) => /^[\^~><*]|^latest$/.test(version))
+        .map(([name]) => name);
+      if (loose.length > 0) problems.push(`versions not exact: ${loose.join(", ")}`);
+      if (!repo.has("package-lock.json")) problems.push("there is no package-lock.json");
+      return problems.map((message) => ({ path, message }));
+    },
+  },
+  {
+    id: "ts-lint",
+    skill: "typescript",
+    level: "required",
+    when: hasTypeScript,
+    run: (repo) =>
+      repo.match(/(^|\/)eslint\.config\.[cm]?[jt]s$/).length > 0 ? [] : [{ path: "eslint.config.mjs", message: "there is no ESLint configuration" }],
+  },
+  {
+    id: "ts-file-names",
+    skill: "typescript",
+    level: "advice",
+    when: hasTypeScript,
+    run(repo) {
+      const camel = repo.match(/(^|\/)(src|tests?)\/(.+\/)?[a-z][a-z0-9]*[A-Z][^/]*\.ts$/);
+      return camel.length > 0 ? [{ path: "", message: `file names in camelCase (${camel.length}): ${camel.slice(0, 5).join(", ")}${camel.length > 5 ? ", and more" : ""}` }] : [];
+    },
+  },
+
+  // Python
+  {
+    id: "python-tools",
+    skill: "python",
+    level: "required",
+    when: hasPython,
+    run(repo) {
+      const configs = repo.match(/(^|\/)pyproject\.toml$/);
+      if (configs.length === 0) return [{ path: "pyproject.toml", message: "there is Python but no pyproject.toml with ruff, mypy, and pytest settings" }];
+      const text = configs.map((path) => repo.read(path)).join("\n");
+      const problems = [];
+      if (!/^\[tool\.ruff/m.test(text)) problems.push("ruff is not configured");
+      if (!/^\[tool\.mypy\]\n(?:(?!\[[\w.]+\]\s*$).*\n)*?strict\s*=\s*true/m.test(text)) problems.push("mypy is not strict");
+      if (repo.match(/(^|\/)uv\.lock$/).length === 0) problems.push("there is no uv.lock");
+      return problems.map((message) => ({ path: configs[0], message }));
+    },
+  },
+
+  // Shell
+  {
+    id: "shell-strict",
+    skill: "shell",
+    level: "required",
+    run: (repo) =>
+      // A file in lib/ is sourced, and must not change its caller's options.
+      scripts(repo)
+        .filter((path) => !/(^|\/)lib\//.test(path))
+        .filter((path) => /^#!.*\bbash\b/.test(repo.read(path)) && !/^set -(euo|uo) pipefail/m.test(repo.read(path)))
+        .map((path) => ({ path, message: "the script does not set -euo pipefail" })),
+  },
+  {
+    id: "step-cannot-fail",
+    skill: "testing",
+    level: "required",
+    run: (repo) =>
+      // `.lock.yml` workflows are generated, so nobody can fix them by hand.
+      [...workflows(repo).filter((path) => !path.endsWith(".lock.yml")), ...["justfile", "Makefile", "package.json"].filter(repo.has)].flatMap((path) =>
+        repo
+          .read(path)
+          .split(/\r?\n/)
+          .flatMap((line, index) =>
+            /\b(test|pytest|lint|clippy|ruff|mypy|check|audit)\b.*\|\|\s*(true|echo|:)(\s|"|$)/.test(line) && !/^\s*#/.test(line)
+              ? [{ path, line: index + 1, message: `this step hides its own failure: ${line.trim()}` }]
+              : [],
+          ),
+      ),
+  },
+
+  // Tests and coverage
+  {
+    id: "tests-present",
+    skill: "testing",
+    level: "required",
+    when: (repo) => hasRust(repo) || hasNode(repo) || hasPython(repo),
+    run: (repo) =>
+      repo.match(/(^|\/)(tests?|__tests__)\/.+\.(rs|py|[cm]?[jt]sx?)$|\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)test_[^/]+\.py$/).length > 0 ||
+      repo.match(/\.rs$/).some((path) => /#\[test\]/.test(repo.read(path)))
+        ? []
+        : [{ path: "", message: "there are no tests" }],
+  },
+  {
+    id: "coverage-threshold",
+    skill: "testing",
+    level: "required",
+    when: (repo) => hasRust(repo) || hasTypeScript(repo) || hasPython(repo),
+    run(repo) {
+      const places = [
+        ...workflows(repo),
+        ...repo.match(/(^|\/)(justfile|package\.json|pyproject\.toml|\.coveragerc|vitest\.config\.[cm]?[jt]s|vite\.config\.[cm]?[jt]s)$/),
+      ];
+      const text = places.map((path) => repo.read(path)).join("\n");
+      return /fail-under[\w-]*[\s=]+\d|fail_under\s*=\s*\d|thresholds\s*:|test-coverage-lines[\s=]+\d/.test(text)
+        ? []
+        : [{ path: "", message: "no coverage threshold is enforced; the standard is 90%" }];
+    },
+  },
+
+  // Claude Code plugins
+  {
+    id: "plugin-overrides",
+    skill: "claude-plugins",
+    level: "required",
+    when: hasPlugin,
+    run: (repo) =>
+      repo
+        .match(/(^|\/)\.claude-plugin\/plugin\.json$/)
+        .map((path) => path.replace(/\.claude-plugin\/plugin\.json$/, "package.json"))
+        .filter((path) => json(repo, path)?.overrides)
+        .map((path) => ({ path, message: "npm overrides here make Claude Code skip installing the plugin's packages" })),
+  },
+];
+
+function json(repo, path) {
+  if (!repo.has(path)) return undefined;
+  try {
+    return JSON.parse(repo.read(path));
+  } catch {
+    return null;
+  }
+}
+
+/** Reported first: checks that cannot fail, then what exposes the project. */
+const FIRST = ["step-cannot-fail", "ci-install", "tests-present", "layout-env-file", "ci-pins", "ci-permissions", "ci-secret-scan", "release-trigger", "coverage-threshold"];
+const rank = ({ id }) => (FIRST.includes(id) ? FIRST.indexOf(id) : FIRST.length);
+
+/** In the order they are reported: most serious first, then by area. */
+export const CHECKS = Object.freeze([...checks].sort((a, b) => rank(a) - rank(b)));

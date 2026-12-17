@@ -138,3 +138,40 @@ jobs:
 
       - name: Validate marketplace + plugin manifests
         run: claude plugin validate .
+
+      # Validating the marketplace root does not read the skills of a plugin
+      # stored here, and passes even when a plugin's folder is missing.
+      - name: Validate each vendored plugin
+        run: |
+          set -euo pipefail
+          for plugin in plugins/*/; do
+            echo "== $plugin"
+            claude plugin validate "$plugin"
+          done
+
+  # --- tests of the plugins stored in this repository -------------------------
+  plugin-tests:
+    name: plugin-tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+
+      - name: Test project-standards (90% coverage)
+        working-directory: plugins/project-standards
+        run: >-
+          node --test --experimental-test-coverage
+          --test-coverage-include='skills/**/*.mjs'
+          --test-coverage-lines=90
+          --test-coverage-branches=90
+          --test-coverage-functions=90
+          tests/*.test.mjs

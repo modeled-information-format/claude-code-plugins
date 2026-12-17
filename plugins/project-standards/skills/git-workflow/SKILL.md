@@ -1,0 +1,76 @@
+---
+name: git-workflow
+description: The owner's way of working with Git, pull requests, reviews, and approvals - branches, worktrees, Conventional Commits, signing, squash merges, watching CI, cleanup, and what needs an explicit yes. Use whenever branching, committing, opening or updating a pull request, responding to review, merging, cleaning up branches, delegating to another agent, or reporting work as done.
+argument-hint: "[task or pull request number]"
+---
+
+# Git and ways of working
+
+## Before changing anything
+
+- Show the branch and `git status --short`. Uncommitted work belongs to someone.
+- `git fetch`, then confirm the base exists upstream with `git ls-remote --heads
+  origin <branch>`. A stale local reference gives no error. With no remote or no
+  commits yet, say so and carry on.
+- **Never commit to `main`**, even to fix a mistake made there.
+- Use a worktree for isolated work, one branch each, outside the main clone.
+  Never run something destructive or experimental in the main clone. Read all of
+  a dry run's output before running it for real.
+
+## Commits
+
+- Conventional Commits: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`.
+  A scope is optional. `feat!:` marks a breaking change.
+- Say what changes for the user in plain words, not which files changed: "fix:
+  let a valid file win when two share an id".
+- Branches are `<type>/<purpose>`, with the issue number when there is one.
+- Sign every commit. If signing fails, stop and say so; never turn it off.
+- Look at the staged files before each commit. Never commit secrets, scratch
+  files, or planning notes.
+- Crediting Claude as co-author is fine.
+
+## Pull requests
+
+1. Update from `main`, then run the full gate.
+2. Fix every defect you know of in the work, small ones included, without asking.
+   Do not push a bug and ask whether to fix it.
+3. Open it with `gh pr create`, after checking that `gh` is signed in with the
+   right account for that repository. Say what changes for the user, put breaking
+   effects in bold, and list the gates you ran and their results.
+4. Run a code review on it. Fix every finding and resolve every conversation. A
+   pushed fix does not resolve one by itself.
+5. Watch CI yourself in the background and carry on when it ends. Do not ask the
+   owner to report it.
+
+Green checks and a finished review are separate facts. Look up the current state
+each time before reporting it. Wait only for reviewers that are actually set up.
+
+Squash merge. Once the merge is confirmed, remove the branch and the worktree. If
+you cannot confirm it, ask before removing anything.
+
+## What needs an explicit yes
+
+| Action | Note |
+|---|---|
+| Pushing a release tag, publishing, or deploying | See `releases` |
+| Merging | For that pull request; it does not carry over to the next |
+| Opening a pull request nobody asked for, or changing an approved one | |
+| Creating a repository, or changing its settings or remotes | |
+| Making a private project public | |
+| Reversing a recorded decision | |
+| Deleting work that cannot be recovered | |
+
+## Reporting
+
+- Lead with the consequence or the decision needed. If an approach closes or
+  replaces existing work, say which, before doing it.
+- Report what happened, failures and skipped steps included.
+- Check a reviewer's or helper's claim against the code before acting on it.
+- A review is only as good as its scope: when several documents change together,
+  check them against each other.
+
+## Helpers and searches
+
+Tell every helper what it may read and change. Keep all searches inside the
+project: one that starts at `/` or the home folder walks into network drives and
+private folders.

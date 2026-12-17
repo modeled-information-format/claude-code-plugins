@@ -1,0 +1,112 @@
+# Audit reference
+
+The audit reads the files Git knows about: tracked ones, and new ones that are
+not ignored. It skips `node_modules`, `vendor`, `target`, `dist`, and `.venv`. It
+runs no project code and makes no network request.
+
+## Checks
+
+A `required` finding makes the audit exit 1. `advice` does not. Findings are
+reported in this order, most serious first. Fixing one can reveal another: a new
+lockfile, for example, needs a dependency scan.
+
+| Check | Level | Finds |
+|---|---|---|
+| `step-cannot-fail` | required | A test or lint step followed by `\|\| true` or `\|\| echo` |
+| `ci-install` | required | A workflow that runs npm scripts without installing packages |
+| `tests-present` | required | Code with no tests |
+| `layout-env-file` | required | An environment file that Git does not ignore |
+| `ci-pins` | required | An action not pinned to a full commit SHA, folded references included |
+| `ci-permissions` | required | A workflow with no top-level `permissions` |
+| `ci-secret-scan` | required | No workflow that runs Gitleaks or TruffleHog |
+| `release-trigger` | required | Files uploaded after a release is already public |
+| `coverage-threshold` | required | No coverage threshold in any configuration |
+| `layout-readme` | required | No `README.md` |
+| `layout-license` | required | No `LICENSE`, or one that is not MIT |
+| `layout-security` | required | No `SECURITY.md` |
+| `layout-agents` | required | No `AGENTS.md` |
+| `layout-claude-import` | required | No `CLAUDE.md`, or one that does not import `@AGENTS.md` |
+| `layout-gate` | required | No `check` recipe or script |
+| `layout-gitignore` | required | No `.gitignore` |
+| `docs-changelog` | required | No `CHANGELOG.md`, or no `[Unreleased]` section |
+| `docs-index` | required | No `docs/README.md` |
+| `docs-mode-folders` | required | A Diátaxis folder with another name, such as `tutorials` |
+| `docs-mode-declared` | advice | A page with no `diataxis_type`, or one that differs from its folder |
+| `adr-folder` | required | Decision records outside `docs/decisions` |
+| `adr-name` | required | A name that is not `NNNN-kebab-title.md`, or a number used twice |
+| `adr-form` | required | Missing fields or headings, an unknown status, a long description |
+| `ci-present` | required | No workflow |
+| `ci-actionlint` | required | Nothing that runs actionlint, in a workflow, a local action, or the task runner |
+| `ci-dependency-scan` | required | A lockfile that nothing scans for known vulnerabilities |
+| `ci-shellcheck` | required | Shell scripts that nothing checks |
+| `ci-dependabot` | required | No Dependabot file, or an ecosystem it leaves out |
+| `ci-waiver-expiry` | required | An OSV waiver with no `ignoreUntil` date |
+| `ci-sample-vex` | required | A template's sample vulnerability still in `.vex/` |
+| `ci-node-version` | required | A Node version that floats, such as `lts/*` |
+| `hooks-present` | advice | No `.githooks/pre-commit` |
+| `rust-workspace` | required | Not a virtual workspace, another edition, or no `rust-version` |
+| `rust-lints` | required | `unsafe` not forbidden, lints not denied, or a crate that does not inherit them |
+| `rust-files` | required | No `Cargo.lock`, `clippy.toml`, `rustfmt.toml`, or `deny.toml` |
+| `ts-strict` | required | A strict flag that is off in a `tsconfig.json` that extends nothing |
+| `node-package` | required | Not ESM, no `engines.node`, inexact versions, or no lockfile |
+| `ts-lint` | required | TypeScript without an ESLint configuration |
+| `ts-file-names` | advice | `.ts` files in `src` or `tests` named in camelCase |
+| `python-tools` | required | Python without ruff, strict mypy, or `uv.lock` |
+| `shell-strict` | required | A bash script without `set -euo pipefail` |
+| `plugin-overrides` | required | npm `overrides` beside a Claude Code plugin manifest |
+
+The audit does not check repository settings on GitHub, whether a pinned SHA
+exists, whether links work, whether the tests are any good, whether a README says
+anything useful, or whether documentation is true.
+
+## Exceptions
+
+When a project differs on purpose, record it in
+`.config/project-standards/exceptions.json`:
+
+```json
+{
+  "exceptions": [
+    {
+      "check": "layout-license",
+      "reason": "Derived from an Apache-2.0 project.",
+      "expires": "2027-06-01"
+    }
+  ]
+}
+```
+
+| Key | Required | Meaning |
+|---|---|---|
+| `check` | yes | The check's id |
+| `reason` | yes | Why, for the next reader |
+| `path` | no | Only this path; without it, every finding of the check |
+| `expires` | no | The last day it holds, as YYYY-MM-DD. After it, the finding returns |
+
+An unknown key or check is an error. Excepted findings are still listed, and do
+not affect the exit code. Only the owner accepts an exception: propose it, do
+not add it on your own.
+
+## Output
+
+`--format json` prints one document: `version`, `checksRun`, `required`,
+`advice`, `findings`, and `excepted`. Each finding has `check`, `level`, `path`,
+`line`, `message`, and `skill`.
+
+## Problems
+
+### usage
+
+Exit 2. An unknown option, format, or check prefix, or more than one repository.
+
+### repository-unreadable
+
+Exit 4. The folder does not exist or is not a Git repository.
+
+### exceptions-invalid
+
+Exit 4. The message names the entry in the exceptions file and what is wrong.
+
+### internal
+
+Exit 70. A bug in the audit.
