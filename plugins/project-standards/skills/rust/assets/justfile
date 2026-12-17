@@ -1,0 +1,49 @@
+# <project> task runner. `just check` is the full local gate.
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# List recipes
+default:
+    @just --list
+
+# Full gate. `coverage` runs every test and needs cargo-llvm-cov.
+check: fmt-check lint coverage doc-build deny msrv scripts-lint
+
+test:
+    cargo test --workspace --all-features
+
+# Run one test by name
+test-single NAME:
+    cargo test --workspace --all-features {{NAME}}
+
+# Fails under 90% line coverage
+coverage:
+    cargo llvm-cov --workspace --all-features --fail-under-lines 90
+
+fmt:
+    cargo fmt --all
+
+fmt-check:
+    cargo fmt --all -- --check
+
+lint:
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
+
+doc-build:
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
+
+deny:
+    cargo deny check
+
+# Build on the minimum supported Rust version
+msrv:
+    cargo +1.95 check --workspace --all-features
+
+# Workflows, action pins, and shell scripts
+scripts-lint:
+    actionlint
+    scripts/check-pins.sh
+    git ls-files -z --cached --others --exclude-standard '*.sh' '.githooks/*' | xargs -0 shellcheck
+
+# Run the gates from Git: once per clone
+hooks:
+    git config core.hooksPath .githooks

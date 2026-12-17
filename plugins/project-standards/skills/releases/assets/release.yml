@@ -1,0 +1,125 @@
+---
+# A pushed version tag is the release: build, attest, verify, then publish.
+# Running it by hand, even from a tag, is a dry run: it publishes nothing.
+name: release
+
+"on":
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      # A tag may point at a commit that never passed CI.
+      - run: just check
+      - name: Check the version and the changelog
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          TAG: ${{ github.ref_name }}
+        # Fails when the tag differs from the manifest version, or when
+        # CHANGELOG.md has no text under the heading for this version.
+        run: |
+          set -euo pipefail
+          version="$(scripts/manifest-version.sh)"
+          if [ "$version" != "${TAG#v}" ]; then
+            echo "::error::the tag is $TAG but the manifest says $version" >&2
+            exit 1
+          fi
+          scripts/release-notes.sh "$version"
+      # Build into dist/ reproducibly, with an SBOM and checksums.txt. For several
+      # platforms, make this a matrix and gather the files in one later job.
+      - uses: actions/upload-artifact@<full-sha> # vX.Y.Z
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  attest:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # keyless signing
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@<full-sha> # vX.Y.Z
+        with:
+          name: dist
+          path: dist
+      # With no SBOM this action attests SLSA build provenance.
+      - uses: actions/attest@<full-sha> # vX.Y.Z
+        with:
+          subject-path: dist/*
+      - uses: actions/attest@<full-sha> # vX.Y.Z
+        with:
+          subject-path: dist/*
+          sbom-path: dist/sbom.cdx.json
+
+  verify:
+    needs: attest
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@<full-sha> # vX.Y.Z
+        with:
+          name: dist
+          path: dist
+      - name: Verify every file, and that none is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED: "3" # how many files a full release has
+        run: |
+          set -euo pipefail
+          count=0
+          for file in dist/*; do
+            for kind in https://slsa.dev/provenance/v1 https://cyclonedx.org/bom; do
+              gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --predicate-type "$kind"
+            done
+            count=$((count + 1))
+          done
+          [ "$count" -eq "$EXPECTED" ]
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the release
+    steps:
+      - uses: actions/checkout@<full-sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@<full-sha> # vX.Y.Z
+        with:
+          name: dist
+          path: dist
+      - name: Draft, upload, publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          scripts/release-notes.sh "${TAG#v}" >notes.md
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != "true" ]; then
+              echo "::error::$TAG is already published" >&2
+              exit 1
+            fi
+            gh release delete "$TAG" --yes
+          fi
+          flags=()
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$TAG" --draft --verify-tag --title "$TAG" \
+            --notes-file notes.md ${flags[@]+"${flags[@]}"}
+          gh release upload "$TAG" dist/*
+          gh release edit "$TAG" --draft=false

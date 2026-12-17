@@ -1,0 +1,18 @@
+[package]
+name = "<project>-core"
+description = "<one sentence>"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md" # or its own, when the crate is published
+keywords = ["<a>", "<b>", "<c>"]
+categories = ["<category>"]
+publish = false # until the owner approves publication
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror.workspace = true

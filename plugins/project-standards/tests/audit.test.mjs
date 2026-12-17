@@ -1,0 +1,173 @@
+// Exceptions, the command line, and reading a real folder.
+
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { after, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { audit, EXCEPTIONS_FILE, readExceptions } from "../skills/project-start/scripts/lib/audit.mjs";
+import { HELP, main } from "../skills/project-start/scripts/lib/cli.mjs";
+import { goodFiles, repoOf } from "./support.mjs";
+
+const SCRIPT = fileURLToPath(new URL("../skills/project-start/scripts/audit.mjs", import.meta.url));
+const work = mkdtempSync(join(tmpdir(), "project-standards-"));
+after(() => rmSync(work, { recursive: true, force: true }));
+
+function folder(name, files, git = true) {
+  const root = join(work, name);
+  mkdirSync(root, { recursive: true });
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  if (git) execFileSync("git", ["-C", root, "init", "--quiet"]);
+  return root;
+}
+
+function run(args, { tty = false, cwd = work } = {}) {
+  const written = { stdout: "", stderr: "" };
+  const stream = (name) => ({ isTTY: tty, write: (text) => (written[name] += text) });
+  const code = main(args, { stdout: stream("stdout"), stderr: stream("stderr"), cwd, today: "2026-12-16" });
+  return { code, ...written };
+}
+
+const excepting = (...exceptions) => ({ ...goodFiles(), LICENSE: "Apache\n", [EXCEPTIONS_FILE]: JSON.stringify({ exceptions }) });
+
+test("an exception moves a finding out of the count and keeps its reason", () => {
+  const report = audit(repoOf(excepting({ check: "layout-license", reason: "Inherited." })), { today: "2026-12-16" });
+  assert.equal(report.required, 0);
+  assert.equal(report.excepted[0].reason, "Inherited.");
+});
+
+test("an exception holds through its last day and then ends", () => {
+  const repo = repoOf(excepting({ check: "layout-license", reason: "Inherited.", expires: "2026-12-16" }));
+  assert.equal(audit(repo, { today: "2026-12-16" }).required, 0);
+  assert.equal(audit(repo, { today: "2026-12-17" }).required, 1);
+});
+
+test("an exception for one path leaves the others", () => {
+  const files = excepting({ check: "shell-strict", path: "a.sh", reason: "Old." });
+  Object.assign(files, { LICENSE: "MIT License\n", "a.sh": "#!/bin/bash\n", "b.sh": "#!/bin/bash\n" });
+  const report = audit(repoOf(files), { today: "2026-12-16" });
+  assert.deepEqual(report.findings.map((finding) => finding.path), ["b.sh"]);
+});
+
+for (const [what, text, words] of [
+  ["broken JSON", "{", /not valid JSON/],
+  ["no list", "{}", /'exceptions' list/],
+  ["an unknown top key", '{"exceptions":[],"x":1}', /unknown key 'x'/],
+  ["an entry that is not an object", '{"exceptions":[null]}', /not an object/],
+  ["an unknown key", '{"exceptions":[{"check":"ci-pins","reason":"r","until":"x"}]}', /'until'/],
+  ["an unknown check", '{"exceptions":[{"check":"nope","reason":"r"}]}', /'nope'/],
+  ["no reason", '{"exceptions":[{"check":"ci-pins"}]}', /no reason/],
+  ["a path that is not text", '{"exceptions":[{"check":"ci-pins","reason":"r","path":1}]}', /path/],
+  ["a date that does not exist", '{"exceptions":[{"check":"ci-pins","reason":"r","expires":"2026-02-31"}]}', /expires/],
+]) {
+  test(`an exceptions file with ${what} is refused`, () => {
+    assert.throws(() => readExceptions(repoOf({ [EXCEPTIONS_FILE]: text })), words);
+  });
+}
+
+test("the output is text on a terminal and JSON elsewhere", () => {
+  const root = folder("plain", { "README.md": "# x\n" });
+  const text = run([root], { tty: true });
+  assert.equal(text.code, 1);
+  assert.match(text.stdout, /^Required \(\d+\)/);
+  assert.equal(text.stderr, "");
+  assert.equal(JSON.parse(run([root]).stdout).version, 1);
+  assert.equal(JSON.parse(run([root, "--format", "json"], { tty: true }).stdout).version, 1);
+});
+
+test("text output lists exceptions and line numbers", () => {
+  const root = folder("excepted", {
+    ...excepting({ check: "layout-license", reason: "Inherited." }),
+    ".github/workflows/b.yml": "permissions: {}\nx:\n  uses: o/r@v1\n",
+  });
+  const { stdout } = run([root, "--format", "pretty"]);
+  assert.match(stdout, /Excepted: layout-license LICENSE \(Inherited\.\)/);
+  assert.match(stdout, /b\.yml:3: 'o\/r@v1'/);
+});
+
+test("a good repository exits 0, read from the current folder", () => {
+  assert.equal(run([], { cwd: folder("good", goodFiles()) }).code, 0);
+});
+
+test("help goes to standard output", () => {
+  assert.deepEqual(run(["--help"]), { code: 0, stdout: HELP, stderr: "" });
+});
+
+for (const [what, args, words] of [
+  ["an unknown option", ["--fix"], /--fix/],
+  ["a missing value", ["--format"], /needs a value/],
+  ["an unknown format", ["--format", "xml"], /pretty or json/],
+  ["an unknown check", ["--only", "zzz"], /zzz/],
+  ["two repositories", ["a", "b"], /'b'/],
+]) {
+  test(`${what} is a usage problem`, () => {
+    const { code, stdout, stderr } = run(args);
+    assert.equal(code, 2);
+    assert.equal(stdout, "");
+    const problem = JSON.parse(stderr);
+    assert.match(problem.detail, words);
+    assert.equal(problem.exit_code, 2);
+  });
+}
+
+test("a folder that is missing or not a repository is an input problem", () => {
+  const missing = run([join(work, "nowhere")], { tty: true });
+  assert.equal(missing.code, 4);
+  assert.match(missing.stderr, /^Error: .*\n {2}Fix: /);
+  // Git searches upward, so this holds only outside any repository.
+  assert.equal(run([folder("not-git", {}, false)]).code, 4);
+});
+
+test("an exceptions file that is not valid is an input problem", () => {
+  assert.equal(run([folder("bad-exceptions", { [EXCEPTIONS_FILE]: "{" })]).code, 4);
+});
+
+test("an unexpected failure is an internal problem", () => {
+  const io = { stdout: { write: () => { throw new Error("boom"); } }, stderr: { write() {} }, cwd: work, today: "2026-12-16" };
+  assert.equal(main(["--help"], io), 70);
+});
+
+test("ignored and deleted files are not read, and links are not followed", () => {
+  const root = folder("links", { ".gitignore": ".env\n", ".env": "X=1\n", "gone.sh": "#!/bin/bash\n", "secret.txt": "#!/bin/bash\n" });
+  execFileSync("git", ["-C", root, "add", "."]);
+  unlinkSync(join(root, "gone.sh"));
+  symlinkSync(join(root, "secret.txt"), join(root, "link.sh"));
+  const { findings } = JSON.parse(run([root]).stdout);
+  assert.deepEqual(findings.filter((finding) => ["shell-strict", "layout-env-file"].includes(finding.check)), []);
+});
+
+test("a program named in the repository's Git settings is not run", () => {
+  const root = folder("fsmonitor", { "README.md": "" });
+  const marker = join(work, "ran");
+  execFileSync("git", ["-C", root, "config", "core.fsmonitor", `touch ${marker}; echo`]);
+  run([root]);
+  assert.equal(existsSync(marker), false);
+});
+
+test("a tracked folder that became a file counts as deleted", () => {
+  const root = folder("swapped", { "a/b.sh": "#!/bin/bash\n" });
+  execFileSync("git", ["-C", root, "add", "."]);
+  rmSync(join(root, "a"), { recursive: true });
+  writeFileSync(join(root, "a"), "");
+  assert.equal(run([root]).code, 1);
+});
+
+test("a file that cannot be read is an input problem", { skip: process.getuid?.() === 0 }, () => {
+  const root = folder("locked", { "README.md": "", LICENSE: "MIT License\n" });
+  chmodSync(join(root, "LICENSE"), 0o000);
+  const { code, stderr } = run([root]);
+  assert.equal(code, 4);
+  assert.match(JSON.parse(stderr).detail, /'LICENSE'/);
+});
+
+test("the script itself runs", () => {
+  const { status, stdout } = spawnSync(process.execPath, [SCRIPT, folder("script", goodFiles())], { encoding: "utf8" });
+  assert.equal(status, 0);
+  assert.equal(JSON.parse(stdout).required, 0);
+});

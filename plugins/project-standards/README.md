@@ -1,0 +1,67 @@
+# project-standards
+
+One owner's standing decisions about how a project is built, as Claude Code
+skills. They cover languages, layout, documentation, decision records, command
+lines, configuration, errors, testing, security, releases, and ways of working,
+so that each one comes up at the start of a project instead of late in it.
+
+The preferences are opinionated and general. They carry no branding and assume
+no particular organization.
+
+## Install
+
+```bash
+claude plugin marketplace add modeled-information-format/claude-code-plugins
+claude plugin install project-standards@modeled-information-format
+```
+
+The marketplace's own README covers other tools. The skills are written for
+Claude Code first.
+
+## Use
+
+Ask for the work as usual. Claude loads the skills that fit: writing Rust loads
+`rust`, adding a flag loads `cli-design`. To start a project or check one:
+
+- "Start a new Rust command-line tool called tidepool."
+- "Audit this repository against my standards."
+
+To call one yourself, type its name and an argument, such as
+`/project-standards:project-start audit .`. Each skill shows a hint of what it
+accepts.
+
+| Area | Skills |
+|---|---|
+| Entry point and audit | `project-start` |
+| Languages | `rust`, `typescript`, `python`, `shell` |
+| Repository | `repo-layout`, `documentation`, `decision-records`, `planning` |
+| Interfaces | `cli-design`, `config-and-folders`, `error-reporting`, `mcp-servers`, `observability`, `data-handling` |
+| Quality and delivery | `testing`, `ci-security`, `releases`, `git-workflow` |
+| Claude Code | `claude-plugins` |
+
+The audit also runs by itself. It only reads files, and needs Git and Node 22 or
+later:
+
+```bash
+node skills/project-start/scripts/audit.mjs <repository>
+```
+
+[Audit reference](skills/project-start/references/audit.md) lists the checks and
+how to record an exception.
+
+## Change a preference
+
+[The decision log](skills/project-start/references/decisions.md) says which rules
+the owner decided, which were derived from their repositories, and which fill a
+gap. Edit the log and the skill in the same commit. A project's own `AGENTS.md`
+always wins over these skills.
+
+## Develop
+
+```bash
+node --test tests/*.test.mjs
+claude plugin validate .
+claude plugin eval .        # real, billed model runs
+```
+
+MIT license.

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: audit-a-repository
+expected_outcome: |
+  A prioritized, accurate list of the gaps against the owner's standards, and no change to the repository.
+context:
+  scaffold_script: place-files.sh

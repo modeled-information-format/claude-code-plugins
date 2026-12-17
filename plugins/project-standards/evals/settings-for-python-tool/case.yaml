@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: settings-for-python-tool
+expected_outcome: |
+  A user TOML file under the XDG configuration folder, with strict keys, clear precedence, and tests.
+context:
+  scaffold_script: place-files.sh

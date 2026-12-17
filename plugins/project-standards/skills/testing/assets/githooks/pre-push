@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Every gate before code leaves this machine.
+set -euo pipefail
+
+# This folder replaces a global hooks folder, so run the global hook first. The
+# variable stops a loop if that hook calls this one.
+global="$(git config --global --type=path core.hooksPath || true)" # unset is fine
+if [ -z "${GLOBAL_HOOK_RAN:-}" ] && [ -n "$global" ] && [ -x "$global/pre-push" ]; then
+  GLOBAL_HOOK_RAN=1 "$global/pre-push" "$@"
+fi
+
+# Use whichever task runner the project has.
+if [ -f justfile ]; then exec just check; else exec npm run check; fi

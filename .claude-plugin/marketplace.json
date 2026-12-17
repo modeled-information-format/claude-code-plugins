@@ -1,6 +1,6 @@
 {
   "name": "modeled-information-format",
-  "description": "The 'modeled-information-format' Claude Code plugin marketplace. Every plugin is SHA-pinned, scanned across the org's quality gates, and admitted to this catalog only when its attestations verify fail-closed.",
+  "description": "The 'modeled-information-format' Claude Code plugin marketplace. Every plugin is scanned across the org's quality gates. Every external plugin is also SHA-pinned, and admitted to this catalog only when its attestations verify fail-closed.",
   "owner": {
     "name": "modeled-information-format"
   },
@@ -55,6 +55,26 @@
         "sbom",
         "ci-cd",
         "release-signing"
+      ]
+    },
+    {
+      "name": "project-standards",
+      "source": "./plugins/project-standards",
+      "description": "A project owner's standing decisions as skills: languages, layout, documentation, errors, configuration, testing, security, and releases, with a read-only audit for existing repositories.",
+      "author": {
+        "name": "modeled-information-format"
+      },
+      "category": "development",
+      "license": "MIT",
+      "keywords": [
+        "standards",
+        "conventions",
+        "scaffolding",
+        "rust",
+        "typescript",
+        "python",
+        "security",
+        "audit"
       ]
     }
   ]

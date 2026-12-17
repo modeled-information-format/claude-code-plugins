@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: new-rust-cli
+expected_outcome: |
+  A Rust workspace that meets the owner's standards from the first commit: layout, lints, XDG folders, output format, exit codes, problem details, documentation, CI, and changelog.

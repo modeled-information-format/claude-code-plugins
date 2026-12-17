@@ -1,0 +1,19 @@
+{
+  "name": "<project>",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=<current-lts-major>" },
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "node esbuild.config.mjs production",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint --max-warnings 0 src tests",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "lint:repo": "actionlint && scripts/check-pins.sh && git ls-files -z --cached --others --exclude-standard '*.sh' '.githooks/*' | xargs -0 shellcheck",
+    "check": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run lint:repo",
+    "hooks": "git config core.hooksPath .githooks"
+  }
+}
