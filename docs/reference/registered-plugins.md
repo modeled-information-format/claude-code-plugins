@@ -18,6 +18,8 @@ modified: '2026-07-14T10:49:51.525Z'
 
 Every plugin listed here is registered in [`marketplace.json`](https://github.com/modeled-information-format/claude-code-plugins/blob/main/.claude-plugin/marketplace.json) and passed the [attested admission gates](/claude-code-plugins/explanation/attested-marketplace/) before being added to the catalog. **External** plugins (sourced via `github` or `git-subdir`) are additionally SHA-pinned to an immutable, attestation-verified commit; a **vendored, local-path** plugin — one that lives inside this repo — would have no separate source to pin, since it's already version-controlled alongside this catalog.
 
+Codex reads the same plugins, at the same commits, from [`.agents/plugins/marketplace.json`](https://github.com/modeled-information-format/claude-code-plugins/blob/main/.agents/plugins/marketplace.json).
+
 ## mif-docs
 
 MIF-first documentation skill suite: one skill per document genre (Diataxis, ADR, RFC/PEP, runbook, PRD, Kiro, arc42/C4, changelog) over a MIF L1-L3 floor.
@@ -33,6 +35,8 @@ MIF-first documentation skill suite: one skill per document genre (Diataxis, ADR
 ## modeled-information-format
 
 Signed, SLSA-attested, fail-closed-verified releases: central reusable signing/seam/verify workflows and independent `gh attestation verify`.
+
+In Codex this plugin is named `attested-delivery`, the name in its own manifest, because Codex refuses a catalog name that differs from it: `codex plugin add attested-delivery@modeled-information-format`.
 
 | Field | Value |
 | --- | --- |

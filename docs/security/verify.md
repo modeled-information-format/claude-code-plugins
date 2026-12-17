@@ -105,6 +105,11 @@ that ran the signing job, not to this repo — and
 only verifies under some other identity or issuer is not this catalog — treat it
 as an impersonation.
 
+This signature covers `.claude-plugin/marketplace.json` only. The Codex catalog,
+`.agents/plugins/marketplace.json`, has no signature of its own; it ships inside
+the attested release tarball, and admission requires its pins to match the signed
+catalog's.
+
 ## What a failure means
 
 A failed verification exits non-zero. **Treat any verification failure as a

@@ -14,7 +14,9 @@ name: catalog-admission
 #      full 40-char `sha` — a `ref` without a `sha` is mutable and REJECTED — and
 #      the marketplace name is not Anthropic-reserved (HARD fail — unlike the
 #      soft-fail quality-gates manifest-review), and
-#   3. each external entry's pinned artifact attestations verify (when present).
+#   3. the Codex catalog (.agents/plugins/marketplace.json) lists the same plugins
+#      at the same commits, under the names Codex requires, and
+#   4. each external entry's pinned artifact attestations verify (when present).
 # A plugin SHA enters the catalog only when these hold.
 #
 # Make this job a REQUIRED status check in branch protection so the pin
@@ -121,6 +123,13 @@ jobs:
           rm -f entries.tsv
           [ "${fail}" -eq 0 ] || { echo "::error::catalog admission failed — one or more pins do not resolve to a plugin"; exit 1; }
           echo "All external entries resolve to a plugin manifest at their pinned SHA."
+
+      # Attestations are verified from the Claude catalog below; this step makes
+      # that result hold for the Codex catalog too, by requiring identical pins.
+      - name: Check the Codex catalog matches (fail-closed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/check_catalogs.py --manifests
 
       # Fail-closed verification of every external entry's attestations, shared
       # with the central catalog-updater hub so "what must verify for an external
