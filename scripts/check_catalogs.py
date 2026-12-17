@@ -21,14 +21,19 @@ CODEX = ".agents/plugins/marketplace.json"
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
-def target(src):
-    """(repo, path) a source points at; repo is None for a plugin in this repo."""
+def target(src, plugin_root=""):
+    """(repo, path) a source points at; repo is None for a plugin in this repo.
+
+    Accepts every spelling catalog-admission and the catalog-updater accept.
+    """
     if isinstance(src, str):
+        if not src.startswith("./") and plugin_root:  # bare name, resolved against metadata.pluginRoot
+            src = f"{plugin_root.strip('/')}/{src}"
         return None, src.removeprefix("./").strip("/")
-    path = src.get("path", "").removeprefix("./").strip("/")
+    path = (src.get("subdir") or src.get("path") or "").removeprefix("./").strip("/")
     if src.get("source") == "local":
         return None, path
-    repo = src.get("repo") or src.get("url", "").removeprefix("https://github.com/")
+    repo = src.get("repo") or re.sub(r"^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)", "", src.get("url", ""))
     return repo.strip("/").removesuffix(".git").lower(), path
 
 
@@ -56,7 +61,7 @@ def check(claude, codex, manifests=False):
     for rel, cat in ((CLAUDE, claude), (CODEX, codex)):
         seen = {}
         for p in cat.get("plugins", []):
-            t = target(p["source"])
+            t = target(p["source"], cat.get("metadata", {}).get("pluginRoot", ""))
             if t in seen:
                 errs.append(f"{rel}: {p['name']!r} and {seen[t]['name']!r} point at the same plugin")
             seen[t] = p
