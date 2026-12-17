@@ -6,6 +6,7 @@
 
 # The catalog is the marketplace's trust root — every change is owner-reviewed.
 /.claude-plugin/ @modeled-information-format/maintainers
+/.agents/ @modeled-information-format/maintainers
 
 # Vendored plugins, supply-chain surface (workflows), and disposition.
 /plugins/ @modeled-information-format/maintainers

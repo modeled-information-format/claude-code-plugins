@@ -84,7 +84,37 @@ a human-readable label.
 > [Registered plugins](/claude-code-plugins/reference/registered-plugins/)
 > for the current catalog.
 
-## 3. Open a PR — catalog admission runs fail-closed
+## 3. Add the same plugin to the Codex catalog
+
+Codex reads `.agents/plugins/marketplace.json`. Append an entry there with the
+same `ref` and `sha`:
+
+```jsonc
+{
+  "name": "<plugin-name>",            // MUST equal "name" in the plugin's plugin.json
+  "source": {
+    "source": "git-subdir",           // or "url" (no "path") when the plugin is at the repo root
+    "url": "https://github.com/<owner>/<repo>.git",
+    "path": "plugins/<plugin-name>",
+    "ref": "v1.2.3",
+    "sha": "<40-char-commit-sha>"
+  },
+  "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+  "category": "<Category>"
+}
+```
+
+Codex does not list entries that use the `github` source type, so write those as
+`url` here. A plugin vendored in this repo uses
+`{ "source": "local", "path": "./plugins/<name>" }`.
+
+Check both catalogs (`--manifests` needs an authenticated `gh`):
+
+```bash
+python3 scripts/check_catalogs.py --manifests
+```
+
+## 4. Open a PR — catalog admission runs fail-closed
 
 The **catalog-admission** gate runs on every pull request (so it can be a hard
 required status check) and fails closed unless **all** of these hold:
@@ -97,6 +127,8 @@ required status check) and fails closed unless **all** of these hold:
   plugin, or a placeholder SHA);
 - the marketplace `name` is not an Anthropic-reserved name;
 - `claude plugin validate` passes (canonical manifest check);
+- the Codex catalog lists the same plugins at the same commits, each under its
+  manifest's name;
 - each external entry's pinned release **attestations verify fail-closed** (SLSA
   provenance), using the same verify the central catalog-updater runs.
 
@@ -104,7 +136,7 @@ The soft-fail **manifest-review** (`manifest/v1`) gate reports the same SHA-pin
 findings to the Security tab. Make `catalog-admission` a **required** check in
 branch protection so the pin requirement is enforced at merge, not by convention.
 
-## 4. Verify, then merge
+## 5. Verify, then merge
 
 In-pipeline green is not the acceptance test. Re-verify the pinned plugin's
 attestations independently from a clean workstation before approving — the exact
@@ -117,8 +149,8 @@ consumers can prove they fetched the catalog this repo published.
 
 ## Updating a cataloged plugin
 
-To move a plugin to a newer version, **re-pin its `sha`** to the new commit and
-let catalog admission re-verify the new digest's attestations. Never edit a
+To move a plugin to a newer version, **re-pin its `sha`** to the new commit in
+both catalogs and let catalog admission re-verify the new digest's attestations. Never edit a
 plugin's content in place behind an unchanged SHA — a different content hash is a
 different artifact, and the old attestations do not describe it.
 
@@ -129,7 +161,7 @@ catalog-updater hub in
 [`modeled-information-format/.github`](https://github.com/modeled-information-format/.github/tree/main/catalog-update)
 does it for you: on a schedule it resolves each external entry's **latest
 release**, **verifies that release's attestations fail-closed**, and — only if
-every required predicate verifies — opens a re-pin PR whose body carries the full
+every required predicate verifies — opens a PR that re-pins both catalogs, whose body carries the full
 attestation evidence. The PR runs through `catalog-admission` (which re-verifies
 the same way) and **auto-merges once the gates are green**. A release whose
 attestations don't verify is never proposed.

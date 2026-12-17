@@ -108,6 +108,11 @@ binds the Fulcio certificate to the central `reusable-cosign-sign.yml` in
 repo — and `--certificate-oidc-issuer` pins the OIDC issuer to GitHub Actions. A
 signature that verifies under any other identity or issuer is not this catalog.
 
+This signature covers `.claude-plugin/marketplace.json` only. The Codex catalog,
+`.agents/plugins/marketplace.json`, has no signature of its own; it ships inside
+the attested release tarball, and admission requires its pins to match the signed
+catalog's.
+
 ---
 
 ## What a passing verification looks like

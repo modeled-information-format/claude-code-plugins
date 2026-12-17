@@ -5,7 +5,8 @@
 
 # claude-code-plugins
 
-An **attested Claude Code plugin marketplace**. Every plugin in this catalog —
+An **attested plugin marketplace** for Claude Code, GitHub Copilot CLI, and
+Codex. Every plugin in this catalog —
 and every constituent it ships (commands, agents, skills, hooks, bundled MCP
 servers) — is scanned across the org's quality gates, signed, and attested.
 Every **external** plugin (sourced via `github` or `git-subdir`) is additionally
@@ -54,7 +55,8 @@ Two externally-sourced plugins, each pinned to an immutable, attestation-verifie
 commit:
 
 ```
-.claude-plugin/marketplace.json   # the catalog (name: "modeled-information-format")
+.claude-plugin/marketplace.json   # the catalog (name: "modeled-information-format"): Claude Code, Copilot CLI
+.agents/plugins/marketplace.json  # the same plugins at the same commits, for Codex
 external_plugins/                 # empty placeholder for future git-subdir + sha plugins
 docs/                             # Diátaxis docs (this README links into them)
 ```
@@ -67,13 +69,34 @@ current catalog.
 
 ## Quick start
 
-Add this marketplace, then install a plugin from it:
+Add this marketplace, then install a plugin from it.
+
+Claude Code:
 
 ```bash
-# in Claude Code
-/plugin marketplace add modeled-information-format/claude-code-plugins
-/plugin install mif-docs@modeled-information-format
+claude plugin marketplace add modeled-information-format/claude-code-plugins
+claude plugin install mif-docs@modeled-information-format
 ```
+
+GitHub Copilot CLI:
+
+```bash
+copilot plugin marketplace add modeled-information-format/claude-code-plugins
+copilot plugin install mif-docs@modeled-information-format
+```
+
+Codex:
+
+```bash
+codex plugin marketplace add modeled-information-format/claude-code-plugins
+codex plugin add mif-docs@modeled-information-format
+```
+
+A tool that cannot read either catalog can install a plugin from that plugin's
+own repository; see [Registered plugins](docs/reference/registered-plugins.md)
+for the sources. Plugins are written for Claude Code first: installing one
+elsewhere makes its skills available, but hooks and other Claude-specific parts
+may not run there.
 
 `mif-docs@modeled-information-format` reads as *plugin `mif-docs` from
 the `modeled-information-format` marketplace* — the marketplace name, not
@@ -89,6 +112,7 @@ The repository follows Anthropic's documented plugin layout.
 | Path | Required | Purpose |
 | --- | --- | --- |
 | `.claude-plugin/marketplace.json` | yes | The catalog: marketplace `name`, `owner`, and the `plugins` list |
+| `.agents/plugins/marketplace.json` | yes | The Codex catalog: the same plugins at the same pins |
 | `<plugin>/.claude-plugin/plugin.json` | yes | Per-plugin manifest — required: `name`, `description`, `author.name` |
 | `<plugin>/commands/` | optional | Slash commands |
 | `<plugin>/agents/` | optional | Subagents |
