@@ -45,6 +45,10 @@ skills. Run `mif-mcp --help`: one that does lists `--no-skills`.
 
 One hook runs when a session starts. It says so when `mif-mcp` is not on PATH, or
 is a release from before it served skills, and is silent otherwise. It advises
-and never blocks.
+and never blocks. When `mif-mcp` is there but `--help` fails or takes more than
+five seconds, it says that instead of calling it missing.
+
+The check needs `node` on PATH, any maintained release. It runs in Claude Code.
+Codex registers the server from this plugin but does not run the check.
 
 Version 0.1.0.
