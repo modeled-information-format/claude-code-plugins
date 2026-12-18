@@ -79,8 +79,8 @@ a human-readable label.
 > no `git-subdir`/`ref`/`sha` — since a local source isn't pinned (there's
 > no separate repo to pin). External plugins use the `git-subdir` + `sha`
 > form above; a vendored plugin doesn't need a source pin at all since it's
-> already version-controlled alongside this file. `project-standards` is
-> one — see
+> already version-controlled alongside this file. `project-standards` and
+> `mif-mcp` are two — see
 > [Registered plugins](/claude-code-plugins/reference/registered-plugins/)
 > for the current catalog.
 

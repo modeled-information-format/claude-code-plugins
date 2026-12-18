@@ -1,0 +1,12 @@
+{
+  "name": "mif-mcp",
+  "version": "0.1.0",
+  "description": "The mif-mcp server and nothing else: MIF document validation, corpus search, whole-directory jobs, and the mif-docs document-genre skills delivered over MCP. Needs the mif-mcp binary on PATH.",
+  "author": {
+    "name": "modeled-information-format"
+  },
+  "homepage": "https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/mif-mcp",
+  "repository": "https://github.com/modeled-information-format/claude-code-plugins",
+  "license": "MIT",
+  "keywords": ["mif", "mcp", "documentation", "validation", "search", "skills"]
+}
