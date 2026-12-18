@@ -38,8 +38,18 @@ An attested release binary from the
 [mif-rs releases](https://github.com/modeled-information-format/mif-rs/releases)
 works as well; verify it with `gh attestation verify` before putting it on PATH.
 
-The skills and the whole-directory tools need a `mif-mcp` release that serves
-skills. Run `mif-mcp --help`: one that does lists `--no-skills`.
+The skills and the whole-directory tools need `mif-mcp` 0.17.0 or later, the
+first release that serves skills. Run `mif-mcp --help`: one that does lists
+`--no-skills`.
+
+## The project folder
+
+The server works on one project folder: relative paths resolve against it, its
+store is the default, and a tool that writes a file refuses a path outside it.
+Claude Code starts the server in the session's folder, so that folder is the
+project and nothing needs setting. To fix the server to another folder, set
+`MIF_PROJECT_DIR` in your environment before starting the session. The server's
+instructions name the folder it is using.
 
 ## The session-start check
 
@@ -51,4 +61,4 @@ five seconds, it says that instead of calling it missing.
 The check needs `node` on PATH, any maintained release. It runs in Claude Code.
 Codex registers the server from this plugin but does not run the check.
 
-Version 0.1.0.
+Version 0.1.1.
