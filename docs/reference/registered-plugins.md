@@ -29,7 +29,7 @@ Legacy: it is being replaced by [`mif-mcp`](#mif-mcp), which delivers these skil
 | Field | Value |
 | --- | --- |
 | Source | [modeled-information-format/mif-docs-plugin](https://github.com/modeled-information-format/mif-docs-plugin) |
-| Ref | `v0.12.0` |
+| Ref | `v0.12.1` |
 | Category | documentation |
 | License | MIT |
 | Keywords | documentation, mif, adr, diataxis, rfc, runbook, prd, spec |
@@ -70,7 +70,7 @@ It registers the server and ships no skills of its own. It needs the `mif-mcp` b
 | Field | Value |
 | --- | --- |
 | Source | [`plugins/mif-mcp`](https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/mif-mcp) in this repository |
-| Version | `0.1.2` |
+| Version | `0.1.3` |
 | Category | documentation |
 | License | MIT |
 | Keywords | mif, mcp, documentation, validation, search, skills |

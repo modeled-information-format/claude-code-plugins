@@ -47,6 +47,10 @@ search results, in clients that show MCP Apps. It also marks a problem as an
 error, refuses an argument a tool does not have, and serves the skills of
 mif-docs v0.12.0, each with its own copies of the pages it links to.
 
+Release 0.18.1 reads a document saved with Windows line endings or a byte
+order mark. Release 0.18.0 reports every such document as having no
+frontmatter, so on Windows use 0.18.1 or later.
+
 ## The project folder
 
 The server works on one project folder: relative paths resolve against it, its
@@ -66,4 +70,4 @@ five seconds, it says that instead of calling it missing.
 The check needs `node` on PATH, any maintained release. It runs in Claude Code.
 Codex registers the server from this plugin but does not run the check.
 
-Version 0.1.2.
+Version 0.1.3.
