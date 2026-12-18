@@ -9,8 +9,8 @@
       "source": {
         "source": "url",
         "url": "https://github.com/modeled-information-format/mif-docs-plugin.git",
-        "ref": "v0.11.0",
-        "sha": "55581a2345389a3ad0ef61be826c51e3f0b17c2e"
+        "ref": "v0.11.1",
+        "sha": "7714a5c73bdbae0a4abc400da42be0cd314e29af"
       },
       "policy": {
         "installation": "AVAILABLE",
