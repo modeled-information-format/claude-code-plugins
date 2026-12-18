@@ -42,6 +42,11 @@ The skills and the whole-directory tools need `mif-mcp` 0.17.0 or later, the
 first release that serves skills. Run `mif-mcp --help`: one that does lists
 `--no-skills`.
 
+Release 0.18.0 adds two interactive views, of a document set's links and of
+search results, in clients that show MCP Apps. It also marks a problem as an
+error, refuses an argument a tool does not have, and serves the skills of
+mif-docs v0.12.0, each with its own copies of the pages it links to.
+
 ## The project folder
 
 The server works on one project folder: relative paths resolve against it, its
@@ -61,4 +66,4 @@ five seconds, it says that instead of calling it missing.
 The check needs `node` on PATH, any maintained release. It runs in Claude Code.
 Codex registers the server from this plugin but does not run the check.
 
-Version 0.1.1.
+Version 0.1.2.

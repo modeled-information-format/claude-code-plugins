@@ -1,6 +1,6 @@
 {
   "name": "mif-mcp",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "The mif-mcp server and nothing else: MIF document validation, corpus search, whole-directory jobs, and the mif-docs document-genre skills delivered over MCP. Needs the mif-mcp binary on PATH.",
   "author": {
     "name": "modeled-information-format"
