@@ -13,8 +13,8 @@
       "source": {
         "source": "github",
         "repo": "modeled-information-format/mif-docs-plugin",
-        "ref": "v0.12.0",
-        "sha": "15f510598fc0ed09489477dc90e701721d055687"
+        "ref": "v0.12.1",
+        "sha": "ddc749440836f8f18ee149dd7ab8fdd16e9d0d00"
       },
       "description": "Legacy: being replaced by the mif-mcp plugin, which delivers these skills from the mif-mcp server. MIF-first documentation skill suite: one skill per document genre (Diataxis, ADR, RFC/PEP, runbook, PRD, Kiro, arc42/C4, changelog) over a MIF L1->L3 floor.",
       "author": {
