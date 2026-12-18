@@ -52,12 +52,14 @@ layered scanning, and marketplace integrity — described in
 ## What this catalog ships
 
 Two externally-sourced plugins, each pinned to an immutable, attestation-verified
-commit, and one plugin stored in this repository, `project-standards`:
+commit, and two plugins stored in this repository, `project-standards` and
+`mif-mcp`:
 
 ```
 .claude-plugin/marketplace.json   # the catalog (name: "modeled-information-format"): Claude Code, Copilot CLI
 .agents/plugins/marketplace.json  # the same plugins at the same commits, for Codex
-plugins/project-standards/        # the plugin stored here, with its tests and evals
+plugins/project-standards/        # a plugin stored here, with its tests and evals
+plugins/mif-mcp/                  # the mif-mcp server as a plugin, with its tests
 external_plugins/                 # empty placeholder for future git-subdir + sha plugins
 docs/                             # Diátaxis docs (this README links into them)
 ```

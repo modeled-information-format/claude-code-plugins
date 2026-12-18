@@ -24,6 +24,8 @@ Codex reads the same plugins, at the same commits, from [`.agents/plugins/market
 
 MIF-first documentation skill suite: one skill per document genre (Diataxis, ADR, RFC/PEP, runbook, PRD, Kiro, arc42/C4, changelog) over a MIF L1-L3 floor.
 
+Legacy: it is being replaced by [`mif-mcp`](#mif-mcp), which delivers these skills from the `mif-mcp` server. It stays listed until that plugin covers what it does.
+
 | Field | Value |
 | --- | --- |
 | Source | [modeled-information-format/mif-docs-plugin](https://github.com/modeled-information-format/mif-docs-plugin) |
@@ -58,6 +60,20 @@ Start with `/project-standards:project-start`. The plugin's [decision log](https
 | Category | development |
 | License | MIT |
 | Keywords | standards, conventions, scaffolding, rust, typescript, python, security, audit |
+
+## mif-mcp
+
+The `mif-mcp` server alone: MIF document validation, corpus search, whole-directory jobs, and the mif-docs document-genre skills delivered over MCP.
+
+It registers the server and ships no skills of its own. It needs the `mif-mcp` binary on PATH; a hook says so at session start when the binary is missing or is a release from before it served skills. It does not have `mif-docs`'s guard, provenance, or taxonomy hooks, nor four of its skills (`audit-docs`, `mif-provenance`, `mif-to-pdf`, `svg-charts`). Install one of the two plugins, not both: each registers the same server.
+
+| Field | Value |
+| --- | --- |
+| Source | [`plugins/mif-mcp`](https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/mif-mcp) in this repository |
+| Version | `0.1.0` |
+| Category | documentation |
+| License | MIT |
+| Keywords | mif, mcp, documentation, validation, search, skills |
 
 ## Adding a plugin
 

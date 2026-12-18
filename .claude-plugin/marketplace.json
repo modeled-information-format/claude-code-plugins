@@ -16,7 +16,7 @@
         "ref": "v0.11.0",
         "sha": "55581a2345389a3ad0ef61be826c51e3f0b17c2e"
       },
-      "description": "MIF-first documentation skill suite: one skill per document genre (Diataxis, ADR, RFC/PEP, runbook, PRD, Kiro, arc42/C4, changelog) over a MIF L1->L3 floor.",
+      "description": "Legacy: being replaced by the mif-mcp plugin, which delivers these skills from the mif-mcp server. MIF-first documentation skill suite: one skill per document genre (Diataxis, ADR, RFC/PEP, runbook, PRD, Kiro, arc42/C4, changelog) over a MIF L1->L3 floor.",
       "author": {
         "name": "modeled-information-format"
       },
@@ -75,6 +75,24 @@
         "python",
         "security",
         "audit"
+      ]
+    },
+    {
+      "name": "mif-mcp",
+      "source": "./plugins/mif-mcp",
+      "description": "The mif-mcp server alone: MIF document validation, corpus search, whole-directory jobs, and the mif-docs document-genre skills delivered over MCP. Needs the mif-mcp binary on PATH.",
+      "author": {
+        "name": "modeled-information-format"
+      },
+      "category": "documentation",
+      "license": "MIT",
+      "keywords": [
+        "mif",
+        "mcp",
+        "documentation",
+        "validation",
+        "search",
+        "skills"
       ]
     }
   ]

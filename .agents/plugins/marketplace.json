@@ -44,6 +44,18 @@
         "authentication": "ON_INSTALL"
       },
       "category": "Development"
+    },
+    {
+      "name": "mif-mcp",
+      "source": {
+        "source": "local",
+        "path": "./plugins/mif-mcp"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Documentation"
     }
   ]
 }

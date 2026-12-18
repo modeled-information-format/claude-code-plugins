@@ -175,3 +175,13 @@ jobs:
           --test-coverage-branches=90
           --test-coverage-functions=90
           tests/*.test.mjs
+
+      - name: Test mif-mcp (90% coverage)
+        working-directory: plugins/mif-mcp
+        run: >-
+          node --test --experimental-test-coverage
+          --test-coverage-include='hooks/**/*.mjs'
+          --test-coverage-lines=90
+          --test-coverage-branches=90
+          --test-coverage-functions=90
+          tests/*.test.mjs
