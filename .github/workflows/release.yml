@@ -137,46 +137,46 @@ jobs:
     needs: [meta]
     permissions: { security-events: write, contents: read, actions: read, packages: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-sast-codeql.yml@0d1d922afecafee20f87cd6784ed708c58c82c29
+      modeled-information-format/.github/.github/workflows/reusable-sast-codeql.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with: { languages: actions, build-mode: none }
   gate-sca:
     needs: [meta]
     permissions: { actions: read, contents: read, security-events: write, pull-requests: write }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-sca-osv.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-sca-osv.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with: { fail-on-severity: high }
   gate-trivy:
     needs: [meta]
     permissions: { contents: read, security-events: write, actions: read, packages: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-trivy.yml@2b830628985b935875a8d954740f10758868c9ee
+      modeled-information-format/.github/.github/workflows/reusable-trivy.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with: { scan-iac: true }
   gate-shellcheck:
     needs: [meta]
     permissions: { contents: read, security-events: write }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-shellcheck.yml@0d1d922afecafee20f87cd6784ed708c58c82c29
+      modeled-information-format/.github/.github/workflows/reusable-shellcheck.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
   gate-semgrep:
     needs: [meta]
     permissions: { contents: read, security-events: write, actions: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-semgrep.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-semgrep.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
   gate-secrets:
     needs: [meta]
     permissions: { contents: read, security-events: write, actions: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-secrets.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-secrets.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
   gate-manifest:
     needs: [meta]
     permissions: { contents: read, security-events: write, actions: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-manifest-review.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-manifest-review.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
   # --- seam attestations: bind each verdict to the tarball digest -------------
   attest-sast:
     needs: [meta, build, gate-sast]
     permissions: { id-token: write, attestations: write, contents: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       subject-name: ${{ needs.build.outputs.subject-name }}
       subject-digest: ${{ needs.build.outputs.subject-digest }}
@@ -187,7 +187,7 @@ jobs:
     needs: [meta, build, gate-sca]
     permissions: { id-token: write, attestations: write, contents: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       subject-name: ${{ needs.build.outputs.subject-name }}
       subject-digest: ${{ needs.build.outputs.subject-digest }}
@@ -198,7 +198,7 @@ jobs:
     needs: [meta, build, gate-trivy]
     permissions: { id-token: write, attestations: write, contents: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       subject-name: ${{ needs.build.outputs.subject-name }}
       subject-digest: ${{ needs.build.outputs.subject-digest }}
@@ -209,7 +209,7 @@ jobs:
     needs: [meta, build, gate-shellcheck]
     permissions: { id-token: write, attestations: write, contents: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       subject-name: ${{ needs.build.outputs.subject-name }}
       subject-digest: ${{ needs.build.outputs.subject-digest }}
@@ -220,7 +220,7 @@ jobs:
     needs: [meta, build, gate-semgrep]
     permissions: { id-token: write, attestations: write, contents: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       subject-name: ${{ needs.build.outputs.subject-name }}
       subject-digest: ${{ needs.build.outputs.subject-digest }}
@@ -231,7 +231,7 @@ jobs:
     needs: [meta, build, gate-secrets]
     permissions: { id-token: write, attestations: write, contents: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       subject-name: ${{ needs.build.outputs.subject-name }}
       subject-digest: ${{ needs.build.outputs.subject-digest }}
@@ -242,7 +242,7 @@ jobs:
     needs: [meta, build, gate-manifest]
     permissions: { id-token: write, attestations: write, contents: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-attest-scan.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       subject-name: ${{ needs.build.outputs.subject-name }}
       subject-digest: ${{ needs.build.outputs.subject-digest }}
@@ -255,7 +255,7 @@ jobs:
     needs: [meta]
     permissions: { id-token: write, contents: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-cosign-sign.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-cosign-sign.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       blob-path: .claude-plugin/marketplace.json
 
@@ -264,7 +264,7 @@ jobs:
     needs: [meta, build]
     permissions: { id-token: write, attestations: write, contents: read }
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-vex.yml@1ea131b22095a9543e314c5437c6f3b371e6a5b6
+      modeled-information-format/.github/.github/workflows/reusable-vex.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       subject-name: ${{ needs.build.outputs.subject-name }}
       subject-digest: ${{ needs.build.outputs.subject-digest }}
