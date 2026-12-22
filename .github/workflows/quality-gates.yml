@@ -41,7 +41,7 @@ jobs:
       actions: read
       packages: read
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-sast-codeql.yml@0d1d922afecafee20f87cd6784ed708c58c82c29
+      modeled-information-format/.github/.github/workflows/reusable-sast-codeql.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       languages: actions
       build-mode: none
@@ -53,7 +53,7 @@ jobs:
       security-events: write
       pull-requests: write
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-sca-osv.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-sca-osv.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       fail-on-severity: high
 
@@ -64,7 +64,7 @@ jobs:
       actions: read
       packages: read
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-trivy.yml@2b830628985b935875a8d954740f10758868c9ee
+      modeled-information-format/.github/.github/workflows/reusable-trivy.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       scan-iac: true
 
@@ -76,7 +76,7 @@ jobs:
       contents: read
       actions: read
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-scorecard.yml@0d1d922afecafee20f87cd6784ed708c58c82c29
+      modeled-information-format/.github/.github/workflows/reusable-scorecard.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       publish-results: false
     secrets:
@@ -90,14 +90,14 @@ jobs:
       contents: read
       security-events: write
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-shellcheck.yml@0d1d922afecafee20f87cd6784ed708c58c82c29
+      modeled-information-format/.github/.github/workflows/reusable-shellcheck.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
   semgrep:
     permissions:
       contents: read
       security-events: write
       actions: read
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-semgrep.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-semgrep.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       directory: .
 
@@ -107,7 +107,7 @@ jobs:
       security-events: write
       actions: read
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-secrets.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-secrets.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       directory: .
 
@@ -117,7 +117,7 @@ jobs:
       security-events: write
       actions: read
     uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-manifest-review.yml@c72b3fae829318990ba3da9b9d5ea0671ac5151f
+      modeled-information-format/.github/.github/workflows/reusable-manifest-review.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
     with:
       directory: .
 

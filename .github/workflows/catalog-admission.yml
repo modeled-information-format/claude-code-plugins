@@ -135,7 +135,7 @@ jobs:
       # with the central catalog-updater hub so "what must verify for an external
       # entry" lives in one place.
       - name: Verify external entries' attestations (shared, fail-closed)
-        uses: modeled-information-format/.github/.github/actions/plugin-catalog-update@1ea131b22095a9543e314c5437c6f3b371e6a5b6 # .github main (36cdbd7d no longer exists; this carries the #14 shell-injection fix)
+        uses: modeled-information-format/.github/.github/actions/plugin-catalog-update@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc # .github main (36cdbd7d no longer exists; this carries the #14 shell-injection fix)
         with:
           mode: verify
           repo: ${{ github.repository }}
