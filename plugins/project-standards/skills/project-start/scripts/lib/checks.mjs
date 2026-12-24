@@ -542,8 +542,10 @@ const checks = [
         const attests = parts.some((part) => part.attests) || (own.npm && packageProvenance);
         const verifies = parts.some((part) => part.verifies);
         if (attests && verifies) return [];
-        // A workflow that only other workflows call, and none here does, is judged with a caller that is not here.
-        if (group.length === 1 && own.triggers.length > 0 && own.triggers.every((trigger) => trigger === "workflow_call")) return [];
+        // When every outermost caller is a workflow that only other workflows
+        // call, the real caller is in another repository, and not here to read.
+        const outermost = group.filter(([member]) => ![...facts].some(([, other]) => other.calls.includes(member)));
+        if (outermost.every(([, found]) => found.triggers.length > 0 && found.triggers.every((trigger) => trigger === "workflow_call"))) return [];
         if (!attests) return [{ path, message: "this publishes, and no sign of attestation is in sight; attest every file, then verify, then publish" }];
         return [{ path, message: "this attests, and no sign of verification is in sight; verify every attestation in a job that publishing needs" }];
       });

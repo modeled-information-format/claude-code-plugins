@@ -247,6 +247,34 @@ test("every way to publish is seen", () => {
     "- run: uvx twine@latest upload dist/*",
     "- run: pipx run twine==5.1 upload dist/*",
     "- run: uv run --with twine twine upload dist/*",
+    // GoReleaser given its subcommand by an expression, or redirected.
+    `- uses: goreleaser/goreleaser-action@${SHA}\n  with:\n    args: \${{ startsWith(github.ref, 'refs/tags/') && 'release --clean' || 'build' }}`,
+    "- run: goreleaser --clean 2>&1 | tee build.log",
+    "- run: goreleaser > log",
+    // A value joined to its short option is not another option.
+    "- run: cargo publish -pnom",
+    "- run: cargo publish -pn",
+    "- run: cargo publish -q",
+    "- run: cargo publish -Fnative",
+    "- run: gh release create v1 -tdev",
+    "- run: gh release create v1 -F notes.md -n draft",
+    // Two subshells are not arithmetic.
+    "- run: ((cd a && make) && (cd b && npm publish))",
+    // More ways to push an image.
+    "- run: docker-compose push",
+    "- run: docker builder build --push --provenance=false -t x .",
+    "- run: docker buildx b --push --provenance=false -t x .",
+    "- run: docker buildx bake --provenance=false --set '*.output=type=registry'",
+    "- run: docker buildx bake --provenance=false --set=app.output=type=registry",
+    // A `$'...'` string with an escaped quote ends where the shell ends it.
+    "- run: |\n    echo $'it\\'s'\n    npm publish",
+    // Python's own options before `-m`.
+    "- run: python -u -m twine upload dist/*",
+    "- run: python3 -W ignore -X dev -m twine upload dist/*",
+    // A script given to a shell whose output goes on down a pipe.
+    "- run: |\n    bash <<EOF 2>&1 | tee log\n    npm publish\n    EOF",
+    // YAML: a quoted value over two lines that holds a doubled quote.
+    "- if: 'github.event_name == ''push'' &&\n    startsWith(github.ref, ''refs/tags/'')'\n  run: npm publish",
     // The changesets action with a package script, and GoReleaser with no subcommand.
     `- uses: changesets/action@${SHA}\n  with:\n    publish: pnpm release`,
     `- uses: changesets/action@${SHA}\n  with:\n    publish: npm run release`,
@@ -440,6 +468,14 @@ test("every sign of attestation is seen, and none of them verifies", () => {
 test("a flag after a substitution or a redirect is still read", () => {
   for (const step of [
     "- run: npm publish --dry-run>log",
+    `- uses: goreleaser/goreleaser-action@${SHA}\n  with:\n    install-only: true`,
+    "- run: cargo publish -nq",
+    "- run: gh release create v1 -pd",
+    "- run: python -u script.py -m twine upload",
+    "- run: python -W ignore twine upload",
+    "- run: |\n    B=$(cat <<EOF\n    1) npm publish is done by CI\n    EOF\n    )\n    echo $B",
+    "- run: |\n    B=\"$(cat <<-EOF\n    1) npm publish is done by CI\n    EOF\n    )\"\n    echo $B",
+    "- run: |\n    echo $(cat <<EOF)\n    never ended",
     "- run: goreleaser --version",
     "- run: goreleaser --snapshot",
     "- run: goreleaser check",
@@ -516,6 +552,8 @@ test("a local action is read for each way it is reached, and a caller's chain co
 });
 
 test("what sets provenance is a command, not a comment", () => {
+  expect(messages('- shell: pwsh\n  run: |\n    $env:NPM_CONFIG_PROVENANCE = "true"\n    npm publish'), NO_VERIFY, "PowerShell assignment");
+  expect(messages('- shell: pwsh\n  run: |\n    $env:BUILDX_NO_DEFAULT_ATTESTATIONS = "1"\n    docker buildx build --push -t x .'), NO_ATTEST, "PowerShell turns BuildKit off");
   expect(messages("- run: npm config set provenance true", "- run: npm publish"), NO_VERIFY, "config set");
   expect(messages("- run: pnpm config set provenance", "- run: npm publish"), NO_VERIFY, "config set, no value");
   expect(messages("- run: npm config set provenance false", "- run: npm publish"), NO_ATTEST, "config set false");
@@ -624,7 +662,21 @@ test("a workflow is read with its callers and with the workflows its run is chai
   assert.deepEqual(paths({ [RELEASE]: workflow([ATTEST, VERIFY, "- run: gh release create v1"]), [publish]: onRelease(["- run: npm publish"]) }), [publish]);
 });
 
+test("a local file that cannot be read leaves its caller alone", () => {
+  const bad = "jobs:\n  a: 1\n b: 2\n";
+  const count = (files) => findings(files).length;
+  const calls = "permissions: {}\non: push\njobs:\n  a:\n    uses: ./.github/workflows/attest.yml\n  p:\n    steps:\n      - run: npm publish\n";
+  assert.equal(count({ [RELEASE]: calls, ".github/workflows/attest.yml": bad }), 0);
+  assert.equal(count({ [RELEASE]: workflow(["- uses: ./.github/actions/att", "- run: npm publish"]), ".github/actions/att/action.yml": bad }), 0);
+  assert.equal(count({ [RELEASE]: workflow(["- uses: ./.github/actions/att", "- run: npm publish"]) }), 1);
+});
+
 test("a workflow that only other repositories call is left to its caller", () => {
+  // Reached through a second workflow that only other repositories call.
+  const middle = "permissions: {}\non: workflow_call\njobs:\n  p:\n    uses: ./.github/workflows/p.yml\n";
+  const inner = { ".github/workflows/p.yml": workflow(["- run: npm publish"], { on: "workflow_call:" }) };
+  assert.equal(findings({ ".github/workflows/m.yml": middle, ...inner }).length, 0);
+  assert.equal(findings({ ".github/workflows/m.yml": middle.replace("workflow_call", "push"), ...inner }).length, 1);
   const count = (files) => findings(files).length;
   const reusable = (on, steps = ["- run: npm publish"]) => ({ [RELEASE]: workflow(steps, { on }) });
   assert.equal(count(reusable("workflow_call:")), 0);
