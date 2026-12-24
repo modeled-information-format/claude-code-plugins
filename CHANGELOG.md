@@ -27,7 +27,9 @@ Releases before this file was added, up to 0.7.2, are described on the
 - **[project-standards]** 0.3.0: audit check `release-attest`, as advice. It
   reports a workflow that publishes a release, a package, or an image with no
   attestation step in sight, or one that attests with no verification step in
-  sight. It never fails the audit, because it reads text and can be wrong.
+  sight. It reads each workflow as YAML and each script as shell commands,
+  follows local actions and workflows, and never fails the audit, because a
+  release can attest by means its workflows do not show.
 - **[project-standards]** 0.3.0: the `releases` skill lists what a release
   attests: provenance, an SBOM, a signature, a vulnerability report, and the
   verdict of each gate. Verification reads the verdict. The `SECURITY.md`

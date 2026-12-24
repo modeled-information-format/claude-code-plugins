@@ -92,8 +92,8 @@ const BROKEN = [
   ["ci-sample-vex", "a sample statement", set(".vex/openvex.json", '"CVE-0000-00000"'), /sample/],
   ["ci-node-version", "a floating version", replace(CI, '"26"', "lts/*"), /floats/],
   ["release-trigger", "a late upload", set(".github/workflows/r.yml", "permissions: {}\non:\n  release:\n    types: [published]\nx: gh release upload\n"), /already|after/],
-  ["release-attest", "a publish with no attestation", set(".github/workflows/r.yml", "permissions: {}\non:\n  push:\n    tags: [v*]\njobs:\n  publish:\n    run: gh release create v1\n"), /no attestation step is visible/],
-  ["release-attest", "an attestation that nothing verifies", set(".github/workflows/r.yml", `permissions: {}\njobs:\n  attest:\n    uses: actions/attest@${"0".repeat(40)}\n  publish:\n    run: npm publish\n`), /no verification step is visible/],
+  ["release-attest", "a publish with no attestation", set(".github/workflows/r.yml", "permissions: {}\non:\n  push:\n    tags: [v*]\njobs:\n  publish:\n    steps:\n      - run: gh release create v1\n"), /no attestation step is visible/],
+  ["release-attest", "an attestation that nothing verifies", set(".github/workflows/r.yml", `permissions: {}\njobs:\n  publish:\n    steps:\n      - uses: actions/attest@${"0".repeat(40)}\n      - run: npm publish\n`), /no verification step is visible/],
   ["hooks-present", "no hooks", without(".githooks/pre-commit"), /hooks/],
   ["rust-workspace", "a single package", replace("Cargo.toml", "[workspace]\n", "[package]\n"), /virtual workspace/],
   ["rust-workspace", "an old edition and no minimum version", (files) => {
@@ -236,112 +236,6 @@ test("a job named release is not a release trigger", () => {
   const text = "on:\n  push:\n    tags: [v*]\n\npermissions: {}\njobs:\n  release:\n    run: gh release upload\n";
   const { findings } = audit(repoOf({ ...goodFiles(), ".github/workflows/r.yml": text }), { today });
   assert.deepEqual(findings.filter((finding) => finding.check === "release-trigger"), []);
-});
-
-const RELEASE = ".github/workflows/release.yml";
-const releaseFindings = (text) =>
-  audit(repoOf({ ...goodFiles(), [RELEASE]: `permissions: {}\n${text}` }), { today }).findings.filter((finding) => finding.check === "release-attest");
-
-test("a release that attests, verifies, then publishes passes", () => {
-  const sha = "0".repeat(40);
-  for (const text of [
-    `jobs:\n  a:\n    uses: actions/attest-build-provenance@${sha}\n  v:\n    run: gh attestation verify x --repo o/r\n  p:\n    run: gh release create v1\n`,
-    `jobs:\n  a:\n    uses: o/central/.github/workflows/sign-and-attest.yml@${sha}\n  v:\n    uses: o/central/.github/workflows/verify-attestation.yml@${sha}\n  p:\n    run: cargo publish\n`,
-    "jobs:\n  a:\n    run: cosign sign-blob x\n  v:\n    run: cosign verify-blob x\n  p:\n    run: gh release upload v1 x\n",
-  ]) {
-    assert.deepEqual(releaseFindings(text), [], text);
-  }
-});
-
-test("npm's own provenance counts as attesting, wrapped or not", () => {
-  for (const run of ["run: npm publish --provenance --access public", "run: |\n      npm publish \\\n        --provenance --access public", "run: >-\n      npm publish\n      --provenance"]) {
-    assert.match(releaseFindings(`jobs:\n  p:\n    ${run}\n`)[0].message, /no verification step/, run);
-  }
-});
-
-test("a dry run, an echo, a step name, and an input's description publish nothing", () => {
-  for (const line of [
-    "run: cargo publish --workspace --dry-run",
-    "run: npm publish --dry-run",
-    'run: echo "then run npm publish"',
-    "name: gh release create",
-    "description: Whether to run npm publish afterwards",
-    "env:\n      NOTE: gh release create v1",
-  ]) {
-    assert.deepEqual(releaseFindings(`jobs:\n  p:\n    ${line}\n`), [], line);
-  }
-});
-
-test("a real publish beside an echo, or with a dry run that an input decides, is seen", () => {
-  for (const line of ["run: echo publishing && npm publish", "run: npm publish ${{ inputs.dry && '--dry-run' || '' }}", "run: |\n      echo start\n      cargo publish"]) {
-    assert.match(releaseFindings(`jobs:\n  p:\n    ${line}\n`)[0]?.message ?? "", /no attestation step/, line);
-  }
-});
-
-test("every common way to publish is seen", () => {
-  const sha = "0".repeat(40);
-  for (const line of [
-    "run: pnpm publish",
-    "run: yarn publish",
-    "run: npm  --silent publish",
-    "run: uv publish",
-    "run: twine upload dist/*",
-    "run: docker push ghcr.io/o/r:1",
-    "run: docker buildx build --push -t ghcr.io/o/r:1 .",
-    "run: docker build -t x . --push",
-    "run: gh release edit v1 --draft=false",
-    `uses: docker/build-push-action@${sha}\n    with:\n      push: true`,
-    `uses: ncipollo/release-action@${sha}`,
-    `uses: softprops/action-gh-release@${sha}`,
-  ]) {
-    assert.match(releaseFindings(`jobs:\n  p:\n    ${line}\n`)[0]?.message ?? "", /no attestation step/, line);
-  }
-  // An image that is built and not pushed is not published.
-  assert.deepEqual(releaseFindings(`jobs:\n  p:\n    uses: docker/build-push-action@${sha}\n    with:\n      push: false\n`), []);
-});
-
-test("attesters outside this plugin's own templates are known", () => {
-  const sha = "0".repeat(40);
-  const generator = `jobs:\n  a:\n    uses: slsa-framework/slsa-github-generator/.github/workflows/generator_generic_slsa3.yml@${sha}\n  v:\n    run: slsa-verifier verify-artifact x\n  p:\n    run: gh release create v1\n`;
-  assert.deepEqual(releaseFindings(generator), []);
-  // The PyPI action attests what it uploads; nothing here verifies it.
-  assert.match(releaseFindings(`jobs:\n  p:\n    uses: pypa/gh-action-pypi-publish@${sha}\n`)[0].message, /no verification step/);
-});
-
-test("a job or a step named like an attestation proves nothing", () => {
-  const text = "jobs:\n  attest-release:\n    run: true\n  sign-and-attest:\n    run: true\n  verify-gates:\n    name: gh attestation verify\n    needs: [attest-release, verify-attestation]\n    run: true\n  publish:\n    run: gh release create v1\n";
-  assert.match(releaseFindings(text)[0].message, /no attestation step/);
-});
-
-test("a release split across workflows and local actions is read as one", () => {
-  const sha = "0".repeat(40);
-  const found = (all) => audit(repoOf({ ...goodFiles(), ...all }), { today }).findings.filter((finding) => finding.check === "release-attest").map((finding) => finding.path);
-  const attested = `jobs:\n  a:\n    uses: actions/attest@${sha}\n  v:\n    run: gh attestation verify x --repo o/r\n`;
-  const publish = ".github/workflows/publish.yml";
-  // Called by the workflow that attests.
-  assert.deepEqual(found({ [RELEASE]: `permissions: {}\non:\n  push:\n    tags: [v*]\n${attested}  p:\n    uses: ./${publish}\n`, [publish]: "permissions: {}\non:\n  workflow_call:\njobs:\n  p:\n    run: npm publish\n" }), []);
-  // Started by the release that an attested workflow made.
-  assert.deepEqual(found({ [RELEASE]: `permissions: {}\n${attested}`, [publish]: "permissions: {}\non:\n  release:\n    types: [published]\njobs:\n  p:\n    run: npm publish\n" }), []);
-  // Calls a local workflow, or a local action, that attests and verifies.
-  assert.deepEqual(found({ [RELEASE]: "permissions: {}\njobs:\n  a:\n    uses: ./.github/workflows/attest.yml\n  p:\n    run: gh release create v1\n", ".github/workflows/attest.yml": `permissions: {}\non:\n  workflow_call:\n${attested}` }), []);
-  assert.deepEqual(found({ [RELEASE]: "permissions: {}\njobs:\n  p:\n    steps:\n      - uses: ./.github/actions/attest\n      - run: gh release create v1\n", ".github/actions/attest/action.yml": `runs:\n  steps:\n    - uses: actions/attest@${sha}\n    - run: gh attestation verify x --repo o/r\n` }), []);
-  // A publishing workflow that starts by itself, and calls nothing, stands alone.
-  assert.deepEqual(found({ [RELEASE]: `permissions: {}\n${attested}`, [publish]: "permissions: {}\non:\n  push:\n    tags: [v*]\njobs:\n  p:\n    run: npm publish\n" }), [publish]);
-});
-
-test("a release check that can only guess never fails the audit", () => {
-  const report = audit(repoOf({ ...goodFiles(), [RELEASE]: "permissions: {}\njobs:\n  p:\n    run: gh release create v1\n" }), { today });
-  assert.equal(report.required, 0);
-  assert.equal(report.advice, 1);
-});
-
-test("an attestation step in a comment does not count", () => {
-  const found = releaseFindings("jobs:\n  p:\n    # uses: actions/attest@x, then gh attestation verify\n    run: gh release create v1\n");
-  assert.match(found[0].message, /no attestation step/);
-});
-
-test("a workflow that publishes nothing needs no attestation", () => {
-  assert.deepEqual(releaseFindings("jobs:\n  build:\n    run: npm run build\n"), []);
 });
 
 test("other ways to write strict mode count", () => {

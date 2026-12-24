@@ -87,16 +87,31 @@ in a site's source files, the lock file of a shared stylesheet, and the names of
 links inside a site's content folder. A repository that passes this audit can
 still fail that check.
 
-For a release, `release-attest` looks for an attestation step and a
-verification step in the workflow that publishes. When that workflow is called
-or started by another, runs on a published release, or calls a local workflow
-or action, it looks in every workflow and local action. It reads the actions
-used and the commands in `run:` steps, not job names, step names, dry runs, or
-`echo` lines. It is advice, because it reads text and can be wrong both ways.
-It does not check what is attested, whether each gate's verdict is among it,
+For a release, `release-attest` reads each workflow as YAML: its jobs, their
+steps, and the commands in each `run:` script, split the way a shell splits
+them. A local action or a local workflow that a step calls is read as part of
+the workflow. A comment, a name, a description, a quoted argument, an `echo`,
+a dry run, and a draft release are not a publish. It knows these:
+
+- Publishing: `gh release create`, `upload`, and `edit --draft=false`; `npm`,
+  `pnpm`, `yarn`, `cargo`, and `uv` `publish`; `twine upload`; `docker` and
+  `podman` `push`; a build with `--push`; and the release, PyPI, and image
+  actions.
+- Attesting: the `actions/attest` family, the SLSA generator, `cosign sign` and
+  `attest`, npm provenance by flag, by variable, or by the package's
+  `publishConfig`, BuildKit provenance and SBOM on an image, the PyPI action,
+  and the central attest and sign workflows.
+- Verifying: `gh attestation verify`, `gh release verify`, `cosign verify`,
+  `slsa-verifier`, `npm audit signatures`, and the central verify workflows.
+
+A workflow that another one calls or starts, or that runs on a published
+release, is judged with every other workflow, since it is one part of a
+release. The check is advice, because a release can do any of the three by
+means no reader of its workflows can see: a task runner recipe, a script file,
+a workflow or an action of another repository, or a tool not listed here. It
+does not check what is attested, whether each gate's verdict is among it,
 whether verification reads the verdict, or whether verification comes before
-publishing. It does not see a publish done by the task runner, inside a
-workflow of another repository, or by a tool it does not know.
+publishing. A workflow it cannot read as YAML gets no finding.
 
 The checks for actionlint, ShellCheck, a secret scan, and a dependency scan
 look for the tool's name in the repository's workflows, local actions, and task
