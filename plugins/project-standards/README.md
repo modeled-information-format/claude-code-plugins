@@ -5,8 +5,10 @@ skills. They cover languages, layout, documentation, decision records, command
 lines, configuration, errors, testing, security, releases, and ways of working,
 so that each one comes up at the start of a project instead of late in it.
 
-The preferences are opinionated and general. They carry no branding and assume
-no particular organization.
+The preferences are opinionated and general, and the skills name no product or
+organization. Where the owner has a written style guide, the skills and the
+audit follow it: the file names, folder names, and README opening here are that
+guide's.
 
 ## Install
 

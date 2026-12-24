@@ -6,8 +6,8 @@
 set -euo pipefail
 
 if [ "$#" -lt 1 ]; then
-  echo "usage: scripts/<name>.sh NAME [BASE]" >&2
-  exit 2
+    echo "usage: scripts/<name>.sh NAME [BASE]" >&2
+    exit 2
 fi
 name="$1"
 base="${2:-main}"
@@ -16,8 +16,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
 command -v jq >/dev/null || {
-  echo "<name>: jq is required" >&2
-  exit 4
+    echo "<name>: jq is required" >&2
+    exit 4
 }
 
 work="$(mktemp -d)"

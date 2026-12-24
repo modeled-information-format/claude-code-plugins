@@ -92,6 +92,8 @@ const BROKEN = [
   ["ci-sample-vex", "a sample statement", set(".vex/openvex.json", '"CVE-0000-00000"'), /sample/],
   ["ci-node-version", "a floating version", replace(CI, '"26"', "lts/*"), /floats/],
   ["release-trigger", "a late upload", set(".github/workflows/r.yml", "permissions: {}\non:\n  release:\n    types: [published]\nx: gh release upload\n"), /already|after/],
+  ["release-attest", "a publish with no attestation", set(".github/workflows/r.yml", "permissions: {}\non:\n  push:\n    tags: [v*]\njobs:\n  publish:\n    run: gh release create v1\n"), /no attestation step/],
+  ["release-attest", "an attestation that nothing verifies", set(".github/workflows/r.yml", `permissions: {}\njobs:\n  attest:\n    uses: actions/attest@${"0".repeat(40)}\n  publish:\n    run: npm publish\n`), /never verifies/],
   ["hooks-present", "no hooks", without(".githooks/pre-commit"), /hooks/],
   ["rust-workspace", "a single package", replace("Cargo.toml", "[workspace]\n", "[package]\n"), /virtual workspace/],
   ["rust-workspace", "an old edition and no minimum version", (files) => {
@@ -232,7 +234,32 @@ test("an example environment file is allowed", () => {
 
 test("a job named release is not a release trigger", () => {
   const text = "on:\n  push:\n    tags: [v*]\n\npermissions: {}\njobs:\n  release:\n    run: gh release upload\n";
-  assert.equal(audit(repoOf({ ...goodFiles(), ".github/workflows/r.yml": text }), { today }).required, 0);
+  const { findings } = audit(repoOf({ ...goodFiles(), ".github/workflows/r.yml": text }), { today });
+  assert.deepEqual(findings.filter((finding) => finding.check === "release-trigger"), []);
+});
+
+const RELEASE = ".github/workflows/release.yml";
+const releaseFindings = (text) =>
+  audit(repoOf({ ...goodFiles(), [RELEASE]: `permissions: {}\n${text}` }), { today }).findings.filter((finding) => finding.check === "release-attest");
+
+test("a release that attests, verifies, then publishes passes", () => {
+  const sha = "0".repeat(40);
+  for (const text of [
+    `jobs:\n  a:\n    uses: actions/attest-build-provenance@${sha}\n  v:\n    run: gh attestation verify x --repo o/r\n  p:\n    run: gh release create v1\n`,
+    `jobs:\n  a:\n    uses: o/central/.github/workflows/sign-and-attest.yml@${sha}\n  v:\n    uses: o/central/.github/workflows/verify-attestation.yml@${sha}\n  p:\n    run: cargo publish\n`,
+    "jobs:\n  a:\n    run: cosign sign-blob x\n  v:\n    run: cosign verify-blob x\n  p:\n    run: gh release upload v1 x\n",
+  ]) {
+    assert.deepEqual(releaseFindings(text), [], text);
+  }
+});
+
+test("an attestation step in a comment does not count", () => {
+  const found = releaseFindings("jobs:\n  p:\n    # uses: actions/attest@x, then gh attestation verify\n    run: gh release create v1\n");
+  assert.match(found[0].message, /no attestation step/);
+});
+
+test("a workflow that publishes nothing needs no attestation", () => {
+  assert.deepEqual(releaseFindings("jobs:\n  build:\n    run: npm run build\n"), []);
 });
 
 test("other ways to write strict mode count", () => {

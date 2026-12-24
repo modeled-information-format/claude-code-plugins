@@ -77,6 +77,12 @@ const MODE_FOLDERS = ["tutorials", "how-to", "reference", "explanation"];
 const WRONG_MODE_FOLDERS = { tutorial: "tutorials", "how-tos": "how-to", howto: "how-to", guides: "how-to", references: "reference", concepts: "explanation", explanations: "explanation" };
 const PLACEHOLDERS = new Set([".gitkeep", ".keep", ".gitignore"]);
 const PREVIEW = ".github/social-preview.png";
+/** A step that makes something public: a release, or a package in a registry. */
+const PUBLISHES = /\bgh release (create|upload)\b|action-gh-release@|\b(npm|cargo|uv|twine) (publish|upload)\b/;
+/** A step that attests or signs what was built, inline or through a central workflow. */
+const ATTESTS = /\bactions\/attest[\w-]*@|\bcosign (sign|attest)|sign-and-attest|attest-(release|scan)/;
+/** A step that checks those attestations before anything is public. */
+const VERIFIES = /\bgh attestation verify\b|\bcosign verify|verify-(attestation|gates)/;
 const scripts = (repo) => repo.match(/\.(sh|bash)$|^\.githooks\/[^/.]+$/);
 const missing = (repo, path, message) => (repo.has(path) ? [] : [{ path, message }]);
 
@@ -501,6 +507,19 @@ const checks = [
         .map((path) => ({ path, message: "files are uploaded after the release is public; start from the tag and publish last" })),
   },
   {
+    id: "release-attest",
+    skill: "releases",
+    level: "required",
+    run: (repo) =>
+      workflows(repo).flatMap((path) => {
+        const text = uncommented(repo.read(path));
+        if (!PUBLISHES.test(text)) return [];
+        if (!ATTESTS.test(text)) return [{ path, message: "this publishes with no attestation step; attest every file, then verify, then publish" }];
+        if (!VERIFIES.test(text)) return [{ path, message: "this attests but never verifies; verify every attestation in a job that publishing needs" }];
+        return [];
+      }),
+  },
+  {
     id: "hooks-present",
     skill: "testing",
     level: "advice",
@@ -715,7 +734,7 @@ function json(repo, path) {
 }
 
 /** Reported first: checks that cannot fail, then what exposes the project. */
-const FIRST = ["step-cannot-fail", "ci-install", "tests-present", "layout-env-file", "ci-pins", "ci-permissions", "ci-secret-scan", "release-trigger", "coverage-threshold"];
+const FIRST = ["step-cannot-fail", "ci-install", "tests-present", "layout-env-file", "ci-pins", "ci-permissions", "ci-secret-scan", "release-trigger", "release-attest", "coverage-threshold"];
 const rank = ({ id }) => (FIRST.includes(id) ? FIRST.indexOf(id) : FIRST.length);
 
 /** In the order they are reported: most serious first, then by area. */

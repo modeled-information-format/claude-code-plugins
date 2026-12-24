@@ -23,7 +23,15 @@ gh attestation verify <file> --repo OWNER/REPO \
   --predicate-type https://cyclonedx.org/bom
 ```
 
-If either fails, do not use the file, and report it.
+<!-- Where the release attests each gate's verdict, add one command for each. -->
+
+```bash
+gh attestation verify <file> --owner OWNER \
+  --signer-workflow OWNER/<central-repo>/.github/workflows/<workflow>.yml \
+  --predicate-type <the verdict's predicate type>
+```
+
+If any of these fails, do not use the file, and report it.
 
 ## Supported versions
 

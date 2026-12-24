@@ -1,5 +1,8 @@
 ---
 # A pushed version tag is the release: build, attest, verify, then publish.
+# This is the floor, for a repository that stands alone: provenance and an SBOM.
+# Where the owner has central workflows that sign, attest each gate's verdict,
+# and verify, call those by SHA in place of the attest and verify jobs.
 # Running it by hand, even from a tag, is a dry run: it publishes nothing.
 name: release
 

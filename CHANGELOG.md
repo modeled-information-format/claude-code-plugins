@@ -20,9 +20,35 @@ Releases before this file was added, up to 0.7.2, are described on the
   actions.
 - **[project-standards]**: audit checks `layout-readme-opening`,
   `layout-contributing`, `layout-editorconfig` and `layout-markdownlint`.
+- The `plugin-tests` job audits this repository with `project-standards` and
+  fails on a required finding. One exception is recorded in
+  `.config/project-standards/exceptions.json`: `scripts/check_catalogs.py` has
+  no Python toolchain, until 2027-06-30.
+- **[project-standards]** 0.3.0: audit check `release-attest`. It fails a
+  workflow that publishes a release or a package with no attestation step, or
+  one that attests and never verifies.
+- **[project-standards]** 0.3.0: the `releases` skill lists what a release
+  attests: provenance, an SBOM, a signature, a vulnerability report, and the
+  verdict of each gate. Verification reads the verdict. The `SECURITY.md`
+  template gains the command that verifies a gate verdict.
 
 ### Changed
 
+- **[project-standards]** 0.3.0: the audit skips samples: `evals`, `fixtures`,
+  `testdata`, and a skill's `assets` folder. Before, it reported its own
+  templates and eval files as defects of the repository that holds them. A
+  repository with real code only in those folders now gets fewer findings.
+- **[project-standards]** 0.3.0: a new repository starts from the owner's
+  repository template where there is one, and calls the owner's central
+  workflows where there are any. The CI and release templates in the skills are
+  for a repository that stands alone.
+- **[project-standards]** 0.3.0: a documentation site deploys on merge to
+  `main`. Before, the skill said to publish on release only.
+- **[project-standards]** 0.3.0: the shell templates and Git hooks are indented
+  with four spaces, as the canonical `.editorconfig` says. Before, two.
+- **[project-standards]** 0.3.0: the README and the decision log say the skills
+  follow the owner's written style guide where one exists. The audit reference
+  lists the style guide's rules that the audit does not check.
 - Every reusable-workflow reference sits on its `uses:` line, as the org style
   guide says. Before, 27 were folded onto the next line with `uses: >-`.
 - The site build in `deploy.yml` runs on Node.js 26, the active LTS and the

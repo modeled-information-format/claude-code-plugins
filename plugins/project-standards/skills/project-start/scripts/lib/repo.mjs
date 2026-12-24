@@ -6,7 +6,16 @@ import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** Folders that hold other people's code or build output. */
-const SKIPPED = /(^|\/)(node_modules|vendor|target|dist|\.venv)\//;
+const OUTSIDE = /(^|\/)(node_modules|vendor|target|dist|\.venv)\//;
+
+/**
+ * Folders that hold samples, not the project: test data, eval data, and the
+ * files a skill ships for copying. A sample may be broken on purpose, and a
+ * template is not in use, so neither says anything about the repository.
+ */
+const SAMPLES = /(^|\/)(evals?|fixtures?|__fixtures__|testdata|test-data|test_data)\/|(^|\/)skills\/[^/]+\/assets\//;
+
+const skipped = (path) => OUTSIDE.test(path) || SAMPLES.test(path);
 
 /** A repository's own Git settings can name a program to run. Never run it. */
 const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
@@ -37,7 +46,7 @@ export function openRepo(root) {
   // A file deleted but not yet committed is still listed, so check each one. A
   // symbolic link counts as present but is never read: it may lead outside.
   const all = [...new Set(listed.split("\0"))].filter((path) => path !== "" && readable(path, () => present(join(root, path)))).sort();
-  const files = all.filter((path) => !SKIPPED.test(path));
+  const files = all.filter((path) => !skipped(path));
   const read = (path) => {
     const full = join(root, path);
     return readable(path, () => (lstatSync(full).isFile() ? readFileSync(full, "utf8") : ""));

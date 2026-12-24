@@ -33,12 +33,23 @@ runbook lists it as the next step.
 Start from [assets/release.yml](assets/release.yml), and copy
 [release-notes.sh](assets/release-notes.sh) and
 [manifest-version.sh](assets/manifest-version.sh), which it calls, to `scripts/`.
+That template is the floor, for a repository that stands alone: provenance and
+an SBOM, verified before publishing. Where the owner has central workflows that
+sign, attest gate verdicts, and verify, call those by SHA instead.
 
 ## The workflow
 
 - Build, attest, verify, publish, each needing the one before. Nothing
   unattested is ever public.
-- Attest SLSA provenance and a CycloneDX SBOM for every file, signed keylessly.
+- Attest for every file, signed keylessly: SLSA provenance, a CycloneDX SBOM,
+  a signature, a vulnerability report (OpenVEX), and **the verdict of each
+  gate**, such as static analysis and the dependency and secret scans, bound to
+  the file's digest.
+- **Signed is not passed.** An attestation proves that a gate ran and recorded
+  a verdict. `verify` reads the verdict, and fails on one that is missing or is
+  not a pass.
+- An OpenVEX document holds at least one statement, and only true ones. Never
+  ship a template's sample statement.
 - `verify` counts the files, so a partial set cannot be published.
 - Draft the release, upload everything, then publish. A leftover draft is
   replaced; a published release stops the run.
@@ -47,7 +58,8 @@ Start from [assets/release.yml](assets/release.yml), and copy
 - It also fails when the tag and the manifest version differ.
 - Run by hand, it is a dry run. Do one before the first real tag.
 - Archives are reproducible, with one `checksums.txt`.
-- If there is a documentation site, deploy it here, after publishing.
+- A documentation site deploys on merge to `main`, not here. See
+  `documentation`.
 
 ## Versions
 

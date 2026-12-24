@@ -6,7 +6,9 @@ argument-hint: "<the workflow, scanner finding, or repository>"
 
 # CI and security
 
-Start from [assets/ci.yml](assets/ci.yml),
+Where the owner keeps central reusable workflows, call them by SHA, the style
+check included, and copy no job from `assets/ci.yml`. In a repository that
+stands alone, start from [assets/ci.yml](assets/ci.yml),
 [assets/dependabot.yml](assets/dependabot.yml), and
 [assets/check-pins.sh](assets/check-pins.sh), which the full gate runs. Replace every `<full-sha>` with
 one you have looked up.

@@ -1,0 +1,10 @@
+{
+  "exceptions": [
+    {
+      "check": "python-tools",
+      "path": "pyproject.toml",
+      "reason": "scripts/check_catalogs.py is the only Python here: one script that uses the standard library alone. A Python toolchain for it is not worth its upkeep. The owner accepted this on 2026-12-24.",
+      "expires": "2027-06-30"
+    }
+  ]
+}

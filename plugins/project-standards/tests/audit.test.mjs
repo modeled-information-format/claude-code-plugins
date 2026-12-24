@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -112,6 +112,30 @@ test("decision records are looked for in the folders other checks skip", () => {
   assert.deepEqual(found("adr-name"), ["docs/adr/dist/out.md", "docs/adr/vendor/notes.md"]);
   // Every other check still leaves those folders alone.
   assert.equal(run([root, "--only", "docs-"]).code, 0);
+});
+
+test("samples are not the project: test data, eval data, and a skill's files for copying", () => {
+  const broken = "#!/bin/bash\necho no strict mode\n";
+  const root = folder("samples", {
+    ...goodFiles(),
+    "fixtures/broken/build.sh": broken,
+    "tests/fixtures/app/.env": "X=1\n",
+    "evals/case/files/tsconfig.json": '{ "compilerOptions": { "strict": false } }',
+    "plugins/p/evals/case/files/src/tideTable.ts": "",
+    "plugins/p/skills/docker/assets/Dockerfile": "FROM scratch\n",
+    "skills/shell/assets/script.sh": broken,
+    "testdata/pyproject.toml": "",
+  });
+  assert.deepEqual(JSON.parse(run([root, "--format", "json"]).stdout).findings, []);
+  // The same script outside a sample folder is still a finding.
+  writeFileSync(join(root, "scripts/broken.sh"), broken);
+  assert.deepEqual(JSON.parse(run([root, "--only", "shell-"]).stdout).findings.map((finding) => finding.path), ["scripts/broken.sh"]);
+});
+
+test("the audit finds nothing in this plugin's own templates and eval files", () => {
+  const root = folder("own", goodFiles());
+  cpSync(fileURLToPath(new URL("..", import.meta.url)), join(root, "plugins/project-standards"), { recursive: true });
+  assert.deepEqual(JSON.parse(run([root, "--format", "json"]).stdout).findings, []);
 });
 
 test("a good repository exits 0, read from the current folder", () => {

@@ -1,15 +1,19 @@
 # Audit reference
 
 The audit reads the files Git knows about: tracked ones, and new ones that are
-not ignored. It skips `node_modules`, `vendor`, `target`, `dist`, and `.venv`,
-except in `adr-folder` and `adr-name`, which look for decision records in every
-folder. It runs no project code, not even a program named in the repository's
+not ignored. It skips other people's code and build output: `node_modules`,
+`vendor`, `target`, `dist`, and `.venv`. It also skips samples: `evals`,
+`fixtures`, `__fixtures__`, `testdata`, `test-data`, `test_data`, and a skill's
+`assets` folder. A sample may be broken on purpose, and a template for copying
+is not in use, so neither says anything about the repository. `adr-folder` and
+`adr-name` are the exception: they look for decision records in the skipped
+folders too. It runs no project code, not even a program named in the repository's
 Git settings, and makes no network request.
 
 ## Checks
 
 A `required` finding makes the audit exit 1. `advice` does not. A rule that the
-owner's style guide states is `required`. A rule that only these skills state
+owner's style guide states, and that this audit checks, is `required`. A rule that only these skills state
 is `advice`: the files for agents, the `check` command, the docs index, the
 form of a decision record, and a page's declared mode. The structured-madr
 validator in CI, not this audit, holds a record to its form. Findings are
@@ -26,6 +30,7 @@ lockfile, for example, needs a dependency scan.
 | `ci-permissions` | required | A workflow with no top-level `permissions` |
 | `ci-secret-scan` | required | No workflow that runs Gitleaks or TruffleHog |
 | `release-trigger` | required | Files uploaded after a release is already public |
+| `release-attest` | required | A workflow that publishes a release or a package with no attestation step, or one that attests and never verifies |
 | `coverage-threshold` | required | No coverage threshold in any configuration |
 | `layout-readme` | required | No `README.md` |
 | `layout-license` | required | No `LICENSE`. One that is already there is left alone, MIT or not |
@@ -72,6 +77,16 @@ configuration matches the copy it came from, whether decision record numbers run
 in sequence, the colors and versions of a documentation site, or whether
 documentation is true.
 
+It checks the style guide's rules on files, folders, and names, and no more of
+that guide. These it leaves to the owner's style check: banned words, hex colors
+in a site's source files, the lock file of a shared stylesheet, and the names of
+links inside a site's content folder. A repository that passes this audit can
+still fail that check.
+
+For a release, it looks for an attestation step and a verification step in the
+workflow that publishes. It does not check what is attested, whether each
+gate's verdict is among it, or whether verification reads the verdict.
+
 ## Exceptions
 
 When a project differs on purpose, record it in
@@ -101,6 +116,10 @@ dependencies and Node.js cannot read TOML):
 An unknown key or check is an error. Excepted findings are still listed, and do
 not affect the exit code. Only the owner accepts an exception: propose it, do
 not add it on your own.
+
+When the owner's style check itself makes an exception, such as one repository
+that keeps a published `docs/references` folder, record the same exception here
+with its `path`, so that the audit and the check agree.
 
 ## Output
 
