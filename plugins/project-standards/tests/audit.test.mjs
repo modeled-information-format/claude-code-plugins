@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -112,6 +112,63 @@ test("decision records are looked for in the folders other checks skip", () => {
   assert.deepEqual(found("adr-name"), ["docs/adr/dist/out.md", "docs/adr/vendor/notes.md"]);
   // Every other check still leaves those folders alone.
   assert.equal(run([root, "--only", "docs-"]).code, 0);
+});
+
+test("samples are not the project: test data, a plugin's eval data, and a skill's files for copying", () => {
+  const broken = "#!/bin/bash\necho no strict mode\n";
+  const root = folder("samples", {
+    ...goodFiles(),
+    "tests/fixtures/broken/build.sh": broken,
+    "crates/a/tests/data/fixtures/x.sh": broken,
+    "src/__fixtures__/x.sh": broken,
+    "tests/fixtures/app/tsconfig.json": '{ "compilerOptions": { "strict": false } }',
+    "plugins/p/.claude-plugin/plugin.json": "{}",
+    "plugins/p/evals/case/files/src/tideTable.ts": "",
+    "plugins/p/evals/case/files/build.sh": broken,
+    "plugins/p/skills/docker/SKILL.md": "---\nname: docker\ndescription: x\n---\n",
+    "plugins/p/skills/docker/assets/Dockerfile": "FROM scratch\n",
+    "skills/shell/SKILL.md": "---\nname: shell\ndescription: x\n---\n",
+    "skills/shell/assets/script.sh": broken,
+    "testdata/pyproject.toml": "",
+  });
+  assert.deepEqual(JSON.parse(run([root, "--format", "json"]).stdout).findings, []);
+  // The same script outside a sample folder is still a finding.
+  writeFileSync(join(root, "scripts/broken.sh"), broken);
+  assert.deepEqual(JSON.parse(run([root, "--only", "shell-"]).stdout).findings.map((finding) => finding.path), ["scripts/broken.sh"]);
+});
+
+test("a folder that is only named like a sample is the project's own code", () => {
+  const broken = "#!/bin/bash\necho no strict mode\n";
+  const root = folder("own-fixtures", {
+    ...goodFiles(),
+    "src/fixtures/schedule.sh": broken,
+    "fixtures/list.sh": broken,
+    "src/skills/archery/assets/build.sh": broken,
+  });
+  assert.deepEqual(JSON.parse(run([root, "--only", "shell-"]).stdout).findings.map((finding) => finding.path), ["fixtures/list.sh", "src/fixtures/schedule.sh", "src/skills/archery/assets/build.sh"]);
+});
+
+test("a folder named evals that is not a plugin's is the project's own code", () => {
+  const root = folder("own-evals", { ...goodFiles(), "src/evals/run.sh": "#!/bin/bash\necho no strict mode\n", "evals/score.sh": "#!/bin/bash\necho\n" });
+  assert.deepEqual(JSON.parse(run([root, "--only", "shell-"]).stdout).findings.map((finding) => finding.path), ["evals/score.sh", "src/evals/run.sh"]);
+});
+
+test("an environment file is reported in a sample folder too, but not in other people's code", () => {
+  const root = folder("sample-env", {
+    ...goodFiles(),
+    "tests/fixtures/app/.env.production": "X=1\n",
+    "skills/x/SKILL.md": "---\nname: x\ndescription: x\n---\n",
+    "skills/x/assets/.env.local": "X=1\n",
+    "tests/fixtures/.env.example": "X=\n",
+    "vendor/lib/.env.local": "X=1\n",
+  });
+  assert.deepEqual(JSON.parse(run([root, "--only", "layout-env"]).stdout).findings.map((finding) => finding.path), ["skills/x/assets/.env.local", "tests/fixtures/app/.env.production"]);
+});
+
+test("the audit finds nothing in this plugin's own templates and eval files", () => {
+  const root = folder("own", goodFiles());
+  cpSync(fileURLToPath(new URL("..", import.meta.url)), join(root, "plugins/project-standards"), { recursive: true });
+  assert.deepEqual(JSON.parse(run([root, "--format", "json"]).stdout).findings, []);
 });
 
 test("a good repository exits 0, read from the current folder", () => {

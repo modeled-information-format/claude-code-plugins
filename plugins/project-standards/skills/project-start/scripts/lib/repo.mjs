@@ -6,7 +6,35 @@ import { existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 /** Folders that hold other people's code or build output. */
-const SKIPPED = /(^|\/)(node_modules|vendor|target|dist|\.venv)\//;
+const OUTSIDE = /(^|\/)(node_modules|vendor|target|dist|\.venv)\//;
+
+/**
+ * Folders that hold samples, not the project: test data, eval data, and the
+ * files a skill ships for copying. A sample may be broken on purpose, and a
+ * template is not in use, so neither says anything about the repository.
+ *
+ * A name that means test data wherever it stands is one. `fixtures` is one
+ * only inside a test folder, since elsewhere it can be the project's own code.
+ */
+const TEST_DATA = /(^|\/)(__fixtures__|testdata|test-data|test_data)\/|(^|\/)(tests?|__tests__|spec|e2e)\/(.*\/)?fixtures?\//;
+const MANIFEST = /(^|\/)\.claude-plugin\/plugin\.json$/;
+const SKILL = /(^|\/)skills\/[^/]+\/SKILL\.md$/;
+
+/** Whether a path is in a folder of other people's code or build output. */
+export const isOutside = (path) => OUTSIDE.test(path);
+
+/**
+ * A test for sample paths in this list of files. A plugin's `evals` folder is
+ * one, and so is the `assets` folder beside a skill's `SKILL.md`. A folder
+ * named `evals` or `assets` anywhere else may be the project's own code.
+ */
+function sampleTest(all) {
+  const folders = [
+    ...all.filter((path) => MANIFEST.test(path)).map((path) => path.replace(MANIFEST, "$1evals/")),
+    ...all.filter((path) => SKILL.test(path)).map((path) => path.replace(/SKILL\.md$/, "assets/")),
+  ];
+  return (path) => TEST_DATA.test(path) || folders.some((folder) => path.startsWith(folder));
+}
 
 /** A repository's own Git settings can name a program to run. Never run it. */
 const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
@@ -37,7 +65,8 @@ export function openRepo(root) {
   // A file deleted but not yet committed is still listed, so check each one. A
   // symbolic link counts as present but is never read: it may lead outside.
   const all = [...new Set(listed.split("\0"))].filter((path) => path !== "" && readable(path, () => present(join(root, path)))).sort();
-  const files = all.filter((path) => !SKIPPED.test(path));
+  const isSample = sampleTest(all);
+  const files = all.filter((path) => !isOutside(path) && !isSample(path));
   const read = (path) => {
     const full = join(root, path);
     return readable(path, () => (lstatSync(full).isFile() ? readFileSync(full, "utf8") : ""));
@@ -65,8 +94,9 @@ function readable(path, read) {
 
 /**
  * A repository view over a file list and a reader. Tests pass a plain map.
- * `all` also holds the files in skipped folders, for the checks on where
- * decision records sit, which no folder is exempt from.
+ * `all` also holds the files in skipped folders, for the checks that no
+ * sample folder is exempt from: where decision records sit, and environment
+ * files.
  */
 export function makeRepo(files, readFile, all = files) {
   const known = new Set(all);

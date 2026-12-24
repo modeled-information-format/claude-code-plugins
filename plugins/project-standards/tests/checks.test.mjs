@@ -232,7 +232,8 @@ test("an example environment file is allowed", () => {
 
 test("a job named release is not a release trigger", () => {
   const text = "on:\n  push:\n    tags: [v*]\n\npermissions: {}\njobs:\n  release:\n    run: gh release upload\n";
-  assert.equal(audit(repoOf({ ...goodFiles(), ".github/workflows/r.yml": text }), { today }).required, 0);
+  const { findings } = audit(repoOf({ ...goodFiles(), ".github/workflows/r.yml": text }), { today });
+  assert.deepEqual(findings.filter((finding) => finding.check === "release-trigger"), []);
 });
 
 test("other ways to write strict mode count", () => {

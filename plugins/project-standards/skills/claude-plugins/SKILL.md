@@ -6,7 +6,7 @@ argument-hint: "<the plugin or skill to create or review>"
 
 # Claude Code plugins
 
-```
+```text
 <plugin>/
   .claude-plugin/plugin.json   name, version, description, author, license, repository, homepage, keywords
   README.md                    what it does, install, use; about 40 lines

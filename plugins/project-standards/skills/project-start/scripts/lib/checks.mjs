@@ -6,6 +6,8 @@
 // skills state, on agents' files, the gate command, the docs index, the form of a
 // decision record, and a page's declared mode, is `advice`: it never fails the audit.
 
+import { isOutside } from "./repo.mjs";
+
 const FENCE = /^```[\s\S]*?^```/gm;
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -241,9 +243,11 @@ const checks = [
     id: "layout-env-file",
     skill: "config-and-folders",
     level: "required",
+    // Read in sample folders too: a credential committed with test data is
+    // as public as any other.
     run: (repo) =>
-      repo
-        .match(/(^|\/)\.env(\.[^/]+)?$/)
+      repo.all
+        .filter((path) => /(^|\/)\.env(\.[^/]+)?$/.test(path) && !isOutside(path))
         .filter((path) => !/\.(example|sample|template)$/.test(path))
         .map((path) => ({ path, message: "an environment file is not ignored by Git; it may hold credentials" })),
   },

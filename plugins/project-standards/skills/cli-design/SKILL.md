@@ -14,7 +14,7 @@ needs `--format`, published tables, and the rest only once others depend on it.
 
 ## Grammar
 
-```
+```text
 <tool> <verb> [<object>] --long-flag VALUE
 ```
 

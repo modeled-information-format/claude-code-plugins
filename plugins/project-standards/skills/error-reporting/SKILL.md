@@ -26,7 +26,7 @@ JSON. Both come from the same value, so they cannot disagree.
 }
 ```
 
-```
+```text
 Error: unknown key 'formt' in /home/ana/.config/tool/config.toml
   Fix: rename 'formt' to 'format', or remove the line
 ```

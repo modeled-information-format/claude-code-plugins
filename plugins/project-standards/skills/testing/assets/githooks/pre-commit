@@ -7,11 +7,11 @@ set -euo pipefail
 # variable stops a loop if that hook calls this one.
 global="$(git config --global --type=path core.hooksPath || true)" # unset is fine
 if [ -z "${GLOBAL_HOOK_RAN:-}" ] && [ -n "$global" ] && [ -x "$global/pre-commit" ]; then
-  GLOBAL_HOOK_RAN=1 "$global/pre-commit" "$@"
+    GLOBAL_HOOK_RAN=1 "$global/pre-commit" "$@"
 fi
 
 # Use whichever task runner the project has.
 if git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then
-  if [ -f justfile ]; then exec just check; else exec npm run check; fi
+    if [ -f justfile ]; then exec just check; else exec npm run check; fi
 fi
 if [ -f justfile ]; then exec just fmt-check lint; else exec npm run lint; fi

@@ -22,22 +22,26 @@ what the user asked: in a repository with code, audit; in an empty one, start.
 
 1. Find out what is being built, who runs it, and whether it will be public.
    Ask only what you cannot tell from the request.
-2. Read the card below and load the skills for the parts this project has. A
+2. If the owner has a repository template, start from it: instantiate it and
+   keep its answers file. Its CI and release wiring take the place of the
+   templates in `ci-security` and `releases`, which are for a repository that
+   stands alone. Go on with what the template leaves open.
+3. Read the card below and load the skills for the parts this project has. A
    Rust command-line tool needs `rust`, `cli-design`, `config-and-folders`, and
    `error-reporting`; a static site needs `documentation` and little else. Open
    `repo-layout`, `testing`, `ci-security`, and `documentation` when you reach that
    part, and `releases` only when there is something to release. Do not load
    skills for parts that do not exist.
-3. Put the open choices to the owner in one round, recommendation first. Include
+4. Put the open choices to the owner in one round, recommendation first. Include
    the GitHub owner and repository name, which end up in permanent addresses. If
    they cannot answer, write `OWNER` and say where to replace it; never guess an
    account.
-4. Look up current versions (language, runtime, actions, dependencies) when you
+5. Look up current versions (language, runtime, actions, dependencies) when you
    write them down. Version numbers in these skills were right on the date
    beside them, or on 2026-12-16, and will age.
-5. Create the core below, then run the audit. Fix what it finds, or record an
+6. Create the core below, then run the audit. Fix what it finds, or record an
    exception with its reason.
-6. End with the list of what you left for later and what would call for each.
+7. End with the list of what you left for later and what would call for each.
 
 ### Core first
 
@@ -102,7 +106,7 @@ an existing repository before the owner has seen the list.
 | MCP servers | Local standard input/output, prefixed tool names, read-only by default | `mcp-servers` |
 | Files and data | Atomic writes, same input gives same bytes, invented fixtures only, the data's creator decides on privacy | `data-handling` |
 | CI | Actions pinned to full commit SHAs, least privilege, scanners, secret scanning | `ci-security` |
-| Releases | A signed tag is the release: build, attest, verify, publish; changelog entry required; immutable | `releases` |
+| Releases | A signed tag is the release: build, attest, verify, publish; provenance, SBOM, and each gate's verdict attested; changelog entry required; immutable | `releases` |
 | Git | Branch and pull request, Conventional Commits, signed, squash merge, no approval count | `git-workflow` |
 | Claude Code plugins | Skills, not commands; dependency-free Node scripts | `claude-plugins` |
 

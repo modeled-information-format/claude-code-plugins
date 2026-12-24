@@ -7,7 +7,7 @@ something they said.
 
 | # | Decision | Basis |
 |---|---|---|
-| 1 | General preferences only: no branding, product naming, or organization facts | Owner, 2026-12-16 |
+| 1 | General preferences, plus the owner's written style guide where one exists (see 25). The skills name no product and no organization | Owner, 2026-12-24. Before that: general preferences only, with no branding, product naming, or organization facts (Owner, 2026-12-16) |
 | 2 | One plugin with many skills, plus a read-only audit script | Owner, 2026-12-16 |
 | 3 | Where repositories differ, the newest practice wins; ask on a real tie | Owner, 2026-12-16 |
 | 4 | Decision records live in `docs/adr/`, named `ADR-NNN-kebab-title.md` with three digits from `001` | Owner, 2026-12-23. Before that: `docs/decisions/NNNN-kebab-title.md` (Owner, 2026-12-16) |
@@ -24,7 +24,7 @@ something they said.
 | 15 | The current Node.js LTS, looked up, not copied from an older repository | Owner asked whether 24 was out of date, 2026-12-16; 26 is the active LTS |
 | 16 | TypeScript files are named in kebab-case | Owner, 2026-12-16 |
 | 17 | `main` needs a pull request, passing checks, resolved conversations, and linear history, but no approval | Owner, 2026-12-16 |
-| 18 | Documentation sites publish on release only | Owner, 2026-12-16 |
+| 18 | A documentation site deploys when its change merges to `main` | Owner, 2026-12-24. Before that: sites publish on release only (Owner, 2026-12-16) |
 | 19 | XDG folders on every platform, located by flag, then configuration file, then XDG variable, then home default | Owner, in an earlier decision record |
 | 20 | Tools emit signals and never route alerts; telemetry is off until switched on | Owner, in earlier feedback |
 | 21 | Whoever creates a data store decides how personal data in it is handled | Owner, in earlier feedback |
@@ -39,7 +39,10 @@ something they said.
 | 30 | A rule the style guide does not state is advice in the audit, never a required finding: `AGENTS.md`, `CLAUDE.md`, the `check` command, `docs/README.md`, the form of a decision record (fields, status, the 300-character description, headings), and `diataxis_type` | Owner, 2026-12-24: "keep as advice only". Before that these were required, except `diataxis_type` |
 | 31 | A plan sits in `docs/specs/<topic>/` (requirements, design, tasks) or in `docs/plans/<topic>/` (prd, tasks); both are accepted | Owner, 2026-12-24. Before that: `docs/specs` only (Derived) |
 | 32 | `docs/references` is a wrong folder name; the folder is `docs/reference` | Owner, 2026-12-24 |
-| 33 | Everything else in these skills | Derived |
+| 33 | Where the owner has a repository template, a new repository starts from it and is then audited. The CI and release templates in these skills are for a repository with no template and no central workflows to call | Owner, 2026-12-24 |
+| 34 | A release attests provenance, an SBOM, a signature, a vulnerability report, and the verdict of each gate, and verification reads the verdict. | Owner, 2026-12-24: release attestations are in scope. The list of what is attested is derived from the owner's release workflows |
+| 35 | A sample is not the project: the audit skips eval data, test data, and a skill's files for copying | Derived, after the audit reported its own templates as defects |
+| 36 | Everything else in these skills | Derived |
 
 ## Gaps filled
 

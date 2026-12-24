@@ -6,7 +6,7 @@ set -euo pipefail
 # variable stops a loop if that hook calls this one.
 global="$(git config --global --type=path core.hooksPath || true)" # unset is fine
 if [ -z "${GLOBAL_HOOK_RAN:-}" ] && [ -n "$global" ] && [ -x "$global/pre-push" ]; then
-  GLOBAL_HOOK_RAN=1 "$global/pre-push" "$@"
+    GLOBAL_HOOK_RAN=1 "$global/pre-push" "$@"
 fi
 
 # Use whichever task runner the project has.

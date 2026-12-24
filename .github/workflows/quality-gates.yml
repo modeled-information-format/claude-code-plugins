@@ -168,6 +168,11 @@ jobs:
           --test-coverage-functions=90
           tests/*.test.mjs
 
+      # Exit 1 on a required finding. Accepted exceptions are in
+      # .config/project-standards/exceptions.json.
+      - name: Audit this repository against project-standards
+        run: node plugins/project-standards/skills/project-start/scripts/audit.mjs . --format pretty
+
       - name: Test mif-mcp (90% coverage)
         working-directory: plugins/mif-mcp
         run: >-

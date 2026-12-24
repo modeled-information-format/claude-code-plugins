@@ -16,7 +16,7 @@ argument-hint: "<the file or folder to place, or the repository to lay out>"
 | `CONTRIBUTING.md` | Present, at the root |
 | `SECURITY.md` | From [the template](assets/SECURITY.md) |
 | `CHANGELOG.md` | Keep a Changelog, `[Unreleased]` on top; see `documentation` |
-| `.editorconfig` | The same in every repository of one owner: copied from the owner's canonical copy, never adjusted |
+| `.editorconfig` | The same in every repository of one owner: copied, never adjusted, from the canonical copy that the owner's style guide names. With no such copy, ask the owner before writing one |
 | markdownlint configuration | At the root, under one of five names: `.markdownlint.json`, `.markdownlint.jsonc`, `.markdownlint.yaml`, `.markdownlint-cli2.jsonc`, or `.markdownlint-cli2.yaml`. Copied the same way |
 | `AGENTS.md` | Every rule an agent needs, from [the template](assets/AGENTS.md) |
 | `CLAUDE.md` | A short file that imports `@AGENTS.md` |

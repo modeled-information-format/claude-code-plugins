@@ -60,7 +60,8 @@ because somebody put it there for a reason.
 - No em or en dashes, emoji, smart quotes, or arrows. Use a comma, a colon, or
   a new sentence.
 - Skip filler: "it's worth noting", "in order to", "furthermore", "moreover",
-  "leverage", "robust", "seamless", "delve".
+  "leverage", "robust", "seamless", "frictionless", "revolutionary",
+  "next-gen", "AI-ready", "delve".
 - Spell out an acronym at first use. Write a product's official name in full
   every time.
 - Sentence case for headings. Tables for anything with repeated fields. Wrap

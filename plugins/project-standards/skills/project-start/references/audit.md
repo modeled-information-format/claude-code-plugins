@@ -1,15 +1,24 @@
 # Audit reference
 
 The audit reads the files Git knows about: tracked ones, and new ones that are
-not ignored. It skips `node_modules`, `vendor`, `target`, `dist`, and `.venv`,
-except in `adr-folder` and `adr-name`, which look for decision records in every
-folder. It runs no project code, not even a program named in the repository's
+not ignored. It skips other people's code and build output: `node_modules`,
+`vendor`, `target`, `dist`, and `.venv`. It also skips samples:
+`__fixtures__`, `testdata`, `test-data`, and `test_data` anywhere; `fixtures`
+inside a test folder (`test`, `tests`, `__tests__`, `spec`, `e2e`); the
+`assets` folder beside a skill's `SKILL.md`; and the `evals` folder beside a
+plugin's `.claude-plugin`. A folder named `fixtures`, `assets`, or `evals`
+anywhere else is read as the project's own code. A sample may be broken
+on purpose, and a template for copying is not in use, so neither says anything
+about the repository. Three checks read the skipped folders too: `adr-folder`
+and `adr-name` look for decision records everywhere, and `layout-env-file`
+reads the sample folders, because a credential committed with test data is as
+public as any other. It runs no project code, not even a program named in the repository's
 Git settings, and makes no network request.
 
 ## Checks
 
 A `required` finding makes the audit exit 1. `advice` does not. A rule that the
-owner's style guide states is `required`. A rule that only these skills state
+owner's style guide states, and that this audit checks, is `required`. A rule that only these skills state
 is `advice`: the files for agents, the `check` command, the docs index, the
 form of a decision record, and a page's declared mode. The structured-madr
 validator in CI, not this audit, holds a record to its form. Findings are
@@ -72,6 +81,19 @@ configuration matches the copy it came from, whether decision record numbers run
 in sequence, the colors and versions of a documentation site, or whether
 documentation is true.
 
+It checks the style guide's rules on files, folders, and names, and no more of
+that guide. These it leaves to the owner's style check: banned words, hex colors
+in a site's source files, the lock file of a shared stylesheet, and the names of
+links inside a site's content folder. A repository that passes this audit can
+still fail that check.
+
+The checks for actionlint, ShellCheck, a secret scan, and a dependency scan
+look for the tool's name in the repository's workflows, local actions, and task
+runner. A call to a central workflow counts when its file name holds the name,
+as `reusable-shellcheck.yml` does. When one central workflow runs several tools
+under another name, the audit cannot tell, and reports each as missing: record
+an exception for each check that workflow covers.
+
 ## Exceptions
 
 When a project differs on purpose, record it in
@@ -101,6 +123,10 @@ dependencies and Node.js cannot read TOML):
 An unknown key or check is an error. Excepted findings are still listed, and do
 not affect the exit code. Only the owner accepts an exception: propose it, do
 not add it on your own.
+
+When the owner's style check itself makes an exception, such as one repository
+that keeps a published `docs/references` folder, record the same exception here
+with its `path`, so that the audit and the check agree.
 
 ## Output
 

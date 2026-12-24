@@ -8,20 +8,20 @@
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then
-  echo "usage: scripts/release-notes.sh X.Y.Z" >&2
-  exit 2
+    echo "usage: scripts/release-notes.sh X.Y.Z" >&2
+    exit 2
 fi
 version="$1"
 cd "$(dirname "$0")/.."
 
 notes="$(awk -v heading="## [$version]" '
-  /^## / { inside = (index($0, heading) == 1); next }
-  /^\[[^]]+\]: / { next }
-  inside { print }
+    /^## / { inside = (index($0, heading) == 1); next }
+    /^\[[^]]+\]: / { next }
+    inside { print }
 ' CHANGELOG.md)"
 
 if [ -z "$(printf '%s' "$notes" | grep -v '^###' | tr -d '[:space:]')" ]; then
-  echo "release-notes: CHANGELOG.md has no entry for $version" >&2
-  exit 1
+    echo "release-notes: CHANGELOG.md has no entry for $version" >&2
+    exit 1
 fi
 printf '%s\n' "$notes"

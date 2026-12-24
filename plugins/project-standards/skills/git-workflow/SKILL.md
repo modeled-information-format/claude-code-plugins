@@ -53,7 +53,7 @@ you cannot confirm it, ask before removing anything.
 | Action | Note |
 |---|---|
 | Pushing a release tag, publishing, or deploying | See `releases` |
-| Merging | For that pull request; it does not carry over to the next |
+| Merging | For that pull request; it does not carry over to the next. Where a merge deploys a documentation site, say so in the question: the yes covers that deploy |
 | Opening a pull request nobody asked for, or changing an approved one | |
 | Creating a repository, or changing its settings or remotes | |
 | Making a private project public | |
