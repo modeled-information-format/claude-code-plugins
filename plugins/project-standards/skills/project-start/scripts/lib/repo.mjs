@@ -36,13 +36,13 @@ export function openRepo(root) {
   }
   // A file deleted but not yet committed is still listed, so check each one. A
   // symbolic link counts as present but is never read: it may lead outside.
-  const files = [...new Set(listed.split("\0"))]
-    .filter((path) => path !== "" && !SKIPPED.test(path) && readable(path, () => present(join(root, path))))
-    .sort();
-  return makeRepo(files, (path) => {
+  const all = [...new Set(listed.split("\0"))].filter((path) => path !== "" && readable(path, () => present(join(root, path)))).sort();
+  const files = all.filter((path) => !SKIPPED.test(path));
+  const read = (path) => {
     const full = join(root, path);
     return readable(path, () => (lstatSync(full).isFile() ? readFileSync(full, "utf8") : ""));
-  });
+  };
+  return makeRepo(files, read, all);
 }
 
 function present(path) {
@@ -63,13 +63,19 @@ function readable(path, read) {
   }
 }
 
-/** A repository view over a file list and a reader. Tests pass a plain map. */
-export function makeRepo(files, readFile) {
-  const known = new Set(files);
+/**
+ * A repository view over a file list and a reader. Tests pass a plain map.
+ * `all` also holds the files in skipped folders, for the checks on where
+ * decision records sit, which no folder is exempt from.
+ */
+export function makeRepo(files, readFile, all = files) {
+  const known = new Set(all);
   const cache = new Map();
+  const listed = new Set(files);
   return {
     files,
-    has: (path) => known.has(path),
+    all,
+    has: (path) => listed.has(path),
     match: (pattern) => files.filter((path) => pattern.test(path)),
     /** The text of a file, or an empty string when it does not exist. */
     read(path) {

@@ -1,4 +1,4 @@
-<svg width="1280" height="640" viewBox="0 0 1280 640" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="claude-code-plugins — an attested Claude Code plugin marketplace; a plugin is scanned, signed, and attested, then admitted to the catalog only when its attestations verify fail-closed">
+<svg width="1280" height="640" viewBox="0 0 1280 640" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="claude-code-plugins — an attested plugin marketplace for Claude Code, GitHub Copilot CLI, and Codex; a plugin is scanned, signed, and attested, then admitted to the catalog only when its attestations verify fail-closed">
   <title>Attested Plugin Marketplace — built on MIF</title>
   <desc>Dark field. The chevron-M MIF mark and wordmark. Title "Plugin Marketplace". Three pillars — signed and attested, admission is the gate, verify it yourself — beside a supply-chain motif: a machine-cyan plugin and its constituents pass through a stack of quality gates to a green attestation seal, converge on a single light node, and are admitted into the human-amber marketplace.json catalog; an unverified artifact is refused at a red fail-closed branch.</desc>
   <defs>
@@ -32,7 +32,7 @@
   <text x="84" y="214" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
         font-size="60" font-weight="700" letter-spacing="-0.02em" fill="#E8EEF6">Plugin Marketplace</text>
   <text x="86" y="254" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace"
-        font-size="18" fill="#AEBCCF" letter-spacing="0.01em">Attested Claude Code plugins, signed &amp; verified.</text>
+        font-size="18" fill="#AEBCCF" letter-spacing="0.01em">Attested plugins, signed &amp; verified.</text>
 
   <!-- ===== Three pillars ===== -->
   <!-- 1 · Signed & attested (machine-cyan square = the structure a parser verifies) -->

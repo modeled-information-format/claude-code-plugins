@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-CHANGELOG.md, SECURITY.md, and an MIT LICENSE exist at the root
+CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, and an MIT LICENSE exist at the root

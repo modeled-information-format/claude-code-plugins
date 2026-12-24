@@ -2,6 +2,9 @@
 // when it applies, and a function that returns one entry for each problem found.
 // Checks are text-based on purpose, so the audit needs no packages. They look for
 // what is plainly missing or wrong; they do not prove that a repository is good.
+// A rule the owner's style guide states is `required`. A rule that only these
+// skills state, on agents' files, the gate command, the docs index, the form of a
+// decision record, and a page's declared mode, is `advice`: it never fails the audit.
 
 const FENCE = /^```[\s\S]*?^```/gm;
 const SHA = /^[0-9a-f]{40}$/;
@@ -58,7 +61,22 @@ const workflows = (repo) => repo.match(/^\.github\/workflows\/[^/]+\.ya?ml$/);
 /** Everything CI can run: workflows, local actions, and the task runner they call. */
 const gateText = (repo) =>
   [...workflows(repo), ...repo.match(/^\.github\/actions\/.+\.ya?ml$/), "justfile", "package.json"].map((path) => uncommented(repo.read(path))).join("\n");
-const records = (repo) => repo.match(/^docs\/decisions\/(?!README\.md$|index\.md$)[^/]+\.md$/);
+/**
+ * Everything in docs/adr except its index. Each one must be a record. Read from
+ * every file, the folders the other checks skip included: a record's place is
+ * judged wherever it is.
+ */
+const records = (repo) => repo.all.filter((path) => /^docs\/adr\/(?!README\.md$)/.test(path));
+/** Packages, build output, test data, eval data, and skills are not a project's records. */
+const NOT_RECORDS = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|testdata|test-data|test_data|tests?|__tests__|evals?|skills)\//;
+const RECORD_FOLDERS = new Set(["adr", "adrs", "decisions"]);
+const MARKDOWNLINT = [".markdownlint.json", ".markdownlint.jsonc", ".markdownlint.yaml", ".markdownlint-cli2.jsonc", ".markdownlint-cli2.yaml"];
+/** Where documentation lives: the repository's docs, and a site's content. */
+const DOCS_ROOTS = ["docs", "src/content/docs", "site/src/content/docs"];
+const MODE_FOLDERS = ["tutorials", "how-to", "reference", "explanation"];
+const WRONG_MODE_FOLDERS = { tutorial: "tutorials", "how-tos": "how-to", howto: "how-to", guides: "how-to", references: "reference", concepts: "explanation", explanations: "explanation" };
+const PLACEHOLDERS = new Set([".gitkeep", ".keep", ".gitignore"]);
+const PREVIEW = ".github/social-preview.png";
 const scripts = (repo) => repo.match(/\.(sh|bash)$|^\.githooks\/[^/.]+$/);
 const missing = (repo, path, message) => (repo.has(path) ? [] : [{ path, message }]);
 
@@ -101,6 +119,23 @@ const STRICT_FLAGS = [
 const RUST_DENIED = ["unwrap_used", "expect_used", "panic", "todo", "print_stdout", "print_stderr"];
 const MODES = new Set(["tutorial", "how-to", "reference", "explanation"]);
 
+/**
+ * What is wrong with how a README opens, or null. It opens with the social
+ * preview image, centered, then the project name as the only top heading, then
+ * a row of badges. Comments and blank lines may come between them.
+ */
+export function readmeOpening(text) {
+  const rest = text.replace(/^\uFEFF/, "").replace(/<!--[\s\S]*?-->/g, "");
+  const image = /^\s*<p align="center">\s*<img\b([^>]*)>\s*<\/p>/.exec(rest);
+  if (!image) return "the README does not open with the centered social preview image";
+  if (!new RegExp(`\\bsrc="(\\./)?${PREVIEW.replaceAll(".", "\\.")}"`).test(image[1])) return `the opening image is not ${PREVIEW}`;
+  if (!/\balt="\s*[^"\s][^"]*"/.test(image[1])) return "the opening image has no alt text that says what it shows";
+  const lines = rest.slice(image[0].length).split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+  if (!/^# \S/.test(lines[0] ?? "")) return "the project name is not the heading right after the opening image";
+  if (!/^\[!\[/.test(lines[1] ?? "")) return "there is no badge row right after the heading";
+  return null;
+}
+
 /** Whether a script sets -e, -u, and pipefail, or says in a comment why it omits -e. */
 function isStrict(text) {
   const set = [...text.matchAll(/^\s*set\s+(-.*)$/gm)].map((found) => found[1]).join(" ");
@@ -129,32 +164,55 @@ const checks = [
     id: "layout-license",
     skill: "repo-layout",
     level: "required",
+    // A license that is already there is never changed, MIT or not.
+    run: (repo) => missing(repo, "LICENSE", "there is no LICENSE; a repository without one takes MIT"),
+  },
+  {
+    id: "layout-readme-opening",
+    skill: "documentation",
+    level: "required",
+    when: (repo) => repo.has("README.md"),
+    run(repo) {
+      const message = readmeOpening(repo.read("README.md"));
+      if (message) return [{ path: "README.md", message }];
+      return missing(repo, PREVIEW, `the README shows ${PREVIEW}, but the file is not there`);
+    },
+  },
+  {
+    id: "layout-contributing",
+    skill: "repo-layout",
+    level: "required",
+    run: (repo) => missing(repo, "CONTRIBUTING.md", "there is no CONTRIBUTING.md at the root"),
+  },
+  {
+    id: "layout-editorconfig",
+    skill: "repo-layout",
+    level: "required",
+    run: (repo) => missing(repo, ".editorconfig", "there is no .editorconfig"),
+  },
+  {
+    id: "layout-markdownlint",
+    skill: "repo-layout",
+    level: "required",
     run: (repo) =>
-      !repo.has("LICENSE")
-        ? [{ path: "LICENSE", message: "there is no LICENSE; the standard is MIT" }]
-        : /MIT License|Permission is hereby granted, free of charge/.test(repo.read("LICENSE"))
-          ? []
-          : [{ path: "LICENSE", message: "the license is not MIT" }],
+      MARKDOWNLINT.some(repo.has) ? [] : [{ path: MARKDOWNLINT[0], message: `there is no markdownlint configuration (${MARKDOWNLINT.join(", ")})` }],
   },
   {
     id: "layout-security",
     skill: "repo-layout",
     level: "required",
-    run: (repo) =>
-      repo.has("SECURITY.md") || repo.has(".github/SECURITY.md")
-        ? []
-        : [{ path: "SECURITY.md", message: "there is no SECURITY.md" }],
+    run: (repo) => missing(repo, "SECURITY.md", "there is no SECURITY.md at the root"),
   },
   {
     id: "layout-agents",
     skill: "repo-layout",
-    level: "required",
+    level: "advice",
     run: (repo) => missing(repo, "AGENTS.md", "there is no AGENTS.md to hold the rules for agents"),
   },
   {
     id: "layout-claude-import",
     skill: "repo-layout",
-    level: "required",
+    level: "advice",
     run: (repo) =>
       !repo.has("CLAUDE.md")
         ? [{ path: "CLAUDE.md", message: "there is no CLAUDE.md that imports @AGENTS.md" }]
@@ -165,7 +223,7 @@ const checks = [
   {
     id: "layout-gate",
     skill: "testing",
-    level: "required",
+    level: "advice",
     when: (repo) => hasRust(repo) || hasNode(repo) || hasPython(repo),
     run(repo) {
       if (/^check\b[^\n]*:/m.test(repo.read("justfile"))) return [];
@@ -205,19 +263,23 @@ const checks = [
   {
     id: "docs-index",
     skill: "documentation",
-    level: "required",
+    level: "advice",
     run: (repo) => missing(repo, "docs/README.md", "there is no docs/README.md index"),
   },
   {
     id: "docs-mode-folders",
     skill: "documentation",
     level: "required",
-    run(repo) {
-      const wrong = { tutorials: "tutorial", "how-tos": "how-to", howto: "how-to", references: "reference", explanations: "explanation" };
-      return Object.entries(wrong)
-        .filter(([name]) => repo.files.some((path) => path.startsWith(`docs/${name}/`)))
-        .map(([name, right]) => ({ path: `docs/${name}`, message: `rename this folder to docs/${right}` }));
-    },
+    run: (repo) =>
+      DOCS_ROOTS.flatMap((root) => [
+        ...Object.entries(WRONG_MODE_FOLDERS)
+          .filter(([name]) => repo.files.some((path) => path.startsWith(`${root}/${name}/`)))
+          .map(([name, right]) => ({ path: `${root}/${name}`, message: `rename this folder to ${root}/${right}` })),
+        ...MODE_FOLDERS.filter((name) => {
+          const inside = repo.files.filter((path) => path.startsWith(`${root}/${name}/`));
+          return inside.length > 0 && inside.every((path) => PLACEHOLDERS.has(path.split("/").at(-1)));
+        }).map((name) => ({ path: `${root}/${name}`, message: "this folder holds no document; create it when its first document exists" })),
+      ]),
   },
   {
     id: "docs-mode-declared",
@@ -225,12 +287,13 @@ const checks = [
     level: "advice",
     run: (repo) =>
       repo
-        .match(/^docs\/(tutorials?|how-tos?|references?|explanations?)\/.+\.mdx?$/)
+        .match(/^docs\/(tutorials?|how-tos?|howto|references?|explanations?)\/.+\.mdx?$/)
         .filter((path) => !/(^|\/)(README|index)\.mdx?$/.test(path))
         .flatMap((path) => {
           const block = frontMatter(repo.read(path));
           const mode = block === null ? undefined : topKeys(block).get("diataxis_type");
-          const folder = path.split("/")[1].replace(/s$/, "");
+          const named = path.split("/")[1];
+          const folder = (WRONG_MODE_FOLDERS[named] ?? named).replace(/^tutorials$/, "tutorial");
           if (mode === folder) return [];
           if (MODES.has(mode)) return [{ path, message: `the page says it is ${mode} but sits in ${folder}` }];
           return [{ path, message: `the front matter has no diataxis_type: ${folder}` }];
@@ -242,10 +305,18 @@ const checks = [
     id: "adr-folder",
     skill: "decision-records",
     level: "required",
-    run: (repo) =>
-      ["adr", "adrs", "docs/adr", "docs/adrs"]
-        .filter((folder) => repo.files.some((path) => path.startsWith(`${folder}/`) && path.endsWith(".md")))
-        .map((folder) => ({ path: folder, message: "decision records belong in docs/decisions" })),
+    run(repo) {
+      // A folder named adr, adrs, or decisions that holds Markdown, anywhere but
+      // docs/adr. One that holds only code is not a set of records.
+      const folders = new Set();
+      for (const path of repo.all) {
+        if (!/\.mdx?$/i.test(path) || path.startsWith("docs/adr/") || NOT_RECORDS.test(path)) continue;
+        const parts = path.split("/").slice(0, -1);
+        const at = parts.findIndex((part) => RECORD_FOLDERS.has(part.toLowerCase()));
+        if (at !== -1) folders.add(parts.slice(0, at + 1).join("/"));
+      }
+      return [...folders].map((path) => ({ path, message: "decision records belong in docs/adr" }));
+    },
   },
   {
     id: "adr-name",
@@ -254,9 +325,9 @@ const checks = [
     run(repo) {
       const seen = new Map();
       return records(repo).flatMap((path) => {
-        const name = path.split("/").at(-1);
-        const number = /^(\d{4})-[a-z0-9]+(-[a-z0-9]+)*\.md$/.exec(name)?.[1];
-        if (!number) return [{ path, message: "the file name is not NNNN-kebab-title.md" }];
+        const name = path.slice("docs/adr/".length);
+        const number = /^ADR-(\d{3})-[a-z0-9]+(-[a-z0-9]+)*\.md$/.exec(name)?.[1];
+        if (!number) return [{ path, message: "the file name is not ADR-NNN-kebab-title.md; only README.md may sit beside the records" }];
         if (seen.has(number)) return [{ path, message: `the number ${number} is also used by ${seen.get(number)}` }];
         seen.set(number, name);
         return [];
@@ -266,9 +337,9 @@ const checks = [
   {
     id: "adr-form",
     skill: "decision-records",
-    level: "required",
+    level: "advice",
     run: (repo) =>
-      records(repo).flatMap((path) => {
+      records(repo).filter((path) => path.endsWith(".md")).flatMap((path) => {
         const text = repo.read(path);
         const block = frontMatter(text);
         if (block === null) return [{ path, message: "there is no front matter" }];

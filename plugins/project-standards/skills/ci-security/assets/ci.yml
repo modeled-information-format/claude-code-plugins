@@ -71,7 +71,9 @@ jobs:
           persist-credentials: false
       - uses: modeled-information-format/structured-madr@<full-sha> # vX.Y.Z
         with:
-          path: docs/decisions
+          path: docs/adr
+          # Records only: the default pattern would also read README.md.
+          pattern: "ADR-*.md"
           strict: "true"
 
   code-scanning:

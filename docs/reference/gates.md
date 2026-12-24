@@ -12,7 +12,7 @@ provenance:
     '@type': prov:Activity
   trustLevel: user_stated
   agentVersion: 2.1.209
-modified: '2026-07-14T12:39:16.444Z'
+modified: '2026-12-23T00:00:00Z'
 ---
 # Gates reference
 
@@ -40,6 +40,7 @@ directly.
 | Scorecard | OpenSSF Scorecard | `reusable-scorecard.yml` | soft (Security tab) | — (repo-level signal, not an artifact verdict) |
 | pin-check | (assert every `uses:` is a 40-char SHA) | `pin-check.yml` | **hard** (required check) | — |
 | Manifest validation | `claude plugin validate` | inline (canonical) | **hard** | — |
+| Style | `style-gate` (the org [style guide](https://github.com/modeled-information-format/.github/blob/main/STYLE-GUIDE.md)) | `reusable-style-gate.yml` | **hard**, on pull requests | — |
 
 ### What each gate scans
 
@@ -60,6 +61,8 @@ directly.
   verdict.
 - **`claude plugin validate`.** The canonical structural check of the catalog and
   plugin manifests.
+- **Style.** The git-tracked files of this repository, against the six checks
+  the style guide lists under "How the rules are checked".
 
 > **CodeQL has no HCL or plugin extractor.** CodeQL works by extracting a
 > queryable database from source in a language it understands; there is no

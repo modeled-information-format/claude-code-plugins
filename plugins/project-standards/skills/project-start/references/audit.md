@@ -1,13 +1,18 @@
 # Audit reference
 
 The audit reads the files Git knows about: tracked ones, and new ones that are
-not ignored. It skips `node_modules`, `vendor`, `target`, `dist`, and `.venv`. It
-runs no project code, not even a program named in the repository's Git settings,
-and makes no network request.
+not ignored. It skips `node_modules`, `vendor`, `target`, `dist`, and `.venv`,
+except in `adr-folder` and `adr-name`, which look for decision records in every
+folder. It runs no project code, not even a program named in the repository's
+Git settings, and makes no network request.
 
 ## Checks
 
-A `required` finding makes the audit exit 1. `advice` does not. Findings are
+A `required` finding makes the audit exit 1. `advice` does not. A rule that the
+owner's style guide states is `required`. A rule that only these skills state
+is `advice`: the files for agents, the `check` command, the docs index, the
+form of a decision record, and a page's declared mode. The structured-madr
+validator in CI, not this audit, holds a record to its form. Findings are
 reported in this order, most serious first. Fixing one can reveal another: a new
 lockfile, for example, needs a dependency scan.
 
@@ -23,19 +28,23 @@ lockfile, for example, needs a dependency scan.
 | `release-trigger` | required | Files uploaded after a release is already public |
 | `coverage-threshold` | required | No coverage threshold in any configuration |
 | `layout-readme` | required | No `README.md` |
-| `layout-license` | required | No `LICENSE`, or one that is not MIT |
-| `layout-security` | required | No `SECURITY.md` |
-| `layout-agents` | required | No `AGENTS.md` |
-| `layout-claude-import` | required | No `CLAUDE.md`, or one that does not import `@AGENTS.md` |
-| `layout-gate` | required | No `check` recipe or script |
+| `layout-license` | required | No `LICENSE`. One that is already there is left alone, MIT or not |
+| `layout-readme-opening` | required | A README that does not open with the centered `.github/social-preview.png` and its alt text, the project name as the H1, then a badge row; or that image missing |
+| `layout-contributing` | required | No `CONTRIBUTING.md` at the root |
+| `layout-editorconfig` | required | No `.editorconfig` |
+| `layout-markdownlint` | required | No markdownlint configuration at the root named `.markdownlint.json`, `.markdownlint.jsonc`, `.markdownlint.yaml`, `.markdownlint-cli2.jsonc`, or `.markdownlint-cli2.yaml` |
+| `layout-security` | required | No `SECURITY.md` at the root. One in `.github/` does not count |
+| `layout-agents` | advice | No `AGENTS.md` |
+| `layout-claude-import` | advice | No `CLAUDE.md`, or one that does not import `@AGENTS.md` |
+| `layout-gate` | advice | No `check` recipe or script |
 | `layout-gitignore` | required | No `.gitignore` |
 | `docs-changelog` | required | No `CHANGELOG.md`, or no `[Unreleased]` section |
-| `docs-index` | required | No `docs/README.md` |
-| `docs-mode-folders` | required | A Diátaxis folder with another name, such as `tutorials` |
+| `docs-index` | advice | No `docs/README.md` |
+| `docs-mode-folders` | required | A Diátaxis folder with another name, such as `tutorial`, `guides`, or `references`, or one that holds no document, under `docs` or a site's `src/content/docs` |
 | `docs-mode-declared` | advice | A page with no `diataxis_type`, or one that differs from its folder |
-| `adr-folder` | required | Decision records outside `docs/decisions` |
-| `adr-name` | required | A name that is not `NNNN-kebab-title.md`, or a number used twice |
-| `adr-form` | required | Missing fields or headings, an unknown status, a long description |
+| `adr-folder` | required | Decision records outside `docs/adr`: Markdown in any other folder named `adr`, `adrs`, or `decisions`, apart from tests, fixtures, evals, and skills |
+| `adr-name` | required | A file in `docs/adr`, other than `README.md`, whose name is not `ADR-NNN-kebab-title.md`, or a number used twice |
+| `adr-form` | advice | Missing fields or headings, an unknown status, a long description |
 | `ci-present` | required | No workflow |
 | `ci-actionlint` | required | Nothing that runs actionlint, in a workflow, a local action, or the task runner |
 | `ci-dependency-scan` | required | A lockfile that nothing scans for known vulnerabilities |
@@ -58,7 +67,10 @@ lockfile, for example, needs a dependency scan.
 
 The audit does not check repository settings on GitHub, whether a pinned SHA
 exists, whether links work, whether the tests are any good, whether a README says
-anything useful, or whether documentation is true.
+anything useful past its opening, what a required file says, whether a lint
+configuration matches the copy it came from, whether decision record numbers run
+in sequence, the colors and versions of a documentation site, or whether
+documentation is true.
 
 ## Exceptions
 
@@ -70,8 +82,9 @@ dependencies and Node.js cannot read TOML):
 {
   "exceptions": [
     {
-      "check": "layout-license",
-      "reason": "Derived from an Apache-2.0 project.",
+      "check": "adr-name",
+      "path": "docs/adr/ADR-0003-one-file.md",
+      "reason": "Linked from outside under this name. Renamed at the next release.",
       "expires": "2027-06-01"
     }
   ]

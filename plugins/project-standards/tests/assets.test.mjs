@@ -134,6 +134,16 @@ test("a release run by hand from a tag cannot publish", () => {
   assert.match(job("publish"), /needs: verify/);
 });
 
+test("the record validator is given only the records, not the README beside them", () => {
+  // The action's default pattern is every Markdown file, so it would read
+  // docs/adr/README.md as a record and fail it for having no front matter.
+  for (const path of ["ci-security/assets/ci.yml", "decision-records/SKILL.md"]) {
+    const step = /structured-madr@[^\n]*\n\s+with:\n((?:\s+\S[^\n]*\n)+)/.exec(asset(path))?.[1] ?? "";
+    assert.match(step, /^\s+path: docs\/adr$/m, path);
+    assert.match(step, /^\s+pattern: "ADR-\*\.md"$/m, path);
+  }
+});
+
 test("a Node and a Python repository built from the templates pass the audit", () => {
   const sha = "0123456789abcdef0123456789abcdef01234567";
   const ci = asset("ci-security/assets/ci.yml").replaceAll("<full-sha>", sha);
@@ -168,7 +178,7 @@ test("a repository built from the templates passes the audit", () => {
     "packages/server/tsconfig.json": asset("typescript/assets/tsconfig.node.json"),
     "pyproject.toml": asset("python/assets/pyproject.toml"),
     "scripts/build.sh": asset("shell/assets/script.sh"),
-    "docs/decisions/0001-one-file.md": asset("decision-records/assets/0000-template.md"),
+    "docs/adr/ADR-001-one-file.md": asset("decision-records/assets/ADR-000-template.md"),
     ".githooks/pre-commit": asset("testing/assets/githooks/pre-commit"),
     ".github/workflows/ci.yml": fill(asset("ci-security/assets/ci.yml")),
     ".github/workflows/release.yml": fill(asset("releases/assets/release.yml")),

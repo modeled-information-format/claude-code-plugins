@@ -12,7 +12,7 @@ provenance:
     '@type': prov:Activity
   trustLevel: user_stated
   agentVersion: 2.1.208
-modified: '2026-12-17T00:00:00Z'
+modified: '2026-12-23T00:00:00Z'
 ---
 # Registered plugins
 
@@ -22,7 +22,7 @@ Codex reads the same plugins, at the same commits, from [`.agents/plugins/market
 
 ## mif-docs
 
-MIF-first documentation skill suite: one skill per document genre (Diataxis, ADR, RFC/PEP, runbook, PRD, Kiro, arc42/C4, changelog) over a MIF L1-L3 floor.
+Documentation skill suite built on the Modeled Information Format (MIF): one skill per document genre (Diataxis, ADR, RFC/PEP, runbook, PRD, Kiro, arc42/C4, changelog) over a MIF L1-L3 floor.
 
 Legacy: it is being replaced by [`mif-mcp`](#mif-mcp), which delivers these skills from the `mif-mcp` server. It stays listed until that plugin covers what it does.
 
@@ -56,7 +56,7 @@ Start with `/project-standards:project-start`. The plugin's [decision log](https
 | Field | Value |
 | --- | --- |
 | Source | [`plugins/project-standards`](https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/project-standards) in this repository |
-| Version | `0.1.0` |
+| Version | `0.2.0` |
 | Category | development |
 | License | MIT |
 | Keywords | standards, conventions, scaffolding, rust, typescript, python, security, audit |

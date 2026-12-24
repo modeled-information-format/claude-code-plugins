@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { audit } from "../skills/project-start/scripts/lib/audit.mjs";
-import { CHECKS, parseJsonc, usesRefs } from "../skills/project-start/scripts/lib/checks.mjs";
-import { ADR, goodFiles, repoOf } from "./support.mjs";
+import { CHECKS, parseJsonc, readmeOpening, usesRefs } from "../skills/project-start/scripts/lib/checks.mjs";
+import { ADR, README, goodFiles, repoOf } from "./support.mjs";
 
 const today = "2026-12-16";
 const without = (path) => (files) => delete files[path];
@@ -16,14 +16,30 @@ const replace = (path, from, to) => (files) => {
   files[path] = files[path].replace(from, to);
 };
 const CI = ".github/workflows/ci.yml";
-const RECORD = "docs/decisions/0001-one-file.md";
+const RECORD = "docs/adr/ADR-001-one-file.md";
 
 /** check id, what is broken, how to break it, and words the message must hold. */
 const BROKEN = [
   ["layout-readme", "no README", without("README.md"), /no README/],
   ["layout-license", "no license", without("LICENSE"), /no LICENSE/],
-  ["layout-license", "another license", set("LICENSE", "Apache License\n"), /not MIT/],
+  ["layout-readme-opening", "no image", set("README.md", "# tidepool\n"), /does not open with/],
+  ["layout-readme-opening", "another image", replace("README.md", ".github/social-preview.png", "docs/hero.png"), /is not \.github\/social-preview\.png/],
+  ["layout-readme-opening", "no alt text", replace("README.md", /alt="[^"]*"/.exec(README)[0], 'alt=""'), /alt text/],
+  ["layout-readme-opening", "text before the heading", replace("README.md", "# tidepool", "Tides.\n\n# tidepool"), /heading right after/],
+  ["layout-readme-opening", "no badge row", replace("README.md", /^\[!\[.*\n/m.exec(README)[0], ""), /badge row/],
+  ["layout-readme-opening", "an image that is not in the repository", without(".github/social-preview.png"), /not there/],
+  ["layout-contributing", "no contributing guide", without("CONTRIBUTING.md"), /CONTRIBUTING/],
+  ["layout-contributing", "a contributing guide outside the root", (files) => {
+    files["docs/CONTRIBUTING.md"] = files["CONTRIBUTING.md"];
+    delete files["CONTRIBUTING.md"];
+  }, /at the root/],
+  ["layout-editorconfig", "no editor settings", without(".editorconfig"), /editorconfig/],
+  ["layout-markdownlint", "no markdownlint configuration", without(".markdownlint.json"), /markdownlint/],
   ["layout-security", "no security policy", without("SECURITY.md"), /SECURITY/],
+  ["layout-security", "a security policy outside the root", (files) => {
+    files[".github/SECURITY.md"] = files["SECURITY.md"];
+    delete files["SECURITY.md"];
+  }, /at the root/],
   ["layout-agents", "no agent rules", without("AGENTS.md"), /AGENTS/],
   ["layout-claude-import", "no CLAUDE.md", without("CLAUDE.md"), /no CLAUDE/],
   ["layout-claude-import", "separate rules in CLAUDE.md", set("CLAUDE.md", "See `@AGENTS.md` too.\n"), /does not import/],
@@ -39,13 +55,23 @@ const BROKEN = [
   ["docs-changelog", "no changelog", without("CHANGELOG.md"), /no CHANGELOG/],
   ["docs-changelog", "no unreleased section", set("CHANGELOG.md", "## [1.0.0]\n"), /Unreleased/],
   ["docs-index", "no index", without("docs/README.md"), /index/],
-  ["docs-mode-folders", "a plural folder", set("docs/tutorials/first.md", ""), /docs\/tutorial$/],
+  ["docs-mode-folders", "a singular folder", set("docs/tutorial/first.md", ""), /docs\/tutorials$/],
+  ["docs-mode-folders", "a folder of guides in a site", set("site/src/content/docs/guides/install.md", ""), /site\/src\/content\/docs\/how-to$/],
+  ["docs-mode-folders", "a plural reference folder", set("docs/references/api.md", ""), /docs\/reference$/],
+  ["docs-mode-declared", "no mode in a plural reference folder", set("docs/references/api.md", "# API\n"), /diataxis_type: reference$/],
+  ["docs-mode-folders", "a folder that holds only a placeholder", set("docs/reference/.gitkeep", ""), /no document/],
   ["docs-mode-declared", "no mode", set("docs/how-to/add-a-tide.md", "# Add\n"), /no diataxis_type/],
-  ["docs-mode-declared", "no mode in a folder with the wrong name", set("docs/tutorials/first.md", "# First\n"), /diataxis_type: tutorial$/],
+  ["docs-mode-declared", "no mode in a folder with the wrong name", set("docs/tutorial/first.md", "# First\n"), /diataxis_type: tutorial$/],
   ["docs-mode-declared", "the wrong mode", replace("docs/how-to/add-a-tide.md", "how-to", "reference"), /sits in how-to/],
-  ["adr-folder", "records elsewhere", set("docs/adr/0001-x.md", ADR), /docs\/decisions/],
-  ["adr-name", "a name with no number", set("docs/decisions/one-file.md", ADR), /NNNN/],
-  ["adr-name", "a number used twice", set("docs/decisions/0001-other.md", ADR), /also used/],
+  ["adr-folder", "records in docs/decisions", set("docs/decisions/ADR-002-x.md", ADR), /docs\/adr$/],
+  ["adr-folder", "records in a root folder", set("adr/ADR-002-x.md", ADR), /docs\/adr$/],
+  ["adr-folder", "records in docs/adrs", set("docs/adrs/ADR-002-x.md", ADR), /docs\/adr$/],
+  ["adr-name", "a name with no prefix", set("docs/adr/0002-one-file.md", ADR), /ADR-NNN/],
+  ["adr-name", "four digits", set("docs/adr/ADR-0002-one-file.md", ADR), /ADR-NNN/],
+  ["adr-name", "a lowercase prefix", set("docs/adr/adr-002-one-file.md", ADR), /ADR-NNN/],
+  ["adr-name", "capitals in the title", set("docs/adr/ADR-002-One-File.md", ADR), /ADR-NNN/],
+  ["adr-name", "another file beside the records", set("docs/adr/index.md", "# Index\n"), /only README\.md/],
+  ["adr-name", "a number used twice", set("docs/adr/ADR-001-other.md", ADR), /also used/],
   ["adr-form", "no front matter", set(RECORD, "# One file\n"), /front matter/],
   ["adr-form", "a missing field", replace(RECORD, "author: ana\n", ""), /author/],
   ["adr-form", "an unknown status", replace(RECORD, "accepted", "implemented"), /implemented/],
@@ -124,6 +150,58 @@ for (const [id, what, breakIt, words] of BROKEN) {
     for (const finding of findings) assert.match(finding.message, words);
   });
 }
+
+test("a license that is already there is left alone, MIT or not", () => {
+  assert.equal(audit(repoOf({ ...goodFiles(), LICENSE: "Apache License\n" }), { today }).required, 0);
+});
+
+test("a README may open with comments before the image and between its parts", () => {
+  const text = `<!-- diataxis_type: explanation -->\n\n${README.replace("# tidepool", "<!-- name -->\n# tidepool")}`;
+  assert.equal(readmeOpening(text), null);
+  assert.equal(readmeOpening(README.replace('src=".github/', 'src="./.github/')), null);
+});
+
+test("a folder named for decisions is not a set of records when it holds only code, tests, or a skill", () => {
+  const files = {
+    ...goodFiles(),
+    "src/decisions/engine.ts": "",
+    "src/adrenaline/notes.md": "",
+    "tests/fixtures/decisions/0001-sample.md": "",
+    "evals/record/files/docs/decisions/0001-sample.md": "",
+    "skills/adr/SKILL.md": "",
+  };
+  assert.deepEqual(audit(repoOf(files), { today, only: "adr-" }).findings, []);
+});
+
+test("a folder of records is reported once, however many it holds", () => {
+  const files = { ...goodFiles(), "plugins/a/docs/Decisions/one.md": "", "plugins/a/docs/Decisions/two.mdx": "" };
+  const { findings } = audit(repoOf(files), { today, only: "adr-folder" });
+  assert.deepEqual(findings.map((finding) => finding.path), ["plugins/a/docs/Decisions"]);
+});
+
+test("the four folders, and any other folder, pass with a document in them", () => {
+  const files = { ...goodFiles(), "docs/tutorials/first.md": "---\ndiataxis_type: tutorial\n---\n", "docs/runbooks/.gitkeep": "", "docs/guides.md": "" };
+  assert.deepEqual(audit(repoOf(files), { today }).findings, []);
+});
+
+test("a rule the style guide does not state is advice, and never fails the audit", () => {
+  const advice = ["layout-agents", "layout-claude-import", "layout-gate", "docs-index", "docs-mode-declared", "adr-form"];
+  for (const id of advice) assert.equal(CHECKS.find((check) => check.id === id).level, "advice", id);
+  const files = goodFiles();
+  for (const path of ["AGENTS.md", "CLAUDE.md", "docs/README.md"]) delete files[path];
+  files.justfile = "coverage:\n    x --fail-under-lines 90\n";
+  files["package.json"] = files["package.json"].replace('"check"', '"verify"');
+  files["docs/how-to/add-a-tide.md"] = "# Add\n";
+  files[RECORD] = `---\ntitle: x\ndescription: ${"x".repeat(400)}\nstatus: implemented\n---\n# ADR-001: x\n`;
+  const report = audit(repoOf(files), { today });
+  assert.equal(report.required, 0, JSON.stringify(report.findings.filter((finding) => finding.level === "required")));
+  assert.deepEqual([...new Set(report.findings.map((finding) => finding.check))].sort(), [...advice].sort());
+});
+
+test("plans and specs both sit beside the four folders", () => {
+  const files = { ...goodFiles(), "docs/specs/tides/requirements.md": "", "docs/specs/tides/design.md": "", "docs/specs/tides/tasks.md": "", "docs/plans/tides/prd.md": "", "docs/plans/tides/tasks.md": "" };
+  assert.deepEqual(audit(repoOf(files), { today }).findings, []);
+});
 
 test("every check has a case that breaks it", () => {
   const broken = new Set(BROKEN.map(([id]) => id));

@@ -10,10 +10,14 @@ argument-hint: "<the file or folder to place, or the repository to lay out>"
 
 | File | Rule |
 |---|---|
-| `README.md` | What it does, what works and what does not yet, how to use it, development commands, documentation link, license last |
-| `LICENSE` | MIT |
+| `README.md` | Opens with the social preview image, the project name as the H1, and the badge row; then what it does, what works and what does not yet, how to use it, development commands, documentation link, license last. See `documentation` |
+| `.github/social-preview.png` | The 1280 by 640 card the README opens with |
+| `LICENSE` | MIT where the repository has none. An existing license is never changed |
+| `CONTRIBUTING.md` | Present, at the root |
 | `SECURITY.md` | From [the template](assets/SECURITY.md) |
 | `CHANGELOG.md` | Keep a Changelog, `[Unreleased]` on top; see `documentation` |
+| `.editorconfig` | The same in every repository of one owner: copied from the owner's canonical copy, never adjusted |
+| markdownlint configuration | At the root, under one of five names: `.markdownlint.json`, `.markdownlint.jsonc`, `.markdownlint.yaml`, `.markdownlint-cli2.jsonc`, or `.markdownlint-cli2.yaml`. Copied the same way |
 | `AGENTS.md` | Every rule an agent needs, from [the template](assets/AGENTS.md) |
 | `CLAUDE.md` | A short file that imports `@AGENTS.md` |
 | `justfile` or `package.json` | One task runner, with one command that runs the full gate |
@@ -44,15 +48,15 @@ different tool counts. If a repository has both, merge them into `AGENTS.md`.
 | TypeScript app or plugin | `src/`, `tests/`, `docs/`, `scripts/`, `schemas/` when needed |
 | Python tool | `src/<package>/` or a flat tool folder, `tests/`, `docs/` |
 | Claude Code plugin | `.claude-plugin/`, `skills/`, `hooks/`, `evals/`, `docs/`, `tests/`; see `claude-plugins` |
-| Any | `docs/` as described in `documentation`, with `docs/decisions/` and `docs/specs/` beside the four modes |
+| Any | `docs/` as described in `documentation`, with `docs/adr/`, and `docs/specs/` or `docs/plans/`, beside the four modes |
 
 The three type-specific skills hold the files that belong to each language.
 
 ## Rules
 
 - **Commit product content only.** Plans in progress, findings, spike reports,
-  and working notes stay out. Accepted specs under `docs/specs/` are product
-  content. Ask before adding a new kind of non-code document.
+  and working notes stay out. Accepted specs under `docs/specs/`, and accepted
+  plans under `docs/plans/`, are product content. Ask before adding a new kind of non-code document.
 - **Put only invented data in `fixtures/`.** See `data-handling`.
 - **Generate, ignore, and never hand-edit build output.** When output must be
   committed, such as a bundled plugin script, CI compares it with a fresh build.

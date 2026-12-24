@@ -34,4 +34,4 @@ report the real result.
 ## Documentation
 
 Diátaxis under `docs/`. Decisions are Structured MADR records under
-`docs/decisions/`. When behavior changes, its page changes in the same commit.
+`docs/adr/`. When behavior changes, its page changes in the same commit.

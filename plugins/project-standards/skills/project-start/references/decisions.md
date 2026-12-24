@@ -10,7 +10,7 @@ something they said.
 | 1 | General preferences only: no branding, product naming, or organization facts | Owner, 2026-12-16 |
 | 2 | One plugin with many skills, plus a read-only audit script | Owner, 2026-12-16 |
 | 3 | Where repositories differ, the newest practice wins; ask on a real tie | Owner, 2026-12-16 |
-| 4 | Decision records live in `docs/decisions/` | Owner, 2026-12-16 |
+| 4 | Decision records live in `docs/adr/`, named `ADR-NNN-kebab-title.md` with three digits from `001` | Owner, 2026-12-23. Before that: `docs/decisions/NNNN-kebab-title.md` (Owner, 2026-12-16) |
 | 5 | Decision records use the full Structured MADR form and must validate | Owner, 2026-12-16 |
 | 6 | Exit codes: 0 ok, 1 findings, 2 usage, 3 refused, 4 input, 5 target, 70 internal | Owner, 2026-12-16 |
 | 7 | `--format pretty\|json`, chosen by whether the stream is a terminal | Owner, 2026-12-16 |
@@ -28,10 +28,18 @@ something they said.
 | 19 | XDG folders on every platform, located by flag, then configuration file, then XDG variable, then home default | Owner, in an earlier decision record |
 | 20 | Tools emit signals and never route alerts; telemetry is off until switched on | Owner, in earlier feedback |
 | 21 | Whoever creates a data store decides how personal data in it is handled | Owner, in earlier feedback |
-| 22 | MIT license | Owner, in an earlier decision record |
+| 22 | MIT license where a repository has none; an existing license is never changed | Owner, in an earlier decision record; the second half Owner, 2026-12-23. Before that the audit reported any license that was not MIT |
 | 23 | A new project starts with a core setup; the rest is listed, and added when needed | Owner, 2026-12-16 |
 | 24 | `jiff` for time in new Rust projects, because `chrono` is unmaintained; existing projects stay as they are | Owner, 2026-12-16 |
-| 25 | Everything else in these skills | Derived |
+| 25 | Where these skills and the owner's written style guide differ, the style guide wins, and the skill and the audit change to agree | Owner, 2026-12-23 |
+| 26 | The Diátaxis folders are `tutorials`, `how-to`, `reference`, and `explanation`; none is kept empty | Owner, 2026-12-23. Before that: `tutorial`, singular (Derived) |
+| 27 | The root README opens with the social preview image, the project name as the H1, and the badge row | Owner, 2026-12-23. Before that: no hero image or badge row (Derived) |
+| 28 | `CONTRIBUTING.md`, `.editorconfig`, and a markdownlint configuration are root files; the last two are copied, not adjusted | Derived from 25 |
+| 29 | A site pins Astro and Starlight exactly, keeps hex colors in its one stylesheet, and holds a shared stylesheet as a locked copy | Derived from 25. Before that: "current versions" (Derived) |
+| 30 | A rule the style guide does not state is advice in the audit, never a required finding: `AGENTS.md`, `CLAUDE.md`, the `check` command, `docs/README.md`, the form of a decision record (fields, status, the 300-character description, headings), and `diataxis_type` | Owner, 2026-12-24: "keep as advice only". Before that these were required, except `diataxis_type` |
+| 31 | A plan sits in `docs/specs/<topic>/` (requirements, design, tasks) or in `docs/plans/<topic>/` (prd, tasks); both are accepted | Owner, 2026-12-24. Before that: `docs/specs` only (Derived) |
+| 32 | `docs/references` is a wrong folder name; the folder is `docs/reference` | Owner, 2026-12-24 |
+| 33 | Everything else in these skills | Derived |
 
 ## Gaps filled
 

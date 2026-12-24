@@ -34,23 +34,28 @@ function run(args, { tty = false, cwd = work } = {}) {
   return { code, ...written };
 }
 
-const excepting = (...exceptions) => ({ ...goodFiles(), LICENSE: "Apache\n", [EXCEPTIONS_FILE]: JSON.stringify({ exceptions }) });
+/** A good repository without its CONTRIBUTING.md, and the exceptions given. */
+function excepting(...exceptions) {
+  const files = { ...goodFiles(), [EXCEPTIONS_FILE]: JSON.stringify({ exceptions }) };
+  delete files["CONTRIBUTING.md"];
+  return files;
+}
 
 test("an exception moves a finding out of the count and keeps its reason", () => {
-  const report = audit(repoOf(excepting({ check: "layout-license", reason: "Inherited." })), { today: "2026-12-16" });
+  const report = audit(repoOf(excepting({ check: "layout-contributing", reason: "Inherited." })), { today: "2026-12-16" });
   assert.equal(report.required, 0);
   assert.equal(report.excepted[0].reason, "Inherited.");
 });
 
 test("an exception holds through its last day and then ends", () => {
-  const repo = repoOf(excepting({ check: "layout-license", reason: "Inherited.", expires: "2026-12-16" }));
+  const repo = repoOf(excepting({ check: "layout-contributing", reason: "Inherited.", expires: "2026-12-16" }));
   assert.equal(audit(repo, { today: "2026-12-16" }).required, 0);
   assert.equal(audit(repo, { today: "2026-12-17" }).required, 1);
 });
 
 test("an exception for one path leaves the others", () => {
   const files = excepting({ check: "shell-strict", path: "a.sh", reason: "Old." });
-  Object.assign(files, { LICENSE: "MIT License\n", "a.sh": "#!/bin/bash\n", "b.sh": "#!/bin/bash\n" });
+  Object.assign(files, { "CONTRIBUTING.md": "# Contributing\n", "a.sh": "#!/bin/bash\n", "b.sh": "#!/bin/bash\n" });
   const report = audit(repoOf(files), { today: "2026-12-16" });
   assert.deepEqual(report.findings.map((finding) => finding.path), ["b.sh"]);
 });
@@ -83,12 +88,30 @@ test("the output is text on a terminal and JSON elsewhere", () => {
 
 test("text output lists exceptions and line numbers", () => {
   const root = folder("excepted", {
-    ...excepting({ check: "layout-license", reason: "Inherited." }),
+    ...excepting({ check: "layout-contributing", reason: "Inherited." }),
     ".github/workflows/b.yml": "permissions: {}\nx:\n  uses: o/r@v1\n",
   });
   const { stdout } = run([root, "--format", "pretty"]);
-  assert.match(stdout, /Excepted: layout-license LICENSE \(Inherited\.\)/);
+  assert.match(stdout, /Excepted: layout-contributing CONTRIBUTING\.md \(Inherited\.\)/);
   assert.match(stdout, /b\.yml:3: 'o\/r@v1'/);
+});
+
+test("decision records are looked for in the folders other checks skip", () => {
+  const root = folder("skipped-folders", {
+    ...goodFiles(),
+    "vendor/lib/docs/decisions/0001-x.md": "# x\n",
+    ".venv/pkg/adr/notes.md": "# x\n",
+    "docs/adr/vendor/notes.md": "# x\n",
+    "docs/adr/dist/out.md": "# x\n",
+    "node_modules/pkg/docs/decisions/0001-x.md": "# x\n",
+    "dist/docs/decisions/0001-x.md": "# x\n",
+    "vendor/lib/tests/decisions/0001-x.md": "# x\n",
+  });
+  const found = (only) => JSON.parse(run([root, "--only", only]).stdout).findings.map((finding) => finding.path);
+  assert.deepEqual(found("adr-folder"), [".venv/pkg/adr", "vendor/lib/docs/decisions"]);
+  assert.deepEqual(found("adr-name"), ["docs/adr/dist/out.md", "docs/adr/vendor/notes.md"]);
+  // Every other check still leaves those folders alone.
+  assert.equal(run([root, "--only", "docs-"]).code, 0);
 });
 
 test("a good repository exits 0, read from the current folder", () => {
@@ -159,11 +182,11 @@ test("a tracked folder that became a file counts as deleted", () => {
 });
 
 test("a file that cannot be read is an input problem", { skip: process.getuid?.() === 0 }, () => {
-  const root = folder("locked", { "README.md": "", LICENSE: "MIT License\n" });
-  chmodSync(join(root, "LICENSE"), 0o000);
+  const root = folder("locked", { "README.md": "", "CHANGELOG.md": "# Changelog\n" });
+  chmodSync(join(root, "CHANGELOG.md"), 0o000);
   const { code, stderr } = run([root]);
   assert.equal(code, 4);
-  assert.match(JSON.parse(stderr).detail, /'LICENSE'/);
+  assert.match(JSON.parse(stderr).detail, /'CHANGELOG\.md'/);
 });
 
 test("the script itself runs", () => {
