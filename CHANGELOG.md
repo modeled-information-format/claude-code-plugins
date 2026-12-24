@@ -28,7 +28,8 @@ Releases before this file was added, up to 0.7.2, are described on the
 - The site build in `deploy.yml` runs on Node.js 26, the active LTS and the
   version the plugin tests already use. Before, it ran on 24.
 - `.vex/openvex.json` holds one true statement: the withdrawn advisory
-  `GHSA-vfj7-8cjw-p6xm` does not affect the marketplace. Before, it held the
+  `GHSA-vfj7-8cjw-p6xm` does not affect the marketplace, because a release
+  carries the lockfile entry for braces and none of its code. Before, it held the
   template's sample statement for `CVE-0000-00000`, which every release
   attested. The OpenVEX schema requires at least one statement.
 - **[Site]**: the stylesheet is the canonical `mif-brand.css`, held as a locked

@@ -20,8 +20,8 @@
         }
       ],
       "status": "not_affected",
-      "justification": "vulnerable_code_not_present",
-      "impact_statement": "The advisory's publisher withdrew it on 2026-10-23. braces 3.0.3 is in package-lock.json as a build-time dependency of the catalog site, and a scanner with older data may still report it."
+      "justification": "component_not_present",
+      "impact_statement": "The release is an archive of this repository. It carries the package-lock.json entry for braces 3.0.3, a build-time dependency of the catalog site, and none of its code. The advisory's publisher also withdrew it on 2026-10-23."
     }
   ]
 }
