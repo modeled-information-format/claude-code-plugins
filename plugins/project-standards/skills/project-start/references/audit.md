@@ -8,7 +8,11 @@ Git settings, and makes no network request.
 
 ## Checks
 
-A `required` finding makes the audit exit 1. `advice` does not. Findings are
+A `required` finding makes the audit exit 1. `advice` does not. A rule that the
+owner's style guide states is `required`. A rule that only these skills state
+is `advice`: the files for agents, the `check` command, the docs index, the
+form of a decision record, and a page's declared mode. The structured-madr
+validator in CI, not this audit, holds a record to its form. Findings are
 reported in this order, most serious first. Fixing one can reveal another: a new
 lockfile, for example, needs a dependency scan.
 
@@ -30,17 +34,17 @@ lockfile, for example, needs a dependency scan.
 | `layout-editorconfig` | required | No `.editorconfig` |
 | `layout-markdownlint` | required | No markdownlint configuration at the root named `.markdownlint.json`, `.markdownlint.jsonc`, `.markdownlint.yaml`, `.markdownlint-cli2.jsonc`, or `.markdownlint-cli2.yaml` |
 | `layout-security` | required | No `SECURITY.md` at the root. One in `.github/` does not count |
-| `layout-agents` | required | No `AGENTS.md` |
-| `layout-claude-import` | required | No `CLAUDE.md`, or one that does not import `@AGENTS.md` |
-| `layout-gate` | required | No `check` recipe or script |
+| `layout-agents` | advice | No `AGENTS.md` |
+| `layout-claude-import` | advice | No `CLAUDE.md`, or one that does not import `@AGENTS.md` |
+| `layout-gate` | advice | No `check` recipe or script |
 | `layout-gitignore` | required | No `.gitignore` |
 | `docs-changelog` | required | No `CHANGELOG.md`, or no `[Unreleased]` section |
-| `docs-index` | required | No `docs/README.md` |
-| `docs-mode-folders` | required | A Diátaxis folder with another name, such as `tutorial` or `guides`, or one that holds no document, under `docs` or a site's `src/content/docs` |
+| `docs-index` | advice | No `docs/README.md` |
+| `docs-mode-folders` | required | A Diátaxis folder with another name, such as `tutorial`, `guides`, or `references`, or one that holds no document, under `docs` or a site's `src/content/docs` |
 | `docs-mode-declared` | advice | A page with no `diataxis_type`, or one that differs from its folder |
 | `adr-folder` | required | Decision records outside `docs/adr`: Markdown in any other folder named `adr`, `adrs`, or `decisions`, apart from tests, fixtures, evals, and skills |
 | `adr-name` | required | A file in `docs/adr`, other than `README.md`, whose name is not `ADR-NNN-kebab-title.md`, or a number used twice |
-| `adr-form` | required | Missing fields or headings, an unknown status, a long description |
+| `adr-form` | advice | Missing fields or headings, an unknown status, a long description |
 | `ci-present` | required | No workflow |
 | `ci-actionlint` | required | Nothing that runs actionlint, in a workflow, a local action, or the task runner |
 | `ci-dependency-scan` | required | A lockfile that nothing scans for known vulnerabilities |
@@ -78,9 +82,9 @@ dependencies and Node.js cannot read TOML):
 {
   "exceptions": [
     {
-      "check": "adr-form",
-      "path": "docs/adr/ADR-003-one-file.md",
-      "reason": "Written before the full form. Left as decided.",
+      "check": "adr-name",
+      "path": "docs/adr/ADR-0003-one-file.md",
+      "reason": "Linked from outside under this name. Renamed at the next release.",
       "expires": "2027-06-01"
     }
   ]

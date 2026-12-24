@@ -34,28 +34,28 @@ function run(args, { tty = false, cwd = work } = {}) {
   return { code, ...written };
 }
 
-/** A good repository without its AGENTS.md, and the exceptions given. */
+/** A good repository without its CONTRIBUTING.md, and the exceptions given. */
 function excepting(...exceptions) {
   const files = { ...goodFiles(), [EXCEPTIONS_FILE]: JSON.stringify({ exceptions }) };
-  delete files["AGENTS.md"];
+  delete files["CONTRIBUTING.md"];
   return files;
 }
 
 test("an exception moves a finding out of the count and keeps its reason", () => {
-  const report = audit(repoOf(excepting({ check: "layout-agents", reason: "Inherited." })), { today: "2026-12-16" });
+  const report = audit(repoOf(excepting({ check: "layout-contributing", reason: "Inherited." })), { today: "2026-12-16" });
   assert.equal(report.required, 0);
   assert.equal(report.excepted[0].reason, "Inherited.");
 });
 
 test("an exception holds through its last day and then ends", () => {
-  const repo = repoOf(excepting({ check: "layout-agents", reason: "Inherited.", expires: "2026-12-16" }));
+  const repo = repoOf(excepting({ check: "layout-contributing", reason: "Inherited.", expires: "2026-12-16" }));
   assert.equal(audit(repo, { today: "2026-12-16" }).required, 0);
   assert.equal(audit(repo, { today: "2026-12-17" }).required, 1);
 });
 
 test("an exception for one path leaves the others", () => {
   const files = excepting({ check: "shell-strict", path: "a.sh", reason: "Old." });
-  Object.assign(files, { "AGENTS.md": "# AGENTS.md\n", "a.sh": "#!/bin/bash\n", "b.sh": "#!/bin/bash\n" });
+  Object.assign(files, { "CONTRIBUTING.md": "# Contributing\n", "a.sh": "#!/bin/bash\n", "b.sh": "#!/bin/bash\n" });
   const report = audit(repoOf(files), { today: "2026-12-16" });
   assert.deepEqual(report.findings.map((finding) => finding.path), ["b.sh"]);
 });
@@ -88,11 +88,11 @@ test("the output is text on a terminal and JSON elsewhere", () => {
 
 test("text output lists exceptions and line numbers", () => {
   const root = folder("excepted", {
-    ...excepting({ check: "layout-agents", reason: "Inherited." }),
+    ...excepting({ check: "layout-contributing", reason: "Inherited." }),
     ".github/workflows/b.yml": "permissions: {}\nx:\n  uses: o/r@v1\n",
   });
   const { stdout } = run([root, "--format", "pretty"]);
-  assert.match(stdout, /Excepted: layout-agents AGENTS\.md \(Inherited\.\)/);
+  assert.match(stdout, /Excepted: layout-contributing CONTRIBUTING\.md \(Inherited\.\)/);
   assert.match(stdout, /b\.yml:3: 'o\/r@v1'/);
 });
 

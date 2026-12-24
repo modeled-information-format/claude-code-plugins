@@ -57,11 +57,10 @@ the part you meant to change: that is how a contradiction once got merged.
 A record that moves, to `docs/adr` or to this file name, keeps its number.
 Update every link to it in the repository in the same pull request.
 
-Leave an older record that breaks this form as it is, and tell the owner. It keeps
-the check failing, so offer two ways out: put it in this form without changing
-what it decided, or record an exception for `adr-form` with its path (see
-`references/audit.md` in `project-start`) and leave it out of the validator's
-pattern.
+Leave an older record that breaks this form as it is, and tell the owner. The
+audit reports it as advice (`adr-form`), which does not fail. The validator in
+CI does fail on it, so offer two ways out: put it in this form without changing
+what it decided, or leave it out of the validator's pattern.
 
 ## Validation
 

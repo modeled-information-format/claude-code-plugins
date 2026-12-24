@@ -46,6 +46,15 @@ Releases before this file was added, up to 0.7.2, are described on the
   image, the project name and the badge row. An existing license that is not
   MIT is no longer a finding. A repository that passed the 0.1.0 audit needs
   these changes to pass this one.
+- **[project-standards]** 0.2.0: a rule the org style guide does not state is
+  advice in the audit, never a required finding: `AGENTS.md`, `CLAUDE.md`, the
+  `check` command, `docs/README.md`, the form of a decision record, and
+  `diataxis_type`. A plan may sit in `docs/specs/<topic>/` or in
+  `docs/plans/<topic>/`. `docs/references` is a wrong folder name again: the
+  folder is `docs/reference`.
+- The social preview image reads "Attested plugins, signed & verified.", and
+  the catalog description names Claude Code, GitHub Copilot CLI and Codex. The
+  marketplace is not for Claude Code alone.
 - **[project-standards]** 0.2.0: the record validator step, in the CI template
   and in `decision-records`, passes `pattern: "ADR-*.md"`, so `docs/adr/README.md`
   is not read as a record. `layout-security` needs `SECURITY.md` at the root; one

@@ -1,6 +1,6 @@
 {
   "name": "modeled-information-format",
-  "description": "The 'modeled-information-format' Claude Code plugin marketplace. Every plugin is scanned across the org's quality gates. Every external plugin is also SHA-pinned, and admitted to this catalog only when its attestations verify fail-closed.",
+  "description": "The 'modeled-information-format' plugin marketplace for Claude Code, GitHub Copilot CLI, and Codex. Every plugin is scanned across the org's quality gates. Every external plugin is also SHA-pinned, and admitted to this catalog only when its attestations verify fail-closed.",
   "owner": {
     "name": "modeled-information-format"
   },

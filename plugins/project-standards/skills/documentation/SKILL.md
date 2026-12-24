@@ -17,11 +17,12 @@ docs/
   explanation/     understand why
   adr/             decision records (outside the four modes)
   specs/<topic>/   requirements, design, tasks (outside the four modes)
+  plans/<topic>/   prd, tasks (outside the four modes; either this or specs)
 ```
 
 Folder names are exactly these: `tutorials` is plural, the other three are not.
-`tutorial`, `guides`, `howto`, `how-tos`, `concepts`, and `explanations` are
-wrong names. Create a mode's folder when its first document exists: an empty
+`tutorial`, `guides`, `howto`, `how-tos`, `references`, `concepts`, and
+`explanations` are wrong names. Create a mode's folder when its first document exists: an empty
 one, or one that holds only `.gitkeep`, fails the check. A site's
 `src/content/docs` follows the same names. Each page starts with:
 

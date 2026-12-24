@@ -54,6 +54,16 @@ test("the texts name the five markdownlint file names the audit accepts, and no 
   assert.equal(findings.length, 1);
 });
 
+test("the skills accept a plan in docs/specs or in docs/plans", () => {
+  for (const skill of ["planning", "documentation", "repo-layout"]) {
+    const text = read(`skills/${skill}/SKILL.md`);
+    assert.match(text, /docs\/specs\/|^ {2}specs\//m, `${skill}: docs/specs`);
+    assert.match(text, /docs\/plans\/|^ {2}plans\//m, `${skill}: docs/plans`);
+  }
+  const planning = read("skills/planning/SKILL.md");
+  for (const name of ["requirements.md", "design.md", "tasks.md", "prd.md"]) assert.ok(planning.includes(`\`${name}\``), name);
+});
+
 test("each check points at a skill that exists", () => {
   for (const check of CHECKS) assert.ok(skills.includes(check.skill), `${check.id} names ${check.skill}`);
 });

@@ -48,15 +48,15 @@ different tool counts. If a repository has both, merge them into `AGENTS.md`.
 | TypeScript app or plugin | `src/`, `tests/`, `docs/`, `scripts/`, `schemas/` when needed |
 | Python tool | `src/<package>/` or a flat tool folder, `tests/`, `docs/` |
 | Claude Code plugin | `.claude-plugin/`, `skills/`, `hooks/`, `evals/`, `docs/`, `tests/`; see `claude-plugins` |
-| Any | `docs/` as described in `documentation`, with `docs/adr/` and `docs/specs/` beside the four modes |
+| Any | `docs/` as described in `documentation`, with `docs/adr/`, and `docs/specs/` or `docs/plans/`, beside the four modes |
 
 The three type-specific skills hold the files that belong to each language.
 
 ## Rules
 
 - **Commit product content only.** Plans in progress, findings, spike reports,
-  and working notes stay out. Accepted specs under `docs/specs/` are product
-  content. Ask before adding a new kind of non-code document.
+  and working notes stay out. Accepted specs under `docs/specs/`, and accepted
+  plans under `docs/plans/`, are product content. Ask before adding a new kind of non-code document.
 - **Put only invented data in `fixtures/`.** See `data-handling`.
 - **Generate, ignore, and never hand-edit build output.** When output must be
   committed, such as a bundled plugin script, CI compares it with a fresh build.

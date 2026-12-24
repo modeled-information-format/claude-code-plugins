@@ -57,6 +57,8 @@ const BROKEN = [
   ["docs-index", "no index", without("docs/README.md"), /index/],
   ["docs-mode-folders", "a singular folder", set("docs/tutorial/first.md", ""), /docs\/tutorials$/],
   ["docs-mode-folders", "a folder of guides in a site", set("site/src/content/docs/guides/install.md", ""), /site\/src\/content\/docs\/how-to$/],
+  ["docs-mode-folders", "a plural reference folder", set("docs/references/api.md", ""), /docs\/reference$/],
+  ["docs-mode-declared", "no mode in a plural reference folder", set("docs/references/api.md", "# API\n"), /diataxis_type: reference$/],
   ["docs-mode-folders", "a folder that holds only a placeholder", set("docs/reference/.gitkeep", ""), /no document/],
   ["docs-mode-declared", "no mode", set("docs/how-to/add-a-tide.md", "# Add\n"), /no diataxis_type/],
   ["docs-mode-declared", "no mode in a folder with the wrong name", set("docs/tutorial/first.md", "# First\n"), /diataxis_type: tutorial$/],
@@ -179,6 +181,25 @@ test("a folder of records is reported once, however many it holds", () => {
 
 test("the four folders, and any other folder, pass with a document in them", () => {
   const files = { ...goodFiles(), "docs/tutorials/first.md": "---\ndiataxis_type: tutorial\n---\n", "docs/runbooks/.gitkeep": "", "docs/guides.md": "" };
+  assert.deepEqual(audit(repoOf(files), { today }).findings, []);
+});
+
+test("a rule the style guide does not state is advice, and never fails the audit", () => {
+  const advice = ["layout-agents", "layout-claude-import", "layout-gate", "docs-index", "docs-mode-declared", "adr-form"];
+  for (const id of advice) assert.equal(CHECKS.find((check) => check.id === id).level, "advice", id);
+  const files = goodFiles();
+  for (const path of ["AGENTS.md", "CLAUDE.md", "docs/README.md"]) delete files[path];
+  files.justfile = "coverage:\n    x --fail-under-lines 90\n";
+  files["package.json"] = files["package.json"].replace('"check"', '"verify"');
+  files["docs/how-to/add-a-tide.md"] = "# Add\n";
+  files[RECORD] = `---\ntitle: x\ndescription: ${"x".repeat(400)}\nstatus: implemented\n---\n# ADR-001: x\n`;
+  const report = audit(repoOf(files), { today });
+  assert.equal(report.required, 0, JSON.stringify(report.findings.filter((finding) => finding.level === "required")));
+  assert.deepEqual([...new Set(report.findings.map((finding) => finding.check))].sort(), [...advice].sort());
+});
+
+test("plans and specs both sit beside the four folders", () => {
+  const files = { ...goodFiles(), "docs/specs/tides/requirements.md": "", "docs/specs/tides/design.md": "", "docs/specs/tides/tasks.md": "", "docs/plans/tides/prd.md": "", "docs/plans/tides/tasks.md": "" };
   assert.deepEqual(audit(repoOf(files), { today }).findings, []);
 });
 

@@ -2,6 +2,9 @@
 // when it applies, and a function that returns one entry for each problem found.
 // Checks are text-based on purpose, so the audit needs no packages. They look for
 // what is plainly missing or wrong; they do not prove that a repository is good.
+// A rule the owner's style guide states is `required`. A rule that only these
+// skills state, on agents' files, the gate command, the docs index, the form of a
+// decision record, and a page's declared mode, is `advice`: it never fails the audit.
 
 const FENCE = /^```[\s\S]*?^```/gm;
 const SHA = /^[0-9a-f]{40}$/;
@@ -71,7 +74,7 @@ const MARKDOWNLINT = [".markdownlint.json", ".markdownlint.jsonc", ".markdownlin
 /** Where documentation lives: the repository's docs, and a site's content. */
 const DOCS_ROOTS = ["docs", "src/content/docs", "site/src/content/docs"];
 const MODE_FOLDERS = ["tutorials", "how-to", "reference", "explanation"];
-const WRONG_MODE_FOLDERS = { tutorial: "tutorials", "how-tos": "how-to", howto: "how-to", guides: "how-to", concepts: "explanation", explanations: "explanation" };
+const WRONG_MODE_FOLDERS = { tutorial: "tutorials", "how-tos": "how-to", howto: "how-to", guides: "how-to", references: "reference", concepts: "explanation", explanations: "explanation" };
 const PLACEHOLDERS = new Set([".gitkeep", ".keep", ".gitignore"]);
 const PREVIEW = ".github/social-preview.png";
 const scripts = (repo) => repo.match(/\.(sh|bash)$|^\.githooks\/[^/.]+$/);
@@ -203,13 +206,13 @@ const checks = [
   {
     id: "layout-agents",
     skill: "repo-layout",
-    level: "required",
+    level: "advice",
     run: (repo) => missing(repo, "AGENTS.md", "there is no AGENTS.md to hold the rules for agents"),
   },
   {
     id: "layout-claude-import",
     skill: "repo-layout",
-    level: "required",
+    level: "advice",
     run: (repo) =>
       !repo.has("CLAUDE.md")
         ? [{ path: "CLAUDE.md", message: "there is no CLAUDE.md that imports @AGENTS.md" }]
@@ -220,7 +223,7 @@ const checks = [
   {
     id: "layout-gate",
     skill: "testing",
-    level: "required",
+    level: "advice",
     when: (repo) => hasRust(repo) || hasNode(repo) || hasPython(repo),
     run(repo) {
       if (/^check\b[^\n]*:/m.test(repo.read("justfile"))) return [];
@@ -260,7 +263,7 @@ const checks = [
   {
     id: "docs-index",
     skill: "documentation",
-    level: "required",
+    level: "advice",
     run: (repo) => missing(repo, "docs/README.md", "there is no docs/README.md index"),
   },
   {
@@ -284,7 +287,7 @@ const checks = [
     level: "advice",
     run: (repo) =>
       repo
-        .match(/^docs\/(tutorials?|how-tos?|howto|reference|explanations?)\/.+\.mdx?$/)
+        .match(/^docs\/(tutorials?|how-tos?|howto|references?|explanations?)\/.+\.mdx?$/)
         .filter((path) => !/(^|\/)(README|index)\.mdx?$/.test(path))
         .flatMap((path) => {
           const block = frontMatter(repo.read(path));
@@ -334,7 +337,7 @@ const checks = [
   {
     id: "adr-form",
     skill: "decision-records",
-    level: "required",
+    level: "advice",
     run: (repo) =>
       records(repo).filter((path) => path.endsWith(".md")).flatMap((path) => {
         const text = repo.read(path);

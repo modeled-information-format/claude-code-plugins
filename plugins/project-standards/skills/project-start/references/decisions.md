@@ -36,7 +36,10 @@ something they said.
 | 27 | The root README opens with the social preview image, the project name as the H1, and the badge row | Owner, 2026-12-23. Before that: no hero image or badge row (Derived) |
 | 28 | `CONTRIBUTING.md`, `.editorconfig`, and a markdownlint configuration are root files; the last two are copied, not adjusted | Derived from 25 |
 | 29 | A site pins Astro and Starlight exactly, keeps hex colors in its one stylesheet, and holds a shared stylesheet as a locked copy | Derived from 25. Before that: "current versions" (Derived) |
-| 30 | Everything else in these skills | Derived |
+| 30 | A rule the style guide does not state is advice in the audit, never a required finding: `AGENTS.md`, `CLAUDE.md`, the `check` command, `docs/README.md`, the form of a decision record (fields, status, the 300-character description, headings), and `diataxis_type` | Owner, 2026-12-24: "keep as advice only". Before that these were required, except `diataxis_type` |
+| 31 | A plan sits in `docs/specs/<topic>/` (requirements, design, tasks) or in `docs/plans/<topic>/` (prd, tasks); both are accepted | Owner, 2026-12-24. Before that: `docs/specs` only (Derived) |
+| 32 | `docs/references` is a wrong folder name; the folder is `docs/reference` | Owner, 2026-12-24 |
+| 33 | Everything else in these skills | Derived |
 
 ## Gaps filled
 

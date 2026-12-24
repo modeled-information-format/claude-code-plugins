@@ -64,8 +64,11 @@ Where `CLAUDE_PLUGIN_ROOT` is not set, as in tools other than Claude Code, use t
 
 It reads files only: it changes nothing and contacts nothing. It needs Node 22
 or later and Git. Exit codes: 0 nothing required is missing, 1 findings, 2
-usage, 4 the folder cannot be read, 70 internal error. Each finding names the
-skill that explains the rule. [references/audit.md](references/audit.md) lists
+usage, 4 the folder cannot be read, 70 internal error. Only a `required`
+finding gives exit 1. A rule the owner's style guide does not state (`AGENTS.md`,
+`CLAUDE.md`, the `check` command, `docs/README.md`, a record's form, a page's
+`diataxis_type`) is `advice`: report it, and do not call the repository failing
+for it. Each finding names the skill that explains the rule. [references/audit.md](references/audit.md) lists
 every check and how to record an exception.
 
 Its output names the gaps, so you need not load every skill it mentions; open one
@@ -90,7 +93,7 @@ an existing repository before the owner has seen the list.
 | Coverage | 90% in every language, enforced | `testing` |
 | Documentation | Diátaxis: `docs/{tutorials,how-to,reference,explanation}/`; the README opens with image, H1, and badges; pages change with the code | `documentation` |
 | Decisions | Structured MADR in `docs/adr/ADR-NNN-kebab-title.md`, full form, validated | `decision-records` |
-| Plans | Requirements in EARS form, design, then phased tasks with gates | `planning` |
+| Plans | Requirements in EARS form, design, then phased tasks with gates, in `docs/specs/<topic>/` or `docs/plans/<topic>/` | `planning` |
 | Command line | Verb subcommands, long flags, `--format pretty\|json`, published exit codes | `cli-design` |
 | User files | XDG folders on every platform, macOS included | `config-and-folders` |
 | Configuration | Command line, then project file (only if needed), then user TOML, then built-in; unknown keys are errors | `config-and-folders` |

@@ -10,11 +10,17 @@ For a build of more than a day or so, write three documents before code, in
 `docs/specs/<topic>/`. For anything smaller, agree the acceptance criteria in a
 few lines and start.
 
+A plan that starts from a product requirements document goes in
+`docs/plans/<topic>/` instead, as `prd.md` and `tasks.md`: the requirements are
+numbered in `prd.md` in the same EARS form, and `tasks.md` cites them. Both
+layouts are accepted. Use the one the repository already has, and do not hold
+one topic in both.
+
 **`requirements.md`**: numbered. Each has a user story, then criteria in the
 Easy Approach to Requirements Syntax (EARS), so a person and an agent grade them
 the same way:
 
-```
+```text
 1.1 WHEN a document is added, THE index SHALL include it in the next search.
 1.2 IF the configuration has an unknown key, THEN THE tool SHALL stop with exit
     code 4 and name the key.
