@@ -3,8 +3,8 @@
 import { makeRepo } from "../skills/project-start/scripts/lib/repo.mjs";
 
 /** An in-memory repository from a map of path to text. */
-export function repoOf(files) {
-  return makeRepo(Object.keys(files).sort(), (path) => files[path]);
+export function repoOf(files, slug = null) {
+  return makeRepo(Object.keys(files).sort(), (path) => files[path], undefined, slug);
 }
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";

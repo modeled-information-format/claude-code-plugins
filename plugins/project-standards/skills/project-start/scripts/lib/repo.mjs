@@ -71,7 +71,17 @@ export function openRepo(root) {
     const full = join(root, path);
     return readable(path, () => (lstatSync(full).isFile() ? readFileSync(full, "utf8") : ""));
   };
-  return makeRepo(files, read, all);
+  return makeRepo(files, read, all, slugOf(root));
+}
+
+/** The `owner/name` that the repository's `origin` remote names, or null. */
+function slugOf(root) {
+  try {
+    const url = execFileSync("git", [...SAFE_GIT, "-C", root, "config", "--get", "remote.origin.url"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return /[:/]([^/:\s]+\/[^/\s]+?)(\.git)?\s*$/.exec(url)?.[1] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function present(path) {
@@ -96,15 +106,17 @@ function readable(path, read) {
  * A repository view over a file list and a reader. Tests pass a plain map.
  * `all` also holds the files in skipped folders, for the checks that no
  * sample folder is exempt from: where decision records sit, and environment
- * files.
+ * files. `slug` is the repository's `owner/name`, when it is known.
  */
-export function makeRepo(files, readFile, all = files) {
+export function makeRepo(files, readFile, all = files, slug = null) {
   const known = new Set(all);
   const cache = new Map();
   const listed = new Set(files);
   return {
     files,
     all,
+    /** `owner/name` from the `origin` remote, or null when there is none. */
+    slug,
     has: (path) => listed.has(path),
     match: (pattern) => files.filter((path) => pattern.test(path)),
     /** The text of a file, or an empty string when it does not exist. */

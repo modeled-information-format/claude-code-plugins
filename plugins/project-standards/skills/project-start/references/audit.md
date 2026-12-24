@@ -93,32 +93,40 @@ For a release, `release-attest` reads each workflow as YAML: its jobs, their
 steps, and the commands in each `run:` script, split the way a shell splits
 them. A local action or a local workflow that a step calls is read as part of
 the workflow. A comment, a name, a description, a quoted argument, an `echo`,
-a dry run, and a draft release are not a publish. It knows these:
+a dry run, and a draft release are not a publish. A dry run or a draft that a
+variable or an input decides is read as a publish, since it may be one.
 
-- Publishing: `gh release create`, `upload`, and an `edit` that ends a draft;
-  `publish` from `npm`, `pnpm`, `yarn`, `cargo`, `uv`, `poetry`, `hatch`,
-  `flit`, `pdm`, `lerna`, and `changeset`; `twine upload` and `maturin
-  upload`; `push` from `docker`, `podman`, `gem`, `helm`, `oras`, and `crane`;
-  an image build that pushes; `goreleaser release`; and the release, PyPI, and
-  image actions.
-- Attesting: the `actions/attest` family, the SLSA generator, `cosign sign` and
-  `attest`, npm provenance by flag, by variable, or by the package's
-  `publishConfig`, BuildKit provenance and SBOM on an image, the PyPI action
-  under Trusted Publishing, and the central attest and sign workflows.
-- Verifying: `gh attestation verify`, `gh release verify`, `cosign verify`,
-  `slsa-verifier`, `npm audit signatures`, and the central verify workflows.
+Each thing published is matched with what covers that same thing:
 
-Workflows are judged together when they are parts of one release: one calls
-the other, the run of one starts the other, or one makes the GitHub release
-whose publication starts the other. A workflow that only other repositories
-call gets no finding, since its caller is not here to read.
+| Published | Attested by | Verified by |
+|---|---|---|
+| An npm package: `publish` from `npm`, `pnpm`, `yarn`, or `bun`, and the changesets action | Provenance by flag, by `NPM_CONFIG_PROVENANCE`, by `.npmrc`, or by the `publishConfig` of the package in the step's folder or at the root | `npm audit signatures`, or a step that verifies files |
+| An image: `push` from `docker` or `podman`, a build that pushes, and the image actions | BuildKit, for an image it builds and pushes, unless provenance is turned off. A plain `push` has none | A step that verifies files |
+| A GitHub release: `gh release create`, `upload`, an `edit` that ends a draft, and the release actions | A step that attests files | A step that verifies files |
+| A package: `cargo`, `uv`, `poetry`, `hatch`, `flit`, `pdm`, `lerna`, `changeset`, `twine`, `maturin`, `gem`, `helm`, `oras`, `crane`, `goreleaser`, and the PyPI and GoReleaser actions | The PyPI action under Trusted Publishing; else a step that attests files | A step that verifies files |
+
+A step that attests files is the `actions/attest` family, the SLSA generator,
+`cosign sign` or `attest`, or a central attest or sign workflow, and it covers
+whatever the release publishes. A step that verifies files is `gh attestation
+verify`, `gh release verify`, `cosign verify`, `slsa-verifier verify-*`, or a
+central verify workflow. A verification that names another repository or
+another owner's image is not one of this release: the audit takes the
+repository's own name from its `origin` remote, and counts any verification
+when there is no remote. A tool run through `npx`, `pnpm exec`, `uv run`,
+`sudo`, `timeout`, and the like is seen through.
+
+Workflows are judged together when one calls the other, or when the run of one
+starts the other (`workflow_run`). A `release` trigger joins nothing, because a
+release made with the run's own token starts no workflow. A workflow that only
+other repositories call gets no finding, since its caller is not here to read.
 
 The check is advice, because a release can do any of the three by means no
 reader of its workflows can see: a task runner recipe, a script file, a
 workflow or an action of another repository, or a tool not listed here. It
-does not check what is attested, whether each gate's verdict is among it,
-whether verification reads the verdict, or whether verification comes before
-publishing. A workflow it cannot read as YAML gets no finding.
+does not check that the file attested is the file published, whether each
+gate's verdict is among the attestations, whether verification reads the
+verdict, or whether verification comes before publishing. A workflow it cannot
+read as YAML gets no finding.
 
 The checks for actionlint, ShellCheck, a secret scan, and a dependency scan
 look for the tool's name in the repository's workflows, local actions, and task
