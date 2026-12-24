@@ -24,11 +24,9 @@ jobs:
   pin-check:
     permissions:
       contents: read
-    uses: >-
-      modeled-information-format/.github/.github/workflows/pin-check.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
+    uses: modeled-information-format/.github/.github/workflows/pin-check.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
   # Centralized, verified actionlint fetch.
   validate-workflows:
     permissions:
       contents: read
-    uses: >-
-      modeled-information-format/.github/.github/workflows/reusable-actionlint.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc
+    uses: modeled-information-format/.github/.github/workflows/reusable-actionlint.yml@ce770d2dcd206a73a4a75dcf29d2ba31c1881acc

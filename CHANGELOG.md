@@ -23,6 +23,13 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ### Changed
 
+- Every reusable-workflow reference sits on its `uses:` line, as the org style
+  guide says. Before, 27 were folded onto the next line with `uses: >-`.
+- The site build in `deploy.yml` runs on Node.js 26, the active LTS and the
+  version the plugin tests already use. Before, it ran on 24.
+- `.vex/openvex.json` holds no statements. Before, it held the template's
+  sample statement for `CVE-0000-00000`, which every release attested. A
+  statement is added when a real finding is triaged.
 - **[Site]**: the stylesheet is the canonical `mif-brand.css`, held as a locked
   copy (`src/styles/mif-brand.css.lock`). The light theme gains the brand's
   light accents. The home page's mark is drawn with the stylesheet's classes and
@@ -60,3 +67,10 @@ Releases before this file was added, up to 0.7.2, are described on the
   is not read as a record. `layout-security` needs `SECURITY.md` at the root; one
   in `.github/` no longer counts. `adr-folder` and `adr-name` look in `vendor`,
   `target` and `.venv` too, as the org style check does.
+
+### Removed
+
+- The `osv-scanner.toml` waiver for `GHSA-vfj7-8cjw-p6xm` (braces 3.0.3). Its
+  publisher withdrew the advisory on 2026-10-23, and the scanner reported the
+  waiver as unused. The file now holds no waivers, and shows the form a new one
+  takes, with an end date.
