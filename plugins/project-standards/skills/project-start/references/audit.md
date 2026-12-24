@@ -18,7 +18,8 @@ Git settings, and makes no network request.
 A `required` finding makes the audit exit 1. `advice` does not. A rule that the
 owner's style guide states, and that this audit checks, is `required`. A rule that only these skills state
 is `advice`: the files for agents, the `check` command, the docs index, the
-form of a decision record, and a page's declared mode. The structured-madr
+form of a decision record, and a page's declared mode. So is a check that can
+only guess: whether a release attests. The structured-madr
 validator in CI, not this audit, holds a record to its form. Findings are
 reported in this order, most serious first. Fixing one can reveal another: a new
 lockfile, for example, needs a dependency scan.
@@ -33,7 +34,6 @@ lockfile, for example, needs a dependency scan.
 | `ci-permissions` | required | A workflow with no top-level `permissions` |
 | `ci-secret-scan` | required | No workflow that runs Gitleaks or TruffleHog |
 | `release-trigger` | required | Files uploaded after a release is already public |
-| `release-attest` | required | A workflow that publishes a release or a package with no attestation step, or one that attests and never verifies |
 | `coverage-threshold` | required | No coverage threshold in any configuration |
 | `layout-readme` | required | No `README.md` |
 | `layout-license` | required | No `LICENSE`. One that is already there is left alone, MIT or not |
@@ -61,6 +61,7 @@ lockfile, for example, needs a dependency scan.
 | `ci-waiver-expiry` | required | An OSV waiver with no `ignoreUntil` date |
 | `ci-sample-vex` | required | A template's sample vulnerability still in `.vex/` |
 | `ci-node-version` | required | A Node version that floats, such as `lts/*` |
+| `release-attest` | advice | A workflow that publishes a release, a package, or an image with no attestation step in sight, or one that attests with no verification step in sight |
 | `hooks-present` | advice | No `.githooks/pre-commit` |
 | `rust-workspace` | required | Not a virtual workspace, another edition, or no `rust-version` |
 | `rust-lints` | required | `unsafe` not forbidden, lints not denied, or a crate that does not inherit them |
@@ -86,14 +87,23 @@ in a site's source files, the lock file of a shared stylesheet, and the names of
 links inside a site's content folder. A repository that passes this audit can
 still fail that check.
 
-For a release, it looks for an attestation step and a verification step in the
-workflow that publishes, or in any workflow when the publishing one is called
-or started by another. It reads the actions used and the commands run, not job
-names, step names, dry runs, or `echo` lines. It does not check what is
-attested, whether each gate's verdict is among it, whether verification reads
-the verdict, or whether verification comes before publishing. It does not see a
-publish done inside a workflow of another repository, or by a tool it does not
-know.
+For a release, `release-attest` looks for an attestation step and a
+verification step in the workflow that publishes. When that workflow is called
+or started by another, runs on a published release, or calls a local workflow
+or action, it looks in every workflow and local action. It reads the actions
+used and the commands in `run:` steps, not job names, step names, dry runs, or
+`echo` lines. It is advice, because it reads text and can be wrong both ways.
+It does not check what is attested, whether each gate's verdict is among it,
+whether verification reads the verdict, or whether verification comes before
+publishing. It does not see a publish done by the task runner, inside a
+workflow of another repository, or by a tool it does not know.
+
+The checks for actionlint, ShellCheck, a secret scan, and a dependency scan
+look for the tool's name in the repository's workflows, local actions, and task
+runner. A call to a central workflow counts when its file name holds the name,
+as `reusable-shellcheck.yml` does. When one central workflow runs several tools
+under another name, the audit cannot tell, and reports each as missing: record
+an exception for each check that workflow covers.
 
 ## Exceptions
 

@@ -5,6 +5,7 @@
 // A rule the owner's style guide states is `required`. A rule that only these
 // skills state, on agents' files, the gate command, the docs index, the form of a
 // decision record, and a page's declared mode, is `advice`: it never fails the audit.
+// So is a check that can only guess, such as whether a release attests.
 
 import { isOutside } from "./repo.mjs";
 
@@ -81,30 +82,66 @@ const PLACEHOLDERS = new Set([".gitkeep", ".keep", ".gitignore"]);
 const PREVIEW = ".github/social-preview.png";
 /** A command that makes something public: a release, a package, or an image. */
 const PUBLISH_COMMAND =
-  /\bgh\s+release\s+(create|upload)\b|\bgh\s+release\s+edit\b.*--draft=false|\b(npm|pnpm|yarn|cargo|uv|twine)\s+(-\S+\s+)*(publish|upload)\b|\bdocker\s+(buildx\s+)?(image\s+)?push\b/;
-/** An action that does the same. */
+  /\bgh\s+release\s+(create|upload)\b|\bgh\s+release\s+edit\b.*--draft=false|\b(npm|pnpm|yarn|cargo|uv|twine)\s+(-\S+\s+)*(publish|upload)\b|\bdocker\s+(image\s+)?push\b|\bdocker\s+(buildx\s+)?build\b.*--push\b/;
+/** An action that does the same. The image action publishes only when told to push. */
 const PUBLISH_ACTION = /^(softprops\/action-gh-release|ncipollo\/release-action|pypa\/gh-action-pypi-publish)@/;
-/** An action or a called workflow that attests or signs what was built. */
-const ATTEST_ACTION = /^actions\/attest[\w-]*@|\/(sign-and-attest|attest-release|reusable-attest-scan|reusable-cosign-sign)\.ya?ml@/;
+const IMAGE_ACTION = /^docker\/build-push-action@/;
+/**
+ * An action or a called workflow that attests or signs what was built. The
+ * PyPI action attests what it uploads unless told not to.
+ */
+const ATTEST_ACTION =
+  /^actions\/attest[\w-]*@|^slsa-framework\/slsa-github-generator\/|^pypa\/gh-action-pypi-publish@|\/(sign-and-attest|attest-release|reusable-attest-scan|reusable-cosign-sign)\.ya?ml@/;
 const ATTEST_COMMAND = /\bcosign\s+(sign|attest)|\b(npm|pnpm|yarn)\s+(-\S+\s+)*publish\b.*--provenance\b/;
 /** An action, a called workflow, or a command that checks those attestations. */
 const VERIFY_ACTION = /\/(verify-attestation|reusable-verify-gates)\.ya?ml@/;
-const VERIFY_COMMAND = /\bgh\s+attestation\s+verify\b|\bcosign\s+verify/;
+const VERIFY_COMMAND = /\bgh\s+attestation\s+verify\b|\bcosign\s+verify|\bslsa-verifier\b/;
 
 /**
- * What a workflow does about a release, from the actions it uses and the
- * commands it runs. A job id, a step name, a comment, an `echo`, and a dry run
- * are none of those, so a word in one of them proves nothing.
+ * The commands a workflow or a local action runs: the values of its `run:`
+ * keys, one command to a line. A wrapped command is joined, a `${{ }}`
+ * expression is reduced to a word, and an `echo` and a command with a literal
+ * `--dry-run` are left out, since neither does what it names.
+ */
+export function runCommands(text) {
+  const lines = text.split(/\r?\n/);
+  const scripts = [];
+  for (let at = 0; at < lines.length; at += 1) {
+    const found = /^(\s*(?:-\s*)?)run:\s*(.*)$/.exec(lines[at]);
+    if (!found) continue;
+    const block = /^([|>])[+-]?\s*$/.exec(found[2]);
+    if (!block) {
+      scripts.push(found[2]);
+      continue;
+    }
+    const body = [];
+    while (at + 1 < lines.length && (lines[at + 1].trim() === "" || lines[at + 1].search(/\S/) > found[1].length)) body.push(lines[(at += 1)]);
+    scripts.push(body.join(block[1] === ">" ? " " : "\n"));
+  }
+  return uncommented(scripts.join("\n"))
+    .replace(/\$\{\{[\s\S]*?\}\}/g, "EXPRESSION")
+    .replace(/\\\r?\n\s*/g, " ")
+    .split(/\n|&&|\|\||;/)
+    .map((command) => command.trim())
+    .filter((command) => command !== "" && !/^echo\b/.test(command) && !/\s--dry-run\b/.test(command));
+}
+
+/**
+ * What a workflow or a local action does about a release, from the actions it
+ * uses and the commands it runs. A job id, a step name, an input's
+ * description, and a comment are none of those, so a word there proves nothing.
  */
 export function releaseSteps(text) {
-  const refs = usesRefs(text).map(({ ref }) => ref);
-  const commands = uncommented(text)
-    .split(/\r?\n/)
-    .filter((line) => !/^\s*(-\s*)?(name|uses|needs|if)\s*:/.test(line) && !/^\s*[\w-]+:\s*$/.test(line))
-    .filter((line) => !/--dry-run\b|^\s*(-\s*)?(run:\s*)?echo\b/.test(line))
-    .join("\n");
-  const any = (action, command) => refs.some((ref) => action.test(ref)) || command.test(commands);
-  return { publishes: any(PUBLISH_ACTION, PUBLISH_COMMAND), attests: any(ATTEST_ACTION, ATTEST_COMMAND), verifies: any(/^$/, VERIFY_COMMAND) || refs.some((ref) => VERIFY_ACTION.test(ref)) };
+  const refs = usesRefs(uncommented(text)).map(({ ref }) => ref);
+  const commands = runCommands(text).join("\n");
+  const uses = (pattern) => refs.some((ref) => pattern.test(ref));
+  return {
+    publishes: uses(PUBLISH_ACTION) || PUBLISH_COMMAND.test(commands) || (uses(IMAGE_ACTION) && /^\s*push:\s*["']?true\b/m.test(text)),
+    attests: uses(ATTEST_ACTION) || ATTEST_COMMAND.test(commands),
+    verifies: uses(VERIFY_ACTION) || VERIFY_COMMAND.test(commands),
+    /** It calls a workflow or an action of this repository, which may do the rest. */
+    callsLocal: refs.some((ref) => ref.startsWith("./")),
+  };
 }
 const scripts = (repo) => repo.match(/\.(sh|bash)$|^\.githooks\/[^/.]+$/);
 const missing = (repo, path, message) => (repo.has(path) ? [] : [{ path, message }]);
@@ -534,20 +571,22 @@ const checks = [
   {
     id: "release-attest",
     skill: "releases",
-    level: "required",
+    // Advice: it reads text, and a release can attest in ways it cannot see.
+    level: "advice",
     run: (repo) =>
       workflows(repo).flatMap((path) => {
         const text = repo.read(path);
         const own = releaseSteps(text);
         if (!own.publishes) return [];
-        // A workflow that another one calls or starts may leave attesting and
-        // verifying to it, so look in every workflow.
-        const split = /\bworkflow_(call|run)\b/.test(triggers(text));
-        const others = split ? workflows(repo).map((other) => releaseSteps(repo.read(other))) : [];
+        // The work may be split: this workflow is called or started by another,
+        // runs after a release that one made, or calls a local workflow or
+        // action. Then look in every workflow and local action.
+        const split = own.callsLocal || /\b(workflow_call|workflow_run|release)\b/.test(triggers(text));
+        const others = split ? [...workflows(repo), ...repo.match(/^\.github\/actions\/.+\.ya?ml$/)].map((other) => releaseSteps(repo.read(other))) : [];
         const attests = own.attests || others.some((steps) => steps.attests);
         const verifies = own.verifies || others.some((steps) => steps.verifies);
-        if (!attests) return [{ path, message: "this publishes with no attestation step; attest every file, then verify, then publish" }];
-        if (!verifies) return [{ path, message: "this attests but never verifies; verify every attestation in a job that publishing needs" }];
+        if (!attests) return [{ path, message: "this publishes, and no attestation step is visible; attest every file, then verify, then publish" }];
+        if (!verifies) return [{ path, message: "this attests, and no verification step is visible; verify every attestation in a job that publishing needs" }];
         return [];
       }),
   },
@@ -766,7 +805,7 @@ function json(repo, path) {
 }
 
 /** Reported first: checks that cannot fail, then what exposes the project. */
-const FIRST = ["step-cannot-fail", "ci-install", "tests-present", "layout-env-file", "ci-pins", "ci-permissions", "ci-secret-scan", "release-trigger", "release-attest", "coverage-threshold"];
+const FIRST = ["step-cannot-fail", "ci-install", "tests-present", "layout-env-file", "ci-pins", "ci-permissions", "ci-secret-scan", "release-trigger", "coverage-threshold"];
 const rank = ({ id }) => (FIRST.includes(id) ? FIRST.indexOf(id) : FIRST.length);
 
 /** In the order they are reported: most serious first, then by area. */
