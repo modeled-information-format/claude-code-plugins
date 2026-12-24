@@ -40,7 +40,7 @@ something they said.
 | 31 | A plan sits in `docs/specs/<topic>/` (requirements, design, tasks) or in `docs/plans/<topic>/` (prd, tasks); both are accepted | Owner, 2026-12-24. Before that: `docs/specs` only (Derived) |
 | 32 | `docs/references` is a wrong folder name; the folder is `docs/reference` | Owner, 2026-12-24 |
 | 33 | Where the owner has a repository template, a new repository starts from it and is then audited. The CI and release templates in these skills are for a repository with no template and no central workflows to call | Owner, 2026-12-24 |
-| 34 | A release attests provenance, an SBOM, a signature, a vulnerability report, and the verdict of each gate, and verification reads the verdict. The audit reports, as advice, a workflow that publishes with no attestation or verification step in sight | Owner, 2026-12-24: release attestations are in scope, and the audit check is advice because it reads text. The list of what is attested is derived from the owner's release workflows |
+| 34 | A release attests provenance, an SBOM, a signature, a vulnerability report, and the verdict of each gate, and verification reads the verdict. | Owner, 2026-12-24: release attestations are in scope. The list of what is attested is derived from the owner's release workflows |
 | 35 | A sample is not the project: the audit skips eval data, test data, and a skill's files for copying | Derived, after the audit reported its own templates as defects |
 | 36 | Everything else in these skills | Derived |
 
