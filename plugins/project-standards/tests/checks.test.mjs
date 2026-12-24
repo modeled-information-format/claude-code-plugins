@@ -36,6 +36,10 @@ const BROKEN = [
   ["layout-editorconfig", "no editor settings", without(".editorconfig"), /editorconfig/],
   ["layout-markdownlint", "no markdownlint configuration", without(".markdownlint.json"), /markdownlint/],
   ["layout-security", "no security policy", without("SECURITY.md"), /SECURITY/],
+  ["layout-security", "a security policy outside the root", (files) => {
+    files[".github/SECURITY.md"] = files["SECURITY.md"];
+    delete files["SECURITY.md"];
+  }, /at the root/],
   ["layout-agents", "no agent rules", without("AGENTS.md"), /AGENTS/],
   ["layout-claude-import", "no CLAUDE.md", without("CLAUDE.md"), /no CLAUDE/],
   ["layout-claude-import", "separate rules in CLAUDE.md", set("CLAUDE.md", "See `@AGENTS.md` too.\n"), /does not import/],

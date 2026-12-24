@@ -1,9 +1,10 @@
 # Audit reference
 
 The audit reads the files Git knows about: tracked ones, and new ones that are
-not ignored. It skips `node_modules`, `vendor`, `target`, `dist`, and `.venv`. It
-runs no project code, not even a program named in the repository's Git settings,
-and makes no network request.
+not ignored. It skips `node_modules`, `vendor`, `target`, `dist`, and `.venv`,
+except in `adr-folder` and `adr-name`, which look for decision records in every
+folder. It runs no project code, not even a program named in the repository's
+Git settings, and makes no network request.
 
 ## Checks
 
@@ -27,8 +28,8 @@ lockfile, for example, needs a dependency scan.
 | `layout-readme-opening` | required | A README that does not open with the centered `.github/social-preview.png` and its alt text, the project name as the H1, then a badge row; or that image missing |
 | `layout-contributing` | required | No `CONTRIBUTING.md` at the root |
 | `layout-editorconfig` | required | No `.editorconfig` |
-| `layout-markdownlint` | required | No markdownlint configuration under any name markdownlint reads |
-| `layout-security` | required | No `SECURITY.md` |
+| `layout-markdownlint` | required | No markdownlint configuration at the root named `.markdownlint.json`, `.markdownlint.jsonc`, `.markdownlint.yaml`, `.markdownlint-cli2.jsonc`, or `.markdownlint-cli2.yaml` |
+| `layout-security` | required | No `SECURITY.md` at the root. One in `.github/` does not count |
 | `layout-agents` | required | No `AGENTS.md` |
 | `layout-claude-import` | required | No `CLAUDE.md`, or one that does not import `@AGENTS.md` |
 | `layout-gate` | required | No `check` recipe or script |

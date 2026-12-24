@@ -6,7 +6,9 @@ import { dirname, join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { audit } from "../skills/project-start/scripts/lib/audit.mjs";
 import { CHECKS, frontMatter, topKeys } from "../skills/project-start/scripts/lib/checks.mjs";
+import { repoOf } from "./support.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8");
@@ -39,6 +41,17 @@ test("the entry skill and the README name every skill, and no other", () => {
 test("the audit reference lists every check with its level, and no other", () => {
   const rows = [...read("skills/project-start/references/audit.md").matchAll(/^\| `([a-z-]+)` \| (required|advice) \|/gm)];
   assert.deepEqual(rows.map((row) => [row[1], row[2]]), CHECKS.map((check) => [check.id, check.level]));
+});
+
+test("the texts name the five markdownlint file names the audit accepts, and no wider rule", () => {
+  const names = [".markdownlint.json", ".markdownlint.jsonc", ".markdownlint.yaml", ".markdownlint-cli2.jsonc", ".markdownlint-cli2.yaml"];
+  for (const path of ["skills/repo-layout/SKILL.md", "skills/project-start/references/audit.md"]) {
+    const row = read(path).split("\n").find((line) => /^\| (markdownlint configuration|`layout-markdownlint`) \|/.test(line)) ?? "";
+    for (const name of names) assert.ok(row.includes(`\`${name}\``), `${path} does not name ${name}`);
+    assert.doesNotMatch(row, /another name|any name/, path);
+  }
+  const { findings } = audit(repoOf({ ".markdownlintrc": "{}" }), { today: "2026-12-16", only: "layout-markdownlint" });
+  assert.equal(findings.length, 1);
 });
 
 test("each check points at a skill that exists", () => {

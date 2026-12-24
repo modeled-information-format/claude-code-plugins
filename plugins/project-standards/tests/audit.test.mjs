@@ -96,6 +96,24 @@ test("text output lists exceptions and line numbers", () => {
   assert.match(stdout, /b\.yml:3: 'o\/r@v1'/);
 });
 
+test("decision records are looked for in the folders other checks skip", () => {
+  const root = folder("skipped-folders", {
+    ...goodFiles(),
+    "vendor/lib/docs/decisions/0001-x.md": "# x\n",
+    ".venv/pkg/adr/notes.md": "# x\n",
+    "docs/adr/vendor/notes.md": "# x\n",
+    "docs/adr/dist/out.md": "# x\n",
+    "node_modules/pkg/docs/decisions/0001-x.md": "# x\n",
+    "dist/docs/decisions/0001-x.md": "# x\n",
+    "vendor/lib/tests/decisions/0001-x.md": "# x\n",
+  });
+  const found = (only) => JSON.parse(run([root, "--only", only]).stdout).findings.map((finding) => finding.path);
+  assert.deepEqual(found("adr-folder"), [".venv/pkg/adr", "vendor/lib/docs/decisions"]);
+  assert.deepEqual(found("adr-name"), ["docs/adr/dist/out.md", "docs/adr/vendor/notes.md"]);
+  // Every other check still leaves those folders alone.
+  assert.equal(run([root, "--only", "docs-"]).code, 0);
+});
+
 test("a good repository exits 0, read from the current folder", () => {
   assert.equal(run([], { cwd: folder("good", goodFiles()) }).code, 0);
 });

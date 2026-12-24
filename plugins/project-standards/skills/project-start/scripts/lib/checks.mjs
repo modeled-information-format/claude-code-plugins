@@ -58,10 +58,14 @@ const workflows = (repo) => repo.match(/^\.github\/workflows\/[^/]+\.ya?ml$/);
 /** Everything CI can run: workflows, local actions, and the task runner they call. */
 const gateText = (repo) =>
   [...workflows(repo), ...repo.match(/^\.github\/actions\/.+\.ya?ml$/), "justfile", "package.json"].map((path) => uncommented(repo.read(path))).join("\n");
-/** Everything in docs/adr except its index. Each one must be a record. */
-const records = (repo) => repo.match(/^docs\/adr\/(?!README\.md$)/);
-/** Test data, eval data, build output, and skills are not a project's records. */
-const NOT_RECORDS = /(^|\/)(fixtures?|__fixtures__|testdata|test-data|test_data|tests?|__tests__|evals?|skills)\//;
+/**
+ * Everything in docs/adr except its index. Each one must be a record. Read from
+ * every file, the folders the other checks skip included: a record's place is
+ * judged wherever it is.
+ */
+const records = (repo) => repo.all.filter((path) => /^docs\/adr\/(?!README\.md$)/.test(path));
+/** Packages, build output, test data, eval data, and skills are not a project's records. */
+const NOT_RECORDS = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|testdata|test-data|test_data|tests?|__tests__|evals?|skills)\//;
 const RECORD_FOLDERS = new Set(["adr", "adrs", "decisions"]);
 const MARKDOWNLINT = [".markdownlint.json", ".markdownlint.jsonc", ".markdownlint.yaml", ".markdownlint-cli2.jsonc", ".markdownlint-cli2.yaml"];
 /** Where documentation lives: the repository's docs, and a site's content. */
@@ -194,10 +198,7 @@ const checks = [
     id: "layout-security",
     skill: "repo-layout",
     level: "required",
-    run: (repo) =>
-      repo.has("SECURITY.md") || repo.has(".github/SECURITY.md")
-        ? []
-        : [{ path: "SECURITY.md", message: "there is no SECURITY.md" }],
+    run: (repo) => missing(repo, "SECURITY.md", "there is no SECURITY.md at the root"),
   },
   {
     id: "layout-agents",
@@ -305,7 +306,7 @@ const checks = [
       // A folder named adr, adrs, or decisions that holds Markdown, anywhere but
       // docs/adr. One that holds only code is not a set of records.
       const folders = new Set();
-      for (const path of repo.files) {
+      for (const path of repo.all) {
         if (!/\.mdx?$/i.test(path) || path.startsWith("docs/adr/") || NOT_RECORDS.test(path)) continue;
         const parts = path.split("/").slice(0, -1);
         const at = parts.findIndex((part) => RECORD_FOLDERS.has(part.toLowerCase()));

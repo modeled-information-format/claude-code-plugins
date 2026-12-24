@@ -71,8 +71,12 @@ Run the Structured MADR validator in CI, pinned to a full commit SHA:
 - uses: modeled-information-format/structured-madr@<full-sha> # vX.Y.Z
   with:
     path: docs/adr
+    pattern: "ADR-*.md"
     strict: "true"
 ```
+
+Keep the `pattern`. Without it the action reads every Markdown file in the
+folder, and fails `README.md` for having no front matter.
 
 To check names, fields, and headings offline:
 

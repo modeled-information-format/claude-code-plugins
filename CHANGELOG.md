@@ -46,3 +46,8 @@ Releases before this file was added, up to 0.7.2, are described on the
   image, the project name and the badge row. An existing license that is not
   MIT is no longer a finding. A repository that passed the 0.1.0 audit needs
   these changes to pass this one.
+- **[project-standards]** 0.2.0: the record validator step, in the CI template
+  and in `decision-records`, passes `pattern: "ADR-*.md"`, so `docs/adr/README.md`
+  is not read as a record. `layout-security` needs `SECURITY.md` at the root; one
+  in `.github/` no longer counts. `adr-folder` and `adr-name` look in `vendor`,
+  `target` and `.venv` too, as the org style check does.
