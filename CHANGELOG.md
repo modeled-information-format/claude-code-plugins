@@ -30,6 +30,8 @@ Releases before this file was added, up to 0.7.2, are described on the
 - **[Site]**: Astro 7.5.3 and Starlight 0.43.4. The "MIF ecosystem" sidebar group
   matches the style guide: `research-harness-template` is retired and no longer
   listed.
+- **[Site]**: the label at the foot of the home page's mark sits inside its
+  pill. Before, "verified before listing" ran past the pill's right edge.
 - **[project-standards]** 0.2.0: the skills and the audit agree with the org
   style guide. Decision records live at `docs/adr/ADR-NNN-kebab-title.md`
   (before: `docs/decisions/NNNN-kebab-title.md`), and the template is

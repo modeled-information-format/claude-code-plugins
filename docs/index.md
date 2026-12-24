@@ -56,9 +56,9 @@ hero:
         <circle cx="100" cy="304" r="5" fill="none" stroke-width="2" stroke-dasharray="2.5 2.5" style="stroke: var(--mif-human)"/>
         <text class="muted" x="116" y="309" font-size="12.5" letter-spacing="0.02em">+ admitted on next verify</text>
 
-        <rect x="85" y="362" width="391" height="30" rx="15" style="fill: var(--sl-color-gray-7); stroke: var(--sl-color-gray-5)"/>
-        <circle cx="105" cy="377" r="4.5" style="fill: var(--mif-human)"/>
-        <text x="121" y="381" font-size="12.5" letter-spacing="0.02em" xml:space="preserve"><tspan class="human-text">Claude Code plugins</tspan><tspan class="secondary">  ·  verified before listing</tspan></text>
+        <rect x="70" y="362" width="420" height="30" rx="15" style="fill: var(--sl-color-gray-7); stroke: var(--sl-color-gray-5)"/>
+        <circle cx="95" cy="377" r="4.5" style="fill: var(--mif-human)"/>
+        <text x="111" y="381" font-size="12.5" textLength="356" lengthAdjust="spacing" xml:space="preserve"><tspan class="human-text">Claude Code plugins</tspan><tspan class="secondary">  ·  verified before listing</tspan></text>
       </svg>
   actions:
     - text: Add a plugin
