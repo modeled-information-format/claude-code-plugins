@@ -33,7 +33,7 @@ platform folders differ, and on macOS the cache folder cannot be moved.
 
 ## Precedence
 
-```
+```text
 command line  >  project file (only if there is one)  >  user file  >  built-in
 ```
 

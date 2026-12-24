@@ -117,7 +117,7 @@ catalog's.
 
 ## What a passing verification looks like
 
-```
+```text
 Loaded digest sha256:abc123... for file://claude-code-plugins-0.3.1.tar.gz
 Loaded 1 attestation from GitHub API
 ✓ Verification succeeded!

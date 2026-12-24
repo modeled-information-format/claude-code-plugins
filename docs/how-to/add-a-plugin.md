@@ -23,7 +23,7 @@ does not verify does not enter the catalog.
 
 The flow:
 
-```
+```text
 author plugin → its repo attests its tarball (provenance + SBOM + gate verdicts)
   → add a git-subdir + sha entry to marketplace.json
   → catalog-admission re-verifies the attestations fail-closed
