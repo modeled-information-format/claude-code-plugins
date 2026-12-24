@@ -5,5 +5,23 @@
   "role": "Project Maintainer",
   "timestamp": "2026-12-24T00:00:00Z",
   "version": 2,
-  "statements": []
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-vfj7-8cjw-p6xm",
+        "aliases": ["CVE-2026-93687"]
+      },
+      "products": [
+        {
+          "@id": "pkg:generic/claude-code-plugins",
+          "subcomponents": [
+            { "@id": "pkg:npm/braces@3.0.3" }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "component_not_present",
+      "impact_statement": "The release is an archive of this repository. It carries the package-lock.json entry for braces 3.0.3, a build-time dependency of the catalog site, and none of its code. The advisory's publisher also withdrew it on 2026-10-23."
+    }
+  ]
 }
