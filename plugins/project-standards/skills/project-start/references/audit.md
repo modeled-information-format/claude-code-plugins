@@ -23,7 +23,11 @@ lockfile, for example, needs a dependency scan.
 | `release-trigger` | required | Files uploaded after a release is already public |
 | `coverage-threshold` | required | No coverage threshold in any configuration |
 | `layout-readme` | required | No `README.md` |
-| `layout-license` | required | No `LICENSE`, or one that is not MIT |
+| `layout-license` | required | No `LICENSE`. One that is already there is left alone, MIT or not |
+| `layout-readme-opening` | required | A README that does not open with the centered `.github/social-preview.png` and its alt text, the project name as the H1, then a badge row; or that image missing |
+| `layout-contributing` | required | No `CONTRIBUTING.md` at the root |
+| `layout-editorconfig` | required | No `.editorconfig` |
+| `layout-markdownlint` | required | No markdownlint configuration under any name markdownlint reads |
 | `layout-security` | required | No `SECURITY.md` |
 | `layout-agents` | required | No `AGENTS.md` |
 | `layout-claude-import` | required | No `CLAUDE.md`, or one that does not import `@AGENTS.md` |
@@ -31,10 +35,10 @@ lockfile, for example, needs a dependency scan.
 | `layout-gitignore` | required | No `.gitignore` |
 | `docs-changelog` | required | No `CHANGELOG.md`, or no `[Unreleased]` section |
 | `docs-index` | required | No `docs/README.md` |
-| `docs-mode-folders` | required | A Diátaxis folder with another name, such as `tutorials` |
+| `docs-mode-folders` | required | A Diátaxis folder with another name, such as `tutorial` or `guides`, or one that holds no document, under `docs` or a site's `src/content/docs` |
 | `docs-mode-declared` | advice | A page with no `diataxis_type`, or one that differs from its folder |
-| `adr-folder` | required | Decision records outside `docs/decisions` |
-| `adr-name` | required | A name that is not `NNNN-kebab-title.md`, or a number used twice |
+| `adr-folder` | required | Decision records outside `docs/adr`: Markdown in any other folder named `adr`, `adrs`, or `decisions`, apart from tests, fixtures, evals, and skills |
+| `adr-name` | required | A file in `docs/adr`, other than `README.md`, whose name is not `ADR-NNN-kebab-title.md`, or a number used twice |
 | `adr-form` | required | Missing fields or headings, an unknown status, a long description |
 | `ci-present` | required | No workflow |
 | `ci-actionlint` | required | Nothing that runs actionlint, in a workflow, a local action, or the task runner |
@@ -58,7 +62,10 @@ lockfile, for example, needs a dependency scan.
 
 The audit does not check repository settings on GitHub, whether a pinned SHA
 exists, whether links work, whether the tests are any good, whether a README says
-anything useful, or whether documentation is true.
+anything useful past its opening, what a required file says, whether a lint
+configuration matches the copy it came from, whether decision record numbers run
+in sequence, the colors and versions of a documentation site, or whether
+documentation is true.
 
 ## Exceptions
 
@@ -70,8 +77,9 @@ dependencies and Node.js cannot read TOML):
 {
   "exceptions": [
     {
-      "check": "layout-license",
-      "reason": "Derived from an Apache-2.0 project.",
+      "check": "adr-form",
+      "path": "docs/adr/ADR-003-one-file.md",
+      "reason": "Written before the full form. Left as decided.",
       "expires": "2027-06-01"
     }
   ]

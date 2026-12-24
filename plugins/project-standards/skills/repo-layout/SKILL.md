@@ -10,10 +10,14 @@ argument-hint: "<the file or folder to place, or the repository to lay out>"
 
 | File | Rule |
 |---|---|
-| `README.md` | What it does, what works and what does not yet, how to use it, development commands, documentation link, license last |
-| `LICENSE` | MIT |
+| `README.md` | Opens with the social preview image, the project name as the H1, and the badge row; then what it does, what works and what does not yet, how to use it, development commands, documentation link, license last. See `documentation` |
+| `.github/social-preview.png` | The 1280 by 640 card the README opens with |
+| `LICENSE` | MIT where the repository has none. An existing license is never changed |
+| `CONTRIBUTING.md` | Present, at the root |
 | `SECURITY.md` | From [the template](assets/SECURITY.md) |
 | `CHANGELOG.md` | Keep a Changelog, `[Unreleased]` on top; see `documentation` |
+| `.editorconfig` | The same in every repository of one owner: copied from the owner's canonical copy, never adjusted |
+| markdownlint configuration | `.markdownlint.json` or another name markdownlint reads, copied the same way |
 | `AGENTS.md` | Every rule an agent needs, from [the template](assets/AGENTS.md) |
 | `CLAUDE.md` | A short file that imports `@AGENTS.md` |
 | `justfile` or `package.json` | One task runner, with one command that runs the full gate |
@@ -44,7 +48,7 @@ different tool counts. If a repository has both, merge them into `AGENTS.md`.
 | TypeScript app or plugin | `src/`, `tests/`, `docs/`, `scripts/`, `schemas/` when needed |
 | Python tool | `src/<package>/` or a flat tool folder, `tests/`, `docs/` |
 | Claude Code plugin | `.claude-plugin/`, `skills/`, `hooks/`, `evals/`, `docs/`, `tests/`; see `claude-plugins` |
-| Any | `docs/` as described in `documentation`, with `docs/decisions/` and `docs/specs/` beside the four modes |
+| Any | `docs/` as described in `documentation`, with `docs/adr/` and `docs/specs/` beside the four modes |
 
 The three type-specific skills hold the files that belong to each language.
 

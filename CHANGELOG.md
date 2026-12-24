@@ -1,0 +1,40 @@
+# Changelog
+
+All notable changes to this repository are recorded in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the marketplace releases follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Releases before this file was added, up to 0.7.2, are described on the
+[releases page](https://github.com/modeled-information-format/claude-code-plugins/releases).
+
+## [Unreleased]
+
+### Added
+
+- `CONTRIBUTING.md`, this `CHANGELOG.md`, `.editorconfig` and
+  `.markdownlint.json`, the root files the org style guide requires. The last
+  two are copies of the canonical files in `modeled-information-format/.github`.
+- The `style-gate` workflow, which runs the org style check on every pull
+  request.
+- **[Site]**: the favicon, and a Specification link among the home page's hero
+  actions.
+- **[project-standards]**: audit checks `layout-readme-opening`,
+  `layout-contributing`, `layout-editorconfig` and `layout-markdownlint`.
+
+### Changed
+
+- **[Site]**: the stylesheet is the canonical `mif-brand.css`, held as a locked
+  copy (`src/styles/mif-brand.css.lock`). The light theme gains the brand's
+  light accents. The home page's mark is drawn with the stylesheet's classes and
+  variables, so it follows the theme.
+- **[Site]**: Astro 7.5.3 and Starlight 0.43.4. The "MIF ecosystem" sidebar group
+  matches the style guide: `research-harness-template` is retired and no longer
+  listed.
+- **[project-standards]** 0.2.0: the skills and the audit agree with the org
+  style guide. Decision records live at `docs/adr/ADR-NNN-kebab-title.md`
+  (before: `docs/decisions/NNNN-kebab-title.md`), and the template is
+  `ADR-000-template.md`. The tutorial folder is `tutorials`. A Diátaxis folder
+  that holds no document is a finding. The README opens with the social preview
+  image, the project name and the badge row. An existing license that is not
+  MIT is no longer a finding. A repository that passed the 0.1.0 audit needs
+  these changes to pass this one.

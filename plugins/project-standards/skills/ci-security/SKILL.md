@@ -41,7 +41,7 @@ one you have looked up.
 | Secret scanning: Gitleaks and TruffleHog | Every repository | Blocks on a live secret |
 | OSV | Any lockfile | Blocks |
 | Dependency review (high and above) | Public repositories with a lockfile | Blocks |
-| Decision record validation | Any `docs/decisions/` | Blocks |
+| Decision record validation | Any `docs/adr/` | Blocks |
 | CodeQL: `actions` plus the languages | Public repositories | Through code scanning |
 | Trivy: images and configuration | Containers or infrastructure files | Images block at high |
 | OpenSSF Scorecard | Public, on a schedule | Never required |

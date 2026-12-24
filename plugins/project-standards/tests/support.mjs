@@ -44,11 +44,28 @@ project: tidepool
 ${HEADINGS}
 `;
 
+/** A README that opens as the standard says: image, name, badge row. */
+export const README = `<p align="center">
+  <img src=".github/social-preview.png" width="860"
+       alt="A tide table beside the pool it describes.">
+</p>
+
+# tidepool
+
+[![CI](https://example.org/ci.svg)](https://example.org/ci)
+
+Keeps tide readings.
+`;
+
 /** A repository that meets every check, in every language at once. */
 export function goodFiles() {
   return {
-    "README.md": "# tidepool\n",
+    "README.md": README,
+    ".github/social-preview.png": "",
     LICENSE: "MIT License\n",
+    "CONTRIBUTING.md": "# Contributing\n",
+    ".editorconfig": "root = true\n",
+    ".markdownlint.json": "{}\n",
     "SECURITY.md": "# Security policy\n",
     "AGENTS.md": "# AGENTS.md\n",
     "CLAUDE.md": "# CLAUDE.md\n\n@AGENTS.md\n",
@@ -56,7 +73,8 @@ export function goodFiles() {
     justfile: "check: lint test\n\ncoverage:\n    cargo llvm-cov --fail-under-lines 90\n",
     "docs/README.md": "# Documentation\n",
     "docs/how-to/add-a-tide.md": "---\ntitle: Add a tide\ndiataxis_type: how-to\n---\n",
-    "docs/decisions/0001-one-file.md": ADR,
+    "docs/adr/README.md": "# Decisions\n",
+    "docs/adr/ADR-001-one-file.md": ADR,
     ".githooks/pre-commit": "#!/usr/bin/env bash\nset -euo pipefail\njust lint\n",
     ".github/dependabot.yml":
       'updates:\n  - package-ecosystem: "cargo"\n  - package-ecosystem: "npm"\n  - package-ecosystem: "uv"\n  - package-ecosystem: "github-actions"\n',

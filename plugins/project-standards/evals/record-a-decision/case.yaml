@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: record-a-decision
 expected_outcome: |
-  A complete Structured MADR record, numbered 0002, that is honest about costs and is listed in the index.
+  A complete Structured MADR record, named ADR-002 in docs/adr, that is honest about costs and is listed in the index.
 context:
   scaffold_script: place-files.sh

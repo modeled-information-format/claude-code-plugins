@@ -168,7 +168,7 @@ test("a repository built from the templates passes the audit", () => {
     "packages/server/tsconfig.json": asset("typescript/assets/tsconfig.node.json"),
     "pyproject.toml": asset("python/assets/pyproject.toml"),
     "scripts/build.sh": asset("shell/assets/script.sh"),
-    "docs/decisions/0001-one-file.md": asset("decision-records/assets/0000-template.md"),
+    "docs/adr/ADR-001-one-file.md": asset("decision-records/assets/ADR-000-template.md"),
     ".githooks/pre-commit": asset("testing/assets/githooks/pre-commit"),
     ".github/workflows/ci.yml": fill(asset("ci-security/assets/ci.yml")),
     ".github/workflows/release.yml": fill(asset("releases/assets/release.yml")),

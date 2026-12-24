@@ -71,7 +71,7 @@ jobs:
           persist-credentials: false
       - uses: modeled-information-format/structured-madr@<full-sha> # vX.Y.Z
         with:
-          path: docs/decisions
+          path: docs/adr
           strict: "true"
 
   code-scanning:

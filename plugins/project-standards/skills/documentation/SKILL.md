@@ -8,18 +8,22 @@ argument-hint: "<the page to write or the docs folder to review>"
 
 ## Structure: Diátaxis
 
-```
+```text
 docs/
   README.md        index: one section per mode, a table of page and summary
-  tutorial/        learn by doing
+  tutorials/       learn by doing
   how-to/          reach one goal
   reference/       look something up
   explanation/     understand why
-  decisions/       decision records (outside the four modes)
+  adr/             decision records (outside the four modes)
   specs/<topic>/   requirements, design, tasks (outside the four modes)
 ```
 
-Folder names are exactly these, in the singular. Each page starts with:
+Folder names are exactly these: `tutorials` is plural, the other three are not.
+`tutorial`, `guides`, `howto`, `how-tos`, `concepts`, and `explanations` are
+wrong names. Create a mode's folder when its first document exists: an empty
+one, or one that holds only `.gitkeep`, fails the check. A site's
+`src/content/docs` follows the same names. Each page starts with:
 
 ```yaml
 ---
@@ -65,9 +69,28 @@ because somebody put it there for a reason.
 
 ## README
 
-Open with one plain paragraph on what it does, then its honest status, how to
-use it, tables of commands or parts, development commands, a link to
-`docs/README.md`, and the license. No hero image or badge row.
+The root README opens with these three, in this order:
+
+1. The social preview image, centered, with alt text that says what the image
+   shows. It is the 1280 by 640 card kept at `.github/social-preview.png`.
+2. The project name as the H1.
+3. The badge row.
+
+```markdown
+<p align="center">
+  <img src=".github/social-preview.png" width="860"
+       alt="What the image shows, in one or two sentences.">
+</p>
+
+# project-name
+
+[![CI](https://github.com/OWNER/REPO/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/REPO/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/OWNER/REPO/blob/main/LICENSE)
+```
+
+Then one plain paragraph on what it does, its honest status, how to use it,
+tables of commands or parts, development commands, a link to `docs/README.md`,
+and the license.
 
 ## CHANGELOG
 

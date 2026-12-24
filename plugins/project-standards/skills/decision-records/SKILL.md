@@ -1,6 +1,6 @@
 ---
 name: decision-records
-description: The owner's standard for Architecture Decision Records (ADRs) - Structured MADR, full form, in docs/decisions. Use when recording, amending, superseding, or reviewing a technical decision, when a choice is costly to reverse, shapes structure or dependencies, or constrains later work, when the user says ADR, MADR, SMADR, or decision record, and when you are about to make such a choice in code without a record of it.
+description: The owner's standard for Architecture Decision Records (ADRs) - Structured MADR, full form, in docs/adr as ADR-NNN-kebab-title.md. Use when recording, amending, superseding, or reviewing a technical decision, when a choice is costly to reverse, shapes structure or dependencies, or constrains later work, when the user says ADR, MADR, SMADR, or decision record, and when you are about to make such a choice in code without a record of it.
 argument-hint: "<the decision to record, or the number of the record to amend>"
 ---
 
@@ -9,12 +9,15 @@ argument-hint: "<the decision to record, or the number of the record to amend>"
 Write one when a choice is costly to change, shapes structure or dependencies,
 or constrains later work. Skip it for something small and easily reversed.
 
-- **Where:** `docs/decisions/NNNN-kebab-title.md`, four digits, in sequence.
-  Check the highest number on the default branch first: two branches have
-  claimed the same number before.
+- **Where:** `docs/adr/ADR-NNN-kebab-title.md`: `ADR-` in capitals, three
+  digits, in sequence from `001`, then a lowercase kebab-case title. A full path
+  looks like `docs/adr/ADR-007-one-sqlite-file.md`. Only `README.md` may sit
+  beside the records, and no other folder (`adr/`, `docs/adrs/`,
+  `docs/decisions/`) holds them. Check the highest number on the default branch
+  first: two branches have claimed the same number before.
 - **Form:** the full Structured MADR form in
-  [assets/0000-template.md](assets/0000-template.md). Keep every heading, in
-  order. Short records that dropped headings failed validation.
+  [assets/ADR-000-template.md](assets/ADR-000-template.md). Keep every heading,
+  in order. Short records that dropped headings failed validation.
 - **Status:** `proposed`, `accepted`, `deprecated`, or `superseded`. Use
   `accepted` when the owner has already decided, and `proposed` for a choice you
   made, until they agree. It appears in the front matter,
@@ -51,6 +54,9 @@ or supersedes, then set the old record's status to `superseded` and link the new
 one. Before you do, compare the new text with the whole earlier record, not only
 the part you meant to change: that is how a contradiction once got merged.
 
+A record that moves, to `docs/adr` or to this file name, keeps its number.
+Update every link to it in the repository in the same pull request.
+
 Leave an older record that breaks this form as it is, and tell the owner. It keeps
 the check failing, so offer two ways out: put it in this form without changing
 what it decided, or record an exception for `adr-form` with its path (see
@@ -64,7 +70,7 @@ Run the Structured MADR validator in CI, pinned to a full commit SHA:
 ```yaml
 - uses: modeled-information-format/structured-madr@<full-sha> # vX.Y.Z
   with:
-    path: docs/decisions
+    path: docs/adr
     strict: "true"
 ```
 

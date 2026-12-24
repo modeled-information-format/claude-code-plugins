@@ -13,7 +13,7 @@ project: <project>
 related: []
 ---
 
-# ADR-0000: <Same title as above>
+# ADR-000: <Same title as above>
 
 ## Status
 
@@ -42,12 +42,15 @@ Proposed
 **Description**: <What it is.>
 
 **Advantages**:
+
 - <...>
 
 **Disadvantages**:
+
 - <...>
 
 **Risk Assessment**:
+
 - **Technical Risk**: <Low, Medium, or High, and why.>
 - **Schedule Risk**: <...>
 - **Ecosystem Risk**: <...>
@@ -57,14 +60,17 @@ Proposed
 **Description**: <What it is.>
 
 **Advantages**:
+
 - <...>
 
 **Disadvantages**:
+
 - <...>
 
 **Disqualifying Factor**: <The one reason it lost.>
 
 **Risk Assessment**:
+
 - **Technical Risk**: <...>
 - **Schedule Risk**: <...>
 - **Ecosystem Risk**: <...>

@@ -5,6 +5,11 @@
 
 # claude-code-plugins
 
+[![CI](https://github.com/modeled-information-format/claude-code-plugins/actions/workflows/ci.yml/badge.svg)](https://github.com/modeled-information-format/claude-code-plugins/actions/workflows/ci.yml)
+[![Quality gates](https://github.com/modeled-information-format/claude-code-plugins/actions/workflows/quality-gates.yml/badge.svg)](https://github.com/modeled-information-format/claude-code-plugins/actions/workflows/quality-gates.yml)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Docs](https://img.shields.io/badge/docs-plugin%20marketplace-blue.svg)](https://modeled-information-format.github.io/claude-code-plugins/)
+
 An **attested plugin marketplace** for Claude Code, GitHub Copilot CLI, and
 Codex. Every plugin in this catalog —
 and every constituent it ships (commands, agents, skills, hooks, bundled MCP
@@ -55,7 +60,7 @@ Two externally-sourced plugins, each pinned to an immutable, attestation-verifie
 commit, and two plugins stored in this repository, `project-standards` and
 `mif-mcp`:
 
-```
+```text
 .claude-plugin/marketplace.json   # the catalog (name: "modeled-information-format"): Claude Code, Copilot CLI
 .agents/plugins/marketplace.json  # the same plugins at the same commits, for Codex
 plugins/project-standards/        # a plugin stored here, with its tests and evals
@@ -213,4 +218,5 @@ Docs follow the [Diátaxis](https://diataxis.fr/) framework. Start at
 | Security | [Verify a release](docs/security/verify.md) |
 
 See also [SECURITY.md](SECURITY.md) for vulnerability reporting and the full
-verification reference.
+verification reference, [CONTRIBUTING.md](CONTRIBUTING.md) for how to change
+this repository, and [CHANGELOG.md](CHANGELOG.md) for what changed.
