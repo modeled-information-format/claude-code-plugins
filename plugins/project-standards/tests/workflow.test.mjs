@@ -579,6 +579,14 @@ test("a local action is read for each way it is reached, and a caller's chain co
   assert.deepEqual(paths({ [top]: outer, [RELEASE]: middle, [publish]: workflow(["- run: npm publish"], { on: "workflow_call:" }) }), []);
 });
 
+test("a group that never closes does not stop the reading", () => {
+  // Each of these once sent the reader round without end.
+  assert.deepEqual(shellCommands("echo (x y"), [["echo"], ["x", "y"]]);
+  expect(messages("- run: |\n    time (\n      # don't cache\n      npm ci\n    )\n    npm publish"), NO_ATTEST, "apostrophe in a comment");
+  expect(messages('- shell: pwsh\n  run: |\n    echo (Join-Path $x "dist\\")\n    npm publish'), NO_ATTEST, "PowerShell path");
+  expect(messages("- run: |\n    if (\n    npm publish"), NO_ATTEST, "unclosed after a keyword");
+});
+
 test("what sets provenance is a command, not a comment", () => {
   expect(messages("- run: npm pkg set publishConfig.provenance=true", "- run: npm publish"), NO_VERIFY, "npm pkg set");
   expect(messages("- run: echo ${UNCLOSED", "- run: rel () { npm publish; }\n- run: x=(a b)"), NO_ATTEST, "braces and parentheses that are not groups");

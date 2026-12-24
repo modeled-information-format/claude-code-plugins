@@ -322,7 +322,7 @@ export function shellCommands(script) {
       for (const body of substitutions(text.slice(at + 2, end))) commands.push(...shellCommands(body));
       word = (word ?? "") + text.slice(at, end + 1);
       at = end;
-    } else if (char === "(" && ((word === null && words.length > 0) || /[<>]$/.test(word ?? "")) && text.slice(at + 1, closeParen(text, at + 1)).trim() !== "") {
+    } else if (char === "(" && ((word === null && words.length > 0) || /[<>]$/.test(word ?? "")) && closeParen(text, at + 1) !== -1 && text.slice(at + 1, closeParen(text, at + 1)).trim() !== "") {
       // A group in an argument's place, as in `<(command)` or PowerShell's
       // `(command)`, is part of the word, and what it runs is read.
       const end = closeParen(text, at + 1);
@@ -718,10 +718,10 @@ export function stepsOf(doc) {
   return steps;
 }
 
-/** The scripts a step runs: its `run`, and the command given to the changesets action. PowerShell's line joins are undone. */
+/** The scripts a step runs: its `run`, and the command given to the changesets action. PowerShell's line joins are undone, and its backslash, which escapes nothing, is kept as one. */
 function scriptsOf(step) {
   const uses = typeof step.uses === "string" ? step.uses.trim() : "";
-  const scriptOf = (text) => (/^(pwsh|powershell)/i.test(step.shell ?? "") ? text.replace(/`\r?\n/g, " ").replaceAll("`", "") : text);
+  const scriptOf = (text) => (/^(pwsh|powershell)/i.test(step.shell ?? "") ? text.replace(/`\r?\n/g, " ").replaceAll("`", "").replaceAll("\\", "\\\\") : text);
   return [step.run, CHANGESETS_ACTION.test(uses) ? step.with.publish : undefined].filter((script) => typeof script === "string").map(scriptOf);
 }
 
