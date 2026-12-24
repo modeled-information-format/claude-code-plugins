@@ -139,7 +139,7 @@ test("shell: words, quotes, comments, and what ends a command", () => {
   assert.deepEqual(shellCommands("echo 'a && b' c\\ d e#f"), [["echo", "a && b", "c d", "e#f"]]);
   assert.deepEqual(shellCommands("npm publish \\\n  --provenance"), [["npm", "publish", "--provenance"]]);
   assert.deepEqual(shellCommands("npm publish ${{ inputs.dry && '--dry-run' || '' }}"), [["npm", "publish", "EXPRESSION"]]);
-  assert.deepEqual(shellCommands("x=$(npm publish)"), [["x=$"], ["npm", "publish"]]);
+  assert.deepEqual(shellCommands("x=$(npm publish)"), [["npm", "publish"], ["x=$(npm publish)"]]);
   assert.deepEqual(shellCommands("echo 'never closed"), [["echo", "never closed"]]);
   assert.deepEqual(shellCommands("read -r -d '' f \"\" x"), [["read", "-r", "-d", "", "f", "", "x"]]);
   assert.deepEqual(shellCommands('echo "a \\$b \\n" \'c \\$d\''), [["echo", "a $b \\n", "c \\$d"]]);
@@ -247,6 +247,29 @@ test("every way to publish is seen", () => {
     "- run: uvx twine@latest upload dist/*",
     "- run: pipx run twine==5.1 upload dist/*",
     "- run: uv run --with twine twine upload dist/*",
+    // A command run inside a substitution, in or out of quotes.
+    '- run: echo "url=$(gh release create v1 --generate-notes)" >> "$GITHUB_OUTPUT"',
+    "- run: OUT=`npm publish`",
+    '- run: echo "done: `npm publish`"',
+    '- run: echo "$(echo "$(npm publish)")"',
+    "- run: x=$(npm publish)",
+    // A function in either spelling, eval, and a shell given a script.
+    "- run: |\n    function rel { npm publish; }\n    rel",
+    "- run: |\n    function rel() { npm publish; }\n    rel",
+    "- run: |\n    rel() { npm publish; }\n    rel",
+    "- run: eval npm publish",
+    '- run: eval "true; npm publish"',
+    "- run: bash -c 'npm publish'",
+    '- run: sh -ec "cd pkg && npm publish"',
+    "- run: pipx run --spec twine==5 twine upload dist/*",
+    "- run: pipx run --python 3.12 twine upload dist/*",
+    "- run: npm publish --tag $(node -p x)",
+    "- run: goreleaser release --skip=sign --skip validate",
+    // A command named like a property of every object does not stop the reading.
+    "- run: npm publish\n- run: constructor x; toString; valueOf --x; __proto__ y",
+    // YAML: a key that holds `#` or `:`, a directive, and a sequence in a sequence.
+    "- run: npm publish\n  env:\n    a#b: 1\n    a:b: c",
+    "- run: npm publish\n  with:\n    list:\n      - - x\n        - y",
     // A shift is not a here-document, with or without the dollar sign.
     "- run: |\n    (( mask = 1 << shift ))\n    npm publish",
     "- run: |\n    x=$(( 1<<EOF ))\n    npm publish",
@@ -381,6 +404,42 @@ test("every sign of attestation is seen, and none of them verifies", () => {
   ]) {
     expect(messages(step), NO_ATTEST, step);
   }
+});
+
+test("a flag after a substitution or a redirect is still read", () => {
+  for (const step of [
+    "- run: gh release create v$(cat VERSION) --draft",
+    "- run: npm publish --tag $(node -p x) --dry-run",
+    "- run: npm publish 2>&1 --dry-run",
+    "- run: npm publish &>log --dry-run",
+    "- run: gh release create \"v$(cat VERSION)\" --draft",
+    "- run: goreleaser release --skip=sign --skip=publish",
+    "- run: goreleaser release --skip sign --skip publish",
+    "- run: echo '$(npm publish)'",
+  ]) {
+    expect(messages(step), [], step);
+  }
+  expect(messages("- run: npm publish --tag $(node -p x) --provenance"), NO_VERIFY, "provenance after a substitution");
+  expect(messages("- run: npm publish 2>&1 && echo done"), NO_ATTEST, "a list after a redirect");
+  // Unclosed, each is read to the end.
+  assert.deepEqual(shellCommands("a $(b"), [["b"], ["a", "$(b"]]);
+  assert.deepEqual(shellCommands("a `b"), [["b"], ["a", "`b"]]);
+  assert.deepEqual(shellCommands('a "$(b" c'), [["a", "$(b", "c"]]);
+  assert.deepEqual(shellCommands('a "x $((1+1)) \\$(n) $(b \'q\' "r" (s))"'), [["b", "q", "r"], ["s"], ["a", "x $((1+1)) $(n) $(b 'q' \"r\" (s))"]]);
+  assert.deepEqual(shellCommands("a $(b 'c"), [["b", "c"], ["a", "$(b 'c"]]);
+  assert.deepEqual(parseYaml("%YAML 1.2\n---\na: 1\n"), { a: "1" });
+  assert.deepEqual(parseYaml("a#b: 1\na:b: c\nd: e #f\n"), { "a#b": "1", "a:b": "c", d: "e" });
+  assert.deepEqual(parseYaml("- - x\n  - y\n- z\n"), [["x", "y"], "z"]);
+  assert.deepEqual(parseYaml("a: |2\n    deep\n  flat\n"), { a: "  deep\nflat" });
+});
+
+test("what sets provenance is a command, not a comment", () => {
+  expect(messages("- run: npm config set provenance true", "- run: npm publish"), NO_VERIFY, "config set");
+  expect(messages("- run: pnpm config set provenance", "- run: npm publish"), NO_VERIFY, "config set, no value");
+  expect(messages("- run: npm config set provenance false", "- run: npm publish"), NO_ATTEST, "config set false");
+  expect(messages("- run: npm config set registry https://r", "- run: npm publish"), NO_ATTEST, "another setting");
+  expect(messages("- run: |\n    # TODO turn on provenance=true one day\n    npm publish"), NO_ATTEST, "comment line");
+  expect(messages("- run: docker build --push --provenance=false -t x . # was provenance = true"), NO_ATTEST, "comment at the end");
 });
 
 test("every sign of verification is seen", () => {

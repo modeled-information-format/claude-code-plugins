@@ -8,7 +8,7 @@
 // comments. Every scalar is read as text, and a tag is not applied. It needs
 // no package.
 
-const KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#:"'[\]{},&*!|>%@`-][^:#]*?|-[^\s:#][^:#]*?)\s*:(?:\s+|$)/;
+const KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#:"'[\]{},&*!|>%@`-](?:[^:#]|:(?=\S)|(?<=\S)#)*?|-[^\s:#](?:[^:#]|:(?=\S)|(?<=\S)#)*?)\s*:(?:\s+|$)/;
 const BLOCK_SCALAR = /^([|>])([+-]?\d?|\d?[+-]?)\s*(?:#.*)?$/;
 
 /** The text of a scalar: its comment removed, and its quotes if it has them. */
@@ -116,14 +116,15 @@ export function parseYaml(text) {
   let at = 0;
 
   const skipBlank = () => {
-    while (at < lines.length && (isBlank(lines[at]) || /^(---|\.\.\.)\s*(#.*)?$/.test(lines[at]))) at += 1;
+    while (at < lines.length && (isBlank(lines[at]) || /^(---|\.\.\.)\s*(#.*)?$/.test(lines[at]) || /^%[A-Z]/.test(lines[at]))) at += 1;
   };
 
-  function blockScalar(style, parent) {
+  function blockScalar(style, parent, given) {
     const body = [];
     while (at < lines.length && (lines[at].trim() === "" || indentOf(lines[at]) > parent)) body.push(lines[at++]);
     while (body.length > 0 && body.at(-1).trim() === "") body.pop();
-    const indent = body.reduce((least, line) => (line.trim() === "" ? least : Math.min(least, indentOf(line))), Infinity);
+    // The header may give the indent as a digit; else it is that of the least indented line.
+    const indent = given !== "" ? Math.max(parent, 0) + Number(given) : body.reduce((least, line) => (line.trim() === "" ? least : Math.min(least, indentOf(line))), Infinity);
     const kept = body.map((line) => line.slice(indent));
     if (style === "|") return kept.join("\n");
     // Folded: a break between two plain lines becomes a space. A blank line
@@ -150,7 +151,7 @@ export function parseYaml(text) {
     const alias = new RegExp(`^\\*(${NAME})\\s*(#.*)?$`).exec(text);
     if (alias) return anchors.get(alias[1]) ?? null;
     const header = BLOCK_SCALAR.exec(text);
-    if (header) return blockScalar(header[1], parent);
+    if (header) return blockScalar(header[1], parent, header[2].replace(/[+-]/, ""));
     if (text !== "" && !text.startsWith("#")) return inline(text, parent);
     skipBlank();
     if (at >= lines.length) return null;
@@ -224,7 +225,11 @@ export function parseYaml(text) {
       const anchor = new RegExp(`^(\\s*)&(${NAME})\\s+(?=\\S)`).exec(rest);
       if (anchor) rest = " ".repeat(anchor[0].length) + rest.slice(anchor[0].length);
       const inner = rest.search(/\S/);
-      if (inner !== -1 && KEY.test(rest.slice(inner))) {
+      if (inner !== -1 && /^-(\s|$)/.test(rest.slice(inner))) {
+        // `- - item` starts a sequence inside this one.
+        lines[at] = " ".repeat(indent + 1) + rest;
+        result.push(sequence(indent + 1 + inner));
+      } else if (inner !== -1 && KEY.test(rest.slice(inner))) {
         // `- key: value` starts a mapping whose keys line up with `key`.
         lines[at] = " ".repeat(indent + 1) + rest;
         result.push(mapping(indent + 1 + inner));
@@ -252,8 +257,11 @@ export function parseYaml(text) {
  * The commands in a shell script, each as its list of words. Quotes group a
  * word and are removed, a `#` starts a comment only at the start of a word,
  * a backslash before a line break joins the lines outside a comment, and `;`,
- * `&&`, `||`, `|`, `&`, a parenthesis, and a line break end a command. A here-document's body is data, and is skipped. A `${{ }}`
- * expression is one word, EXPRESSION, whatever it holds.
+ * `&&`, `||`, `|`, `&`, a parenthesis, and a line break end a command. A
+ * here-document's body is data, and is skipped. A `${{ }}` expression is one
+ * word, EXPRESSION, whatever it holds. The commands inside `$( )` and
+ * backticks are commands too, in or out of double quotes, and the
+ * substitution stays in its word as written.
  */
 export function shellCommands(script) {
   const text = script.replace(/\$\{\{[\s\S]*?\}\}/g, "EXPRESSION").replace(/\r\n/g, "\n");
@@ -276,6 +284,7 @@ export function shellCommands(script) {
       const close = char === "'" ? text.indexOf("'", at + 1) : closingQuote(text, at + 1);
       const end = close === -1 ? text.length : close;
       const inside = text.slice(at + 1, end);
+      if (char === '"') for (const body of substitutions(inside)) commands.push(...shellCommands(body));
       // Double quotes keep a backslash except before these four characters.
       word = (word ?? "") + (char === '"' ? inside.replace(/\\\n/g, "").replace(/\\(["\\$`])/g, "$1") : inside);
       at = end;
@@ -292,6 +301,15 @@ export function shellCommands(script) {
       const stop = end === -1 ? text.length : end + 2;
       word = (word ?? "") + text.slice(at, stop);
       at = stop - 1;
+    } else if ((char === "$" && text[at + 1] === "(") || char === "`") {
+      const end = char === "`" ? text.indexOf("`", at + 1) : closeParen(text, at + 2);
+      const stop = end === -1 ? text.length : end;
+      commands.push(...shellCommands(text.slice(at + (char === "`" ? 1 : 2), stop)));
+      word = (word ?? "") + text.slice(at, stop + 1);
+      at = stop;
+    } else if (char === "&" && (/[<>]/.test(text[at - 1] ?? "") || (text[at + 1] === ">" && text[at - 1] !== "&"))) {
+      // `2>&1` and `&>file` redirect; they do not end the command.
+      word = (word ?? "") + char;
     } else if (text.startsWith("<<<", at)) {
       // A here-string: the word after it is an argument, not a body.
       word = (word ?? "") + "<<<";
@@ -327,8 +345,41 @@ function closingQuote(text, from) {
   for (let at = from; at < text.length; at += 1) {
     if (text[at] === "\\") at += 1;
     else if (text[at] === '"') return at;
+    else if (text.startsWith("$(", at) && closeParen(text, at + 2) !== -1) at = closeParen(text, at + 2);
   }
   return -1;
+}
+
+/** Where the parenthesis opened just before `from` closes, or -1. */
+function closeParen(text, from) {
+  let depth = 1;
+  for (let at = from; at < text.length; at += 1) {
+    const char = text[at];
+    if (char === "\\") at += 1;
+    else if (char === "'" || char === '"') {
+      const end = char === "'" ? text.indexOf("'", at + 1) : closingQuote(text, at + 1);
+      if (end === -1) return -1;
+      at = end;
+    } else if (char === "(") depth += 1;
+    else if (char === ")" && (depth -= 1) === 0) return at;
+  }
+  return -1;
+}
+
+/** The scripts inside each `$( )` and each pair of backticks in the text of a double-quoted word. */
+function substitutions(text) {
+  const bodies = [];
+  for (let at = 0; at < text.length; at += 1) {
+    if (text[at] === "\\") at += 1;
+    else if (text.startsWith("$((", at)) at += 2;
+    else if (text.startsWith("$(", at) || text[at] === "`") {
+      const end = text[at] === "`" ? text.indexOf("`", at + 1) : closeParen(text, at + 2);
+      if (end === -1) break;
+      bodies.push(text.slice(at + (text[at] === "`" ? 1 : 2), end));
+      at = end;
+    }
+  }
+  return bodies;
 }
 
 const asMap = (value) => (value !== null && typeof value === "object" && !Array.isArray(value) ? value : {});
@@ -405,12 +456,6 @@ function setting(words, name) {
   }
   return undefined;
 }
-/** The value given to an option that takes one, in either form, or undefined. */
-function given(words, name) {
-  const at = words.indexOf(name);
-  if (at !== -1) return words[at + 1] ?? "";
-  return words.find((word) => word.startsWith(`${name}=`))?.slice(name.length + 1);
-}
 /** A single-letter option, alone or among others: `-d`, `-dp`. */
 const letter = (words, char) => words.some((word) => new RegExp(`^-[A-Za-z]*${char}[A-Za-z]*$`).test(word));
 
@@ -424,6 +469,8 @@ function positions(words, valued) {
   return found;
 }
 
+const valuedOf = (tool) => (Object.hasOwn(VALUED, tool) ? VALUED[tool] : []);
+
 /** A command without the words that stand before its tool, and the variables set for it. */
 function unwrap(all) {
   const assignments = [];
@@ -434,15 +481,22 @@ function unwrap(all) {
     else if (KEYWORDS.has(name)) words.shift();
     else if (Object.hasOwn(WRAPPERS, name)) {
       words.shift();
-      while ((words[0] ?? "").startsWith("-")) words.splice(0, WRAPPERS[name].valued.includes(words[0]) ? 2 : 1);
+      const options = () => {
+        while ((words[0] ?? "").startsWith("-")) words.splice(0, WRAPPERS[name].valued.includes(words[0]) ? 2 : 1);
+      };
+      options();
       words.splice(0, WRAPPERS[name].own);
+      options();
+    } else if (name === "function") {
+      // `function name { command` defines a function; the command is what counts.
+      words.splice(0, words.includes("{") ? words.indexOf("{") + 1 : 2);
     } else if (/^python[\d.]*$/.test(name) && words[1] === "-m") {
       // `python -m twine upload` runs twine.
       words.splice(0, 2);
     } else if (Object.hasOwn(RUNNERS, name)) {
       // `pnpm exec changeset publish`, `uv run twine upload`, and the short
       // form `pnpm changeset publish` all run the tool that is named.
-      const at = positions(words, VALUED[name] ?? []);
+      const at = positions(words, valuedOf(name));
       const first = words[at[0]];
       const skip = RUNNERS[name].includes(first) ? (first === "tool" ? 2 : 1) : Object.hasOwn(PUBLISH_VERBS, toolName(first)) && !PUBLISH_VERBS[name]?.includes(first) ? 0 : -1;
       if (skip === -1 || at[skip] === undefined) break;
@@ -457,14 +511,22 @@ export function commandFacts(all) {
   const { words, assignments } = unwrap(all);
   const tool = toolName(words[0]);
   const facts = { publishes: false, npm: false, attests: false, verifies: false };
-  const pos = positions(words, VALUED[tool] ?? []).map((at) => words[at]);
+  // `eval` and `sh -c` run the script they are given.
+  const flag = words.findIndex((word) => /^-[A-Za-z]*c$/.test(word));
+  const script = tool === "eval" ? words.slice(1).join(" ") : /^(ba|z|da|k)?sh$/.test(tool) && flag !== -1 ? (words[flag + 1] ?? "") : null;
+  if (script !== null) {
+    for (const inner of shellCommands(script)) for (const [fact, found] of Object.entries(commandFacts(inner))) facts[fact] ||= found;
+    return facts;
+  }
+  const pos = positions(words, valuedOf(tool)).map((at) => words[at]);
   // A dry run is one only when the command says so outright.
   const dry = yes(setting(words, "--dry-run"));
 
   if (Object.hasOwn(PUBLISH_VERBS, tool)) {
     // Yarn also has `yarn npm publish` and `yarn workspaces foreach npm publish`.
     const verb = tool === "yarn" && pos.includes("npm") ? pos[pos.indexOf("npm") + 1] : pos[0];
-    const skipped = (given(words, "--skip") ?? "").split(",").includes("publish") || yes(setting(words, "--skip-publish")) || yes(setting(words, "--snapshot"));
+    const skips = words.flatMap((word, index) => (word === "--skip" ? [words[index + 1] ?? ""] : word.startsWith("--skip=") ? [word.slice(7)] : []));
+    const skipped = skips.some((skip) => skip.split(",").includes("publish")) || yes(setting(words, "--skip-publish")) || yes(setting(words, "--snapshot"));
     if (PUBLISH_VERBS[tool].includes(verb) && !dry && !skipped && !(tool === "cargo" && letter(words, "n"))) {
       facts.publishes = true;
       facts.npm = NPM_TOOLS.has(tool);
@@ -473,6 +535,8 @@ export function commandFacts(all) {
     }
   }
   if (tool === "npm" && pos[0] === "audit" && pos[1] === "signatures") facts.verifies = true;
+  // `npm config set provenance true` writes the setting that `.npmrc` holds.
+  if ((tool === "npm" || tool === "pnpm") && pos[0] === "config" && pos[1] === "set" && pos[2] === "provenance") facts.attests = !off(pos[3] ?? "true");
   if (tool === "gh" && pos[0] === "release") {
     // A draft is not public until an edit says so.
     const draft = setting(words, "--draft");
@@ -509,7 +573,7 @@ const VERIFY_ACTIONS = /\/(verify-attestation|reusable-verify-gates)\.ya?ml@/i;
 /** `NPM_CONFIG_PROVENANCE` set to anything but off, in an `env` map. */
 const provenanceOn = (env) => Object.entries(asMap(env)).some(([name, value]) => /^NPM_CONFIG_PROVENANCE$/i.test(name) && !off(value));
 /** The same in a script, by any means: an assignment, a line for GITHUB_ENV, a line of an .npmrc file. */
-const provenanceWritten = (script) => [...script.matchAll(/NPM_CONFIG_PROVENANCE=["']?([\w-]*)|(?:^|[\s"'])provenance\s*=\s*([\w-]+)/gi)].some((found) => !off(found[1] ?? found[2]));
+const provenanceWritten = (script) => [...script.split("\n").map(uncomment).join("\n").matchAll(/NPM_CONFIG_PROVENANCE=["']?([\w-]*)|(?:^|[\s"'])provenance\s*=\s*([\w-]+)/gi)].some((found) => !off(found[1] ?? found[2]));
 
 /** Every step of a workflow or a composite action, each with every `env` set above it and on it. */
 export function stepsOf(doc) {
