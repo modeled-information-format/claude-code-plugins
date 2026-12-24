@@ -509,55 +509,41 @@ const checks = [
   {
     id: "release-attest",
     skill: "releases",
-    // Advice: a release can publish or attest by means no reader of its
-    // workflows can see, such as a task runner or another repository's workflow.
+    // Advice. It claims one thing: a workflow publishes, and nothing it can
+    // reach shows any sign of attesting, or any sign of verifying. It does not
+    // judge whether an attestation covers the very thing that is published.
     level: "advice",
     run: (repo) => {
       const facts = new Map(
         workflows(repo)
-          .map((path) => [path, releaseFacts(path, (file) => repo.read(file), repo.slug ?? null)])
+          .map((path) => [path, releaseFacts(path, (file) => repo.read(file))])
           .filter(([, found]) => found !== null),
       );
-      // A package, or an .npmrc beside it, can turn npm's provenance on for
-      // every publish from its folder.
-      const packageProvenance = (dir) => {
-        const at = (name) => [dir.replace(/^\.\/|\/+$/g, ""), ""].map((folder) => (folder === "" || folder === "." ? name : `${folder}/${name}`));
-        const inPackage = at("package.json").some((path) => {
+      // A package, or an .npmrc file, can turn npm's provenance on.
+      const packageProvenance =
+        repo.match(/(^|\/)\.npmrc$/).some((path) => /^\s*provenance\s*=\s*true\s*$/m.test(repo.read(path))) ||
+        repo.match(/(^|\/)package\.json$/).some((path) => {
           try {
-            return parseJsonc(repo.read(path) || "{}")?.publishConfig?.provenance === true;
+            return parseJsonc(repo.read(path))?.publishConfig?.provenance === true;
           } catch {
             return false;
           }
         });
-        return inPackage || at(".npmrc").some((path) => /^\s*provenance\s*=\s*true\s*$/m.test(repo.read(path)));
-      };
-      // Two workflows are parts of one release when one calls the other, or
-      // when the run of one starts the other. A `release` trigger joins
-      // nothing: a release made with the run's own token starts no workflow.
-      const linked = ([pathA, a], [pathB, b]) => a.calls.includes(pathB) || a.runsAfter.includes(b.name) || a.runsAfter.includes(pathB);
-      const release = (path) => {
-        const parts = new Map([[path, facts.get(path)]]);
-        for (const part of parts) for (const other of facts) if (!parts.has(other[0]) && (linked(part, other) || linked(other, part))) parts.set(...other);
-        return [...parts.values()];
-      };
-      const NAMES = { npm: "an npm package", image: "an image", release: "a GitHub release", package: "a package" };
-      const list = (kinds) => [...new Set(kinds)].map((kind) => NAMES[kind]).join(" and ");
+      const startedBy = (a, [pathB, b]) => a.runsAfter.includes(b.name) || a.runsAfter.includes(pathB);
       return [...facts].flatMap(([path, own]) => {
-        if (own.publishes.length === 0) return [];
-        const parts = release(path);
-        // A step that attests files covers whatever is published; an
-        // attestation made by a publishing step covers what that step publishes.
-        const attester = parts.some((part) => part.attests);
-        const verified = new Set(parts.flatMap((part) => part.verifies));
-        const attested = (publish) => publish.attested || (!publish.off && (attester || (publish.kind === "npm" && packageProvenance(publish.dir))));
-        const bare = own.publishes.filter((publish) => !attested(publish));
-        const unverified = own.publishes.filter((publish) => !verified.has("any") && !(publish.kind === "npm" && verified.has("npm")));
-        if (bare.length === 0 && unverified.length === 0) return [];
-        // A workflow that only other repositories call is judged with its caller, which is not here.
-        const called = own.triggers.includes("workflow_call") && own.triggers.every((trigger) => trigger === "workflow_call" || trigger === "workflow_dispatch");
-        if (called && parts.length === 1) return [];
-        if (bare.length > 0) return [{ path, message: `this publishes ${list(bare.map((publish) => publish.kind))}, and no attestation step for it is visible; attest every file, then verify, then publish` }];
-        return [{ path, message: `this attests ${list(unverified.map((publish) => publish.kind))}, and no verification step for it is visible; verify every attestation in a job that publishing needs` }];
+        if (!own.publishes) return [];
+        // With it are read the workflows that call it, the ones whose run
+        // starts it, and the ones its run starts. What it calls is in `own`.
+        const callers = [...facts].filter(([, other]) => other.calls.includes(path));
+        const chained = [...facts].filter((other) => other[0] !== path && (startedBy(own, other) || startedBy(other[1], [path, own])));
+        const parts = [own, ...[...callers, ...chained].map(([, other]) => other)];
+        const attests = parts.some((part) => part.attests) || (own.npm && packageProvenance);
+        const verifies = parts.some((part) => part.verifies);
+        if (attests && verifies) return [];
+        // A workflow that only other workflows call, and none here does, is judged with a caller that is not here.
+        if (callers.length === 0 && own.triggers.length > 0 && own.triggers.every((trigger) => trigger === "workflow_call")) return [];
+        if (!attests) return [{ path, message: "this publishes, and no sign of attestation is in sight; attest every file, then verify, then publish" }];
+        return [{ path, message: "this attests, and no sign of verification is in sight; verify every attestation in a job that publishing needs" }];
       });
     },
   },

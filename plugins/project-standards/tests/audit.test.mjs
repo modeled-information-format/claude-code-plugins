@@ -171,24 +171,6 @@ test("the audit finds nothing in this plugin's own templates and eval files", ()
   assert.deepEqual(JSON.parse(run([root, "--format", "json"]).stdout).findings, []);
 });
 
-test("the repository's own name comes from its origin remote", () => {
-  const sha = "0".repeat(40);
-  const release = `permissions: {}\non: push\njobs:\n  r:\n    steps:\n      - uses: actions/attest@${sha}\n      - run: gh attestation verify /tmp/yq --repo mikefarah/yq\n      - run: gh release create v1\n`;
-  const root = folder("named", { ...goodFiles(), ".github/workflows/release.yml": release });
-  const found = () => JSON.parse(run([root, "--only", "release-attest", "--format", "json"]).stdout).findings.length;
-  // With no remote, the audit cannot tell whose file is verified.
-  assert.equal(found(), 0);
-  for (const url of ["host.test:acme/tool.git", "https://github.com/acme/tool", "ssh://host.test:22/acme/tool.git"]) {
-    spawnSync("git", ["-C", root, "remote", "remove", "origin"]);
-    execFileSync("git", ["-C", root, "remote", "add", "origin", url]);
-    assert.equal(found(), 1, url);
-  }
-  execFileSync("git", ["-C", root, "remote", "set-url", "origin", "https://github.com/mikefarah/yq.git"]);
-  assert.equal(found(), 0);
-  execFileSync("git", ["-C", root, "remote", "set-url", "origin", "nowhere"]);
-  assert.equal(found(), 0);
-});
-
 test("a good repository exits 0, read from the current folder", () => {
   assert.equal(run([], { cwd: folder("good", goodFiles()) }).code, 0);
 });

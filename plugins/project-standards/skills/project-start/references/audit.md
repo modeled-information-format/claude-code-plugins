@@ -89,44 +89,43 @@ in a site's source files, the lock file of a shared stylesheet, and the names of
 links inside a site's content folder. A repository that passes this audit can
 still fail that check.
 
-For a release, `release-attest` reads each workflow as YAML: its jobs, their
-steps, and the commands in each `run:` script, split the way a shell splits
-them. A local action or a local workflow that a step calls is read as part of
-the workflow. A comment, a name, a description, a quoted argument, an `echo`,
-a dry run, and a draft release are not a publish. A dry run or a draft that a
-variable or an input decides is read as a publish, since it may be one.
+For a release, `release-attest` makes one claim: a workflow publishes, and
+nothing it can reach shows any sign of attestation, or it shows one and no
+sign of verification. It is advice and never fails the audit.
 
-Each thing published is matched with what covers that same thing:
-
-| Published | Attested by | Verified by |
-|---|---|---|
-| An npm package: `publish` from `npm`, `pnpm`, `yarn`, or `bun`, and the changesets action | Provenance by flag, by `NPM_CONFIG_PROVENANCE`, by `.npmrc`, or by the `publishConfig` of the package in the step's folder or at the root | `npm audit signatures`, or a step that verifies files |
-| An image: `push` from `docker` or `podman`, a build that pushes, and the image actions | BuildKit, for an image it builds and pushes, unless provenance is turned off. A plain `push` has none | A step that verifies files |
-| A GitHub release: `gh release create`, `upload`, an `edit` that ends a draft, and the release actions | A step that attests files | A step that verifies files |
-| A package: `cargo`, `uv`, `poetry`, `hatch`, `flit`, `pdm`, `lerna`, `changeset`, `twine`, `maturin`, `gem`, `helm`, `oras`, `crane`, `goreleaser`, and the PyPI and GoReleaser actions | The PyPI action under Trusted Publishing; else a step that attests files | A step that verifies files |
-
-A step that attests files is the `actions/attest` family, the SLSA generator,
-`cosign sign` or `attest`, or a central attest or sign workflow, and it covers
-whatever the release publishes. A step that verifies files is `gh attestation
-verify`, `gh release verify`, `cosign verify`, `slsa-verifier verify-*`, or a
-central verify workflow. A verification that names another repository or
-another owner's image is not one of this release: the audit takes the
-repository's own name from its `origin` remote, and counts any verification
-when there is no remote. A tool run through `npx`, `pnpm exec`, `uv run`,
+It reads each workflow as YAML: its jobs, their steps, and the commands in
+each `run:` script, split the way a shell splits them. A local action or a
+local workflow that a step calls is read as part of the workflow. A comment, a
+name, a description, a quoted argument, an `echo`, a dry run, and a draft
+release are not a publish. A tool run through `npx`, `pnpm exec`, `uv run`,
 `sudo`, `timeout`, and the like is seen through.
 
-Workflows are judged together when one calls the other, or when the run of one
-starts the other (`workflow_run`). A `release` trigger joins nothing, because a
-release made with the run's own token starts no workflow. A workflow that only
-other repositories call gets no finding, since its caller is not here to read.
+| It looks for | What counts |
+|---|---|
+| A publish | `publish` from `npm`, `pnpm`, `yarn`, `bun`, `lerna`, `changeset`, `cargo`, `uv`, `poetry`, `hatch`, `flit`, `pdm`, or `maturin`; `twine upload`; `push` from `docker`, `podman`, `gem`, `helm`, `oras`, or `crane`; a build that pushes an image; `goreleaser release`; `gh release create`, `upload`, or an `edit` that ends a draft; and the release, image, PyPI, GoReleaser, and changesets actions |
+| A sign of attestation | The `actions/attest` family; the SLSA generator; `cosign sign` or `attest`; a central attest or sign workflow; npm provenance by flag, by `NPM_CONFIG_PROVENANCE`, by `.npmrc`, or by a package's `publishConfig`; BuildKit for an image it builds and pushes, unless provenance is turned off; the PyPI action under Trusted Publishing |
+| A sign of verification | `gh attestation verify`; `gh release verify`; `cosign verify`; `slsa-verifier verify-*`; `npm audit signatures`; a central verify workflow |
 
-The check is advice, because a release can do any of the three by means no
-reader of its workflows can see: a task runner recipe, a script file, a
-workflow or an action of another repository, or a tool not listed here. It
-does not check that the file attested is the file published, whether each
-gate's verdict is among the attestations, whether verification reads the
-verdict, or whether verification comes before publishing. A workflow it cannot
-read as YAML gets no finding.
+With a workflow are read the workflows that call it, the workflows whose run
+starts it, and the workflows its run starts (`workflow_run`). A `release`
+trigger joins nothing, because a release made with the run's own token starts
+no workflow. A workflow whose only trigger is `workflow_call`, and that no
+workflow here calls, gets no finding, since its caller is not here to read.
+
+The check goes no further than a sign. It does not check any of these:
+
+- that an attestation covers the very thing published, so an attested npm
+  package beside an unattested image gets no finding;
+- that a verification is of this release's own files;
+- that a provenance setting reaches the command that publishes;
+- whether each gate's verdict is among the attestations, whether verification
+  reads the verdict, or whether verification comes before publishing.
+
+It also cannot see a release that publishes, attests, or verifies through a
+task runner recipe, a script file, a workflow or an action of another
+repository, or a tool not listed here. A workflow it cannot read as YAML gets
+no finding. The `releases` skill holds the full rule; this check only points
+at the releases most likely to break it.
 
 The checks for actionlint, ShellCheck, a secret scan, and a dependency scan
 look for the tool's name in the repository's workflows, local actions, and task
