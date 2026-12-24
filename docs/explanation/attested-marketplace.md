@@ -12,11 +12,11 @@ provenance:
     '@type': prov:Activity
   trustLevel: user_stated
   agentVersion: 2.1.209
-modified: '2026-07-14T12:39:15.098Z'
+modified: '2026-12-23T00:00:00Z'
 ---
 # Why an attested marketplace
 
-A Claude Code plugin is executable trust. When you install one, its commands,
+A plugin is executable trust. When you install one, its commands,
 hooks, skills, and any bundled MCP servers run inside your environment — reading
 your files, shaping your prompts, invoking tools on your behalf. The promise the
 org makes for binaries and IaC modules — *the thing you verified is the thing

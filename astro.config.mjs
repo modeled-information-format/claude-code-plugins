@@ -3,7 +3,7 @@ import starlight from "@astrojs/starlight";
 import starlightLlmsTxt from "starlight-llms-txt";
 import astroMermaid from "astro-mermaid";
 
-// MIF Claude Code plugin marketplace documentation site — Astro + Starlight,
+// MIF plugin marketplace documentation site — Astro + Starlight,
 // modeled on the org's doc-site (same versions, same llms.txt + Mermaid +
 // mif-brand wiring). Deployed to project Pages at /claude-code-plugins; the
 // docs/ tree is sourced via the src/content/docs symlink.

@@ -32,6 +32,12 @@ Releases before this file was added, up to 0.7.2, are described on the
   listed.
 - **[Site]**: the label at the foot of the home page's mark sits inside its
   pill. Before, "verified before listing" ran past the pill's right edge.
+- **[Site]**: the home page's mark, its accessible text and the page
+  description no longer name Claude Code as the marketplace's only tool. The
+  caption reads "PLUGIN MARKETPLACE" and the pill "plugins · verified before
+  listing", matching the page text: Claude Code, GitHub Copilot CLI and Codex.
+  The README image's alt text and the first line of "Why an attested
+  marketplace" say "plugin", not "Claude Code plugin".
 - **[project-standards]** 0.2.0: the skills and the audit agree with the org
   style guide. Decision records live at `docs/adr/ADR-NNN-kebab-title.md`
   (before: `docs/decisions/NNNN-kebab-title.md`), and the template is

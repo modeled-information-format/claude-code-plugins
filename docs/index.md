@@ -3,14 +3,14 @@ id: home-mif-plugin-marketplace
 type: semantic
 created: '2026-06-30T03:28:29-04:00'
 title: MIF Plugin Marketplace
-description: The Modeled Information Format (MIF) plugin marketplace for Claude Code — every plugin SHA-pinned, attested, and admitted only when its attestation verifies fail-closed.
+description: The Modeled Information Format (MIF) plugin marketplace for Claude Code, GitHub Copilot CLI, and Codex — every plugin SHA-pinned, attested, and admitted only when its attestation verifies fail-closed.
 template: splash
 hero:
   tagline: Every plugin SHA-pinned, attested, and admitted only when it verifies — fail-closed.
   image:
     html: |
-      <svg class="mif-hero" viewBox="0 0 560 440" width="560" height="440" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="claude-code-plugins — a Claude Code plugin marketplace. mif-docs and modeled-information-format are listed, each verified fail-closed before admission; the catalog keeps growing.">
-        <title>The Claude Code plugin marketplace, verified before it's listed</title>
+      <svg class="mif-hero" viewBox="0 0 560 440" width="560" height="440" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="claude-code-plugins — a plugin marketplace for Claude Code, GitHub Copilot CLI, and Codex. mif-docs and modeled-information-format are listed, each verified fail-closed before admission; the catalog keeps growing.">
+        <title>The plugin marketplace, verified before it's listed</title>
         <desc>A marketplace.json catalog panel lists plugins by name — mif-docs and modeled-information-format — each carrying a green attested check. A small fail-closed badge marks the admission gate as a feature of the catalog, not its subject. A dashed row shows the catalog still growing.</desc>
         <rect class="field" width="560" height="440" rx="20"/>
         <rect class="frame" x="12" y="12" width="536" height="416" rx="14" stroke-width="1.5"/>
@@ -21,7 +21,7 @@ hero:
           <path class="node" d="M24 25.6 L27.4 29 L24 32.4 L20.6 29 Z" stroke="none"/>
         </g>
         <text class="primary" x="356" y="68" font-size="26" font-weight="700" letter-spacing="0.04em">MIF</text>
-        <text class="muted" x="280" y="130" text-anchor="middle" font-size="12" letter-spacing="0.1em">CLAUDE CODE PLUGIN MARKETPLACE</text>
+        <text class="muted" x="280" y="130" text-anchor="middle" font-size="12" letter-spacing="0.1em">PLUGIN MARKETPLACE</text>
 
         <!-- Catalog panel: the product -->
         <rect x="70" y="182" width="420" height="158" rx="12" stroke-width="1.5" style="fill: var(--sl-color-bg); stroke: var(--sl-color-gray-5)"/>
@@ -56,9 +56,9 @@ hero:
         <circle cx="100" cy="304" r="5" fill="none" stroke-width="2" stroke-dasharray="2.5 2.5" style="stroke: var(--mif-human)"/>
         <text class="muted" x="116" y="309" font-size="12.5" letter-spacing="0.02em">+ admitted on next verify</text>
 
-        <rect x="70" y="362" width="420" height="30" rx="15" style="fill: var(--sl-color-gray-7); stroke: var(--sl-color-gray-5)"/>
-        <circle cx="95" cy="377" r="4.5" style="fill: var(--mif-human)"/>
-        <text x="111" y="381" font-size="12.5" textLength="356" lengthAdjust="spacing" xml:space="preserve"><tspan class="human-text">Claude Code plugins</tspan><tspan class="secondary">  ·  verified before listing</tspan></text>
+        <rect x="114" y="362" width="332" height="30" rx="15" style="fill: var(--sl-color-gray-7); stroke: var(--sl-color-gray-5)"/>
+        <circle cx="138.5" cy="377" r="4.5" style="fill: var(--mif-human)"/>
+        <text x="154.5" y="381" font-size="12.5" textLength="271" lengthAdjust="spacing" xml:space="preserve"><tspan class="human-text">plugins</tspan><tspan class="secondary">  ·  verified before listing</tspan></text>
       </svg>
   actions:
     - text: Add a plugin
