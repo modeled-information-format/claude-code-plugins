@@ -575,6 +575,14 @@ test("a local action is read for each way it is reached, and a caller's chain co
 });
 
 test("what the reference page lists as not seen stays that way, and nearby forms are not guessed at", () => {
+  // A registry named for a build cache is not a push.
+  for (const step of [
+    "- run: docker buildx bake --load --set '*.cache-to=type=registry,ref=ghcr.io/o/r:cache'",
+    "- run: docker buildx bake --set=app.cache-from=type=registry,ref=ghcr.io/o/r:cache",
+    `- uses: docker/bake-action@${SHA}\n  with:\n    push: false\n    set: |\n      *.cache-from=type=registry,ref=ghcr.io/o/r:cache\n      *.cache-to=type=registry,ref=ghcr.io/o/r:cache`,
+  ]) {
+    expect(messages(step), [], step);
+  }
   // A word that only follows a runner or an option is not taken for the tool.
   for (const step of [
     "- run: pnpm exec echo npm publish",
@@ -606,6 +614,11 @@ test("with a workflow that cannot be read, nothing is said of any", () => {
 });
 
 test("a group that never closes does not stop the reading", () => {
+  // Forty substitutions, each inside the quotes of the one before, are read at once.
+  const nested = Array.from({ length: 40 }).reduce((inner) => `echo "$(${inner})"`, "npm publish");
+  const started = Date.now();
+  expect(messages(`- run: '${nested.replaceAll("'", "''")}'`), NO_ATTEST, "deep nesting");
+  assert.ok(Date.now() - started < 2000, "deep nesting is slow");
   // Each of these once sent the reader round without end.
   assert.deepEqual(shellCommands("echo (x y"), [["echo"], ["x", "y"]]);
   expect(messages("- run: |\n    time (\n      # don't cache\n      npm ci\n    )\n    npm publish"), NO_ATTEST, "apostrophe in a comment");

@@ -394,7 +394,11 @@ function closingQuote(text, from, quote = '"') {
   for (let at = from; at < text.length; at += 1) {
     if (text[at] === "\\") at += 1;
     else if (text[at] === quote) return at;
-    else if (quote === '"' && text.startsWith("$(", at) && closeParen(text, at + 2) !== -1) at = closeParen(text, at + 2);
+    else if (quote === '"' && text.startsWith("$(", at)) {
+      // Looked up once: twice would double the work at each level of nesting.
+      const end = closeParen(text, at + 2);
+      if (end !== -1) at = end;
+    }
   }
   return -1;
 }
@@ -660,7 +664,11 @@ export function commandFacts(all, { noDefault = false } = {}) {
     const named = pos.filter((word, index) => !(index < 2 && ["compose", "image", "manifest", "buildx", "builder"].includes(word)))[0];
     const verb = named === "b" ? "build" : named;
     // An output is named by `-o`, by `--output`, or for a bake target by `--set target.output=`.
-    const outputs = words.flatMap((word, index) => (/^(-o|--output|--set)$/.test(word) ? [words[index + 1] ?? ""] : /^--(output|set)=/.test(word) ? [word] : []));
+    // A `--set` names an output only by a target's `output` key; its cache keys name a registry too.
+    const outputs = words
+      .flatMap((word, index) => (/^(-o|--output|--set)$/.test(word) ? [[word, words[index + 1] ?? ""]] : /^--(output|set)=/.test(word) ? [[word.split("=")[0], word.slice(word.indexOf("=") + 1)]] : []))
+      .filter(([option, value]) => option !== "--set" || /^[^=]*\.output=/.test(value))
+      .map(([, value]) => value);
     const pushes = (verb === "build" || verb === "bake") && (!off(setting(words, "--push")) || outputs.some((output) => /type=registry|push=true/.test(output)));
     facts.publishes = verb === "push" || pushes;
     // BuildKit attests provenance for an image it pushes, unless told not to.
@@ -737,7 +745,7 @@ function stepFacts(step, turnedOff) {
   if (PYPI_ACTION.test(uses)) add({ publishes: true, attests: (input.attestations === undefined || !off(input.attestations)) && input.password === undefined && input.user === undefined });
   const scripts = scriptsOf(step);
   const noDefault = turnedOff;
-  if (IMAGE_ACTIONS.test(uses) && (!off(input.push) || /type=registry|push=true/.test(`${input.outputs ?? ""} ${input.set ?? ""}`))) {
+  if (IMAGE_ACTIONS.test(uses) && (!off(input.push) || /type=registry|push=true/.test(`${input.outputs ?? ""} ${String(input.set ?? "").split("\n").filter((line) => /^[^=]*\.output=/.test(line.trim())).join(" ")}`))) {
     // BuildKit attests provenance for an image it pushes, unless told not to.
     add({ publishes: true, attests: !off(input.sbom) || !off(input.attests) || (input.provenance === undefined ? !noDefault : !off(input.provenance)) });
   }
