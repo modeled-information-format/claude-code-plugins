@@ -5,5 +5,23 @@
   "role": "Project Maintainer",
   "timestamp": "2026-12-24T00:00:00Z",
   "version": 2,
-  "statements": []
+  "statements": [
+    {
+      "vulnerability": {
+        "name": "GHSA-vfj7-8cjw-p6xm",
+        "aliases": ["CVE-2026-93687"]
+      },
+      "products": [
+        {
+          "@id": "pkg:generic/claude-code-plugins",
+          "subcomponents": [
+            { "@id": "pkg:npm/braces@3.0.3" }
+          ]
+        }
+      ],
+      "status": "not_affected",
+      "justification": "vulnerable_code_not_present",
+      "impact_statement": "The advisory's publisher withdrew it on 2026-10-23. braces 3.0.3 is in package-lock.json as a build-time dependency of the catalog site, and a scanner with older data may still report it."
+    }
+  ]
 }

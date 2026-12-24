@@ -27,9 +27,10 @@ Releases before this file was added, up to 0.7.2, are described on the
   guide says. Before, 27 were folded onto the next line with `uses: >-`.
 - The site build in `deploy.yml` runs on Node.js 26, the active LTS and the
   version the plugin tests already use. Before, it ran on 24.
-- `.vex/openvex.json` holds no statements. Before, it held the template's
-  sample statement for `CVE-0000-00000`, which every release attested. A
-  statement is added when a real finding is triaged.
+- `.vex/openvex.json` holds one true statement: the withdrawn advisory
+  `GHSA-vfj7-8cjw-p6xm` does not affect the marketplace. Before, it held the
+  template's sample statement for `CVE-0000-00000`, which every release
+  attested. The OpenVEX schema requires at least one statement.
 - **[Site]**: the stylesheet is the canonical `mif-brand.css`, held as a locked
   copy (`src/styles/mif-brand.css.lock`). The light theme gains the brand's
   light accents. The home page's mark is drawn with the stylesheet's classes and
