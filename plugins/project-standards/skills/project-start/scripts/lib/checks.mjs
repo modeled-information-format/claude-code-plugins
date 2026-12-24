@@ -5,8 +5,10 @@
 // A rule the owner's style guide states is `required`. A rule that only these
 // skills state, on agents' files, the gate command, the docs index, the form of a
 // decision record, and a page's declared mode, is `advice`: it never fails the audit.
+// So is a check that can only guess, such as whether a release attests.
 
 import { isOutside } from "./repo.mjs";
+import { releaseFacts } from "./workflow.mjs";
 
 const FENCE = /^```[\s\S]*?^```/gm;
 const SHA = /^[0-9a-f]{40}$/;
@@ -503,6 +505,50 @@ const checks = [
       workflows(repo)
         .filter((path) => /\brelease\b/.test(triggers(repo.read(path))) && /gh release upload/.test(repo.read(path)))
         .map((path) => ({ path, message: "files are uploaded after the release is public; start from the tag and publish last" })),
+  },
+  {
+    id: "release-attest",
+    skill: "releases",
+    // Advice: a release can publish or attest by means no reader of its
+    // workflows can see, such as a task runner or another repository's workflow.
+    level: "advice",
+    run: (repo) => {
+      const facts = new Map(
+        workflows(repo)
+          .map((path) => [path, releaseFacts(path, (file) => repo.read(file))])
+          .filter(([, found]) => found !== null),
+      );
+      // A package can turn npm's provenance on for every publish.
+      const packageProvenance = repo.match(/(^|\/)package\.json$/).some((path) => {
+        try {
+          return parseJsonc(repo.read(path))?.publishConfig?.provenance === true;
+        } catch {
+          return false;
+        }
+      });
+      // Two workflows are parts of one release when one calls the other, when
+      // the run of one starts the other, or when one makes the GitHub release
+      // whose publication starts the other.
+      const linked = ([pathA, a], [pathB, b]) =>
+        a.calls.includes(pathB) || a.runsAfter.includes(b.name) || a.runsAfter.includes(pathB) || (a.releases && b.triggers.includes("release"));
+      const release = (path) => {
+        const parts = new Map([[path, facts.get(path)]]);
+        for (const part of parts) for (const other of facts) if (!parts.has(other[0]) && (linked(part, other) || linked(other, part))) parts.set(...other);
+        return [...parts.values()];
+      };
+      return [...facts].flatMap(([path, own]) => {
+        if (!own.publishes) return [];
+        const parts = release(path);
+        const attests = parts.some((part) => part.attests) || (packageProvenance && parts.some((part) => part.npm));
+        const verifies = parts.some((part) => part.verifies);
+        if (attests && verifies) return [];
+        // A workflow that only other repositories call is judged with its caller, which is not here.
+        const called = own.triggers.includes("workflow_call") && own.triggers.every((trigger) => trigger === "workflow_call" || trigger === "workflow_dispatch");
+        if (called && parts.length === 1) return [];
+        if (!attests) return [{ path, message: "this publishes, and no attestation step is visible; attest every file, then verify, then publish" }];
+        return [{ path, message: "this attests, and no verification step is visible; verify every attestation in a job that publishing needs" }];
+      });
+    },
   },
   {
     id: "hooks-present",

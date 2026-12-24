@@ -92,6 +92,8 @@ const BROKEN = [
   ["ci-sample-vex", "a sample statement", set(".vex/openvex.json", '"CVE-0000-00000"'), /sample/],
   ["ci-node-version", "a floating version", replace(CI, '"26"', "lts/*"), /floats/],
   ["release-trigger", "a late upload", set(".github/workflows/r.yml", "permissions: {}\non:\n  release:\n    types: [published]\nx: gh release upload\n"), /already|after/],
+  ["release-attest", "a publish with no attestation", set(".github/workflows/r.yml", "permissions: {}\non:\n  push:\n    tags: [v*]\njobs:\n  publish:\n    steps:\n      - run: gh release create v1\n"), /no attestation step is visible/],
+  ["release-attest", "an attestation that nothing verifies", set(".github/workflows/r.yml", `permissions: {}\njobs:\n  publish:\n    steps:\n      - uses: actions/attest@${"0".repeat(40)}\n      - run: npm publish\n`), /no verification step is visible/],
   ["hooks-present", "no hooks", without(".githooks/pre-commit"), /hooks/],
   ["rust-workspace", "a single package", replace("Cargo.toml", "[workspace]\n", "[package]\n"), /virtual workspace/],
   ["rust-workspace", "an old edition and no minimum version", (files) => {

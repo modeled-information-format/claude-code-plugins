@@ -20,7 +20,8 @@ Git settings, and makes no network request.
 A `required` finding makes the audit exit 1. `advice` does not. A rule that the
 owner's style guide states, and that this audit checks, is `required`. A rule that only these skills state
 is `advice`: the files for agents, the `check` command, the docs index, the
-form of a decision record, and a page's declared mode. The structured-madr
+form of a decision record, and a page's declared mode. So is a check that can
+only guess: whether a release attests. The structured-madr
 validator in CI, not this audit, holds a record to its form. Findings are
 reported in this order, most serious first. Fixing one can reveal another: a new
 lockfile, for example, needs a dependency scan.
@@ -62,6 +63,7 @@ lockfile, for example, needs a dependency scan.
 | `ci-waiver-expiry` | required | An OSV waiver with no `ignoreUntil` date |
 | `ci-sample-vex` | required | A template's sample vulnerability still in `.vex/` |
 | `ci-node-version` | required | A Node version that floats, such as `lts/*` |
+| `release-attest` | advice | A workflow that publishes a release, a package, or an image with no attestation step in sight, or one that attests with no verification step in sight |
 | `hooks-present` | advice | No `.githooks/pre-commit` |
 | `rust-workspace` | required | Not a virtual workspace, another edition, or no `rust-version` |
 | `rust-lints` | required | `unsafe` not forbidden, lints not denied, or a crate that does not inherit them |
@@ -86,6 +88,37 @@ that guide. These it leaves to the owner's style check: banned words, hex colors
 in a site's source files, the lock file of a shared stylesheet, and the names of
 links inside a site's content folder. A repository that passes this audit can
 still fail that check.
+
+For a release, `release-attest` reads each workflow as YAML: its jobs, their
+steps, and the commands in each `run:` script, split the way a shell splits
+them. A local action or a local workflow that a step calls is read as part of
+the workflow. A comment, a name, a description, a quoted argument, an `echo`,
+a dry run, and a draft release are not a publish. It knows these:
+
+- Publishing: `gh release create`, `upload`, and an `edit` that ends a draft;
+  `publish` from `npm`, `pnpm`, `yarn`, `cargo`, `uv`, `poetry`, `hatch`,
+  `flit`, `pdm`, `lerna`, and `changeset`; `twine upload` and `maturin
+  upload`; `push` from `docker`, `podman`, `gem`, `helm`, `oras`, and `crane`;
+  an image build that pushes; `goreleaser release`; and the release, PyPI, and
+  image actions.
+- Attesting: the `actions/attest` family, the SLSA generator, `cosign sign` and
+  `attest`, npm provenance by flag, by variable, or by the package's
+  `publishConfig`, BuildKit provenance and SBOM on an image, the PyPI action
+  under Trusted Publishing, and the central attest and sign workflows.
+- Verifying: `gh attestation verify`, `gh release verify`, `cosign verify`,
+  `slsa-verifier`, `npm audit signatures`, and the central verify workflows.
+
+Workflows are judged together when they are parts of one release: one calls
+the other, the run of one starts the other, or one makes the GitHub release
+whose publication starts the other. A workflow that only other repositories
+call gets no finding, since its caller is not here to read.
+
+The check is advice, because a release can do any of the three by means no
+reader of its workflows can see: a task runner recipe, a script file, a
+workflow or an action of another repository, or a tool not listed here. It
+does not check what is attested, whether each gate's verdict is among it,
+whether verification reads the verdict, or whether verification comes before
+publishing. A workflow it cannot read as YAML gets no finding.
 
 The checks for actionlint, ShellCheck, a secret scan, and a dependency scan
 look for the tool's name in the repository's workflows, local actions, and task
