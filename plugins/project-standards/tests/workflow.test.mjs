@@ -141,6 +141,8 @@ test("shell: words, quotes, comments, and what ends a command", () => {
   assert.deepEqual(shellCommands("npm publish ${{ inputs.dry && '--dry-run' || '' }}"), [["npm", "publish", "EXPRESSION"]]);
   assert.deepEqual(shellCommands("x=$(npm publish)"), [["x=$"], ["npm", "publish"]]);
   assert.deepEqual(shellCommands("echo 'never closed"), [["echo", "never closed"]]);
+  assert.deepEqual(shellCommands("read -r -d '' f \"\" x"), [["read", "-r", "-d", "", "f", "", "x"]]);
+  assert.deepEqual(shellCommands('echo "a \\$b \\n" \'c \\$d\''), [["echo", "a $b \\n", "c \\$d"]]);
   assert.deepEqual(shellCommands('echo "never closed \\'), [["echo", "never closed \\"]]);
   assert.deepEqual(shellCommands("a <<< word\nb < file"), [["a", "<<<", "word"], ["b", "<", "file"]]);
 });
@@ -201,8 +203,39 @@ test("every way to publish is seen", () => {
     "- run: | # the publish\n    npm publish",
     '- run: |\n    gh release edit v1 --notes "fixes #3" --draft=false',
     "- run: >\n    cargo publish --dry-run\n\n    cargo publish",
+    "- run: gh release edit v1 --draft false",
+    "- run: sudo -u deploy npm publish",
+    "- run: timeout 60 npm publish",
+    "- run: timeout -s KILL 5m env -u HOME npm publish",
+    "- run: find . -name '*.tgz' | xargs -n 1 npm publish",
+    "- run: nice -n 5 npx -y pnpm -r publish",
+    "- run: pipx run twine upload dist/*",
+    "- run: yarn workspace pkg npm publish",
+    "- run: yarn publish",
+    "- run: cargo +nightly publish -p crate",
+    "- run: |\n    mask=$((1 << shift))\n    npm publish",
+    "- run: docker compose -f c.yml push",
+    "- run: docker --config c push x",
+    "- run: docker manifest push x",
+    "- run: docker buildx bake --push --provenance=false",
+    "- run: docker build -o type=registry -t x .",
+    "- run: docker build --output=type=image,push=true -t x .",
+    "- run: poetry publish",
+    "- run: hatch publish",
+    "- run: maturin upload dist/*",
+    "- run: gem push x.gem",
+    "- run: helm push chart.tgz oci://r",
+    "- run: goreleaser release --clean",
+    "- run: npm publish --provenance false",
+    "- run: gh release create v1\n  env:\n    NPM_CONFIG_PROVENANCE: true",
+    "- run: cargo publish\n  env:\n    NPM_CONFIG_PROVENANCE: true",
     `- uses: softprops/action-gh-release@${SHA}`,
+    `- uses: Softprops/Action-GH-Release@${SHA}`,
     `- uses: ncipollo/release-action@${SHA}`,
+    `- uses: ncipollo/release-action@${SHA}\n  with:\n    draft: false`,
+    `- uses: pypa/gh-action-pypi-publish@${SHA}\n  with:\n    password: \${{ secrets.PYPI_TOKEN }}`,
+    `- uses: docker/build-push-action@${SHA}\n  with:\n    outputs: type=registry\n    provenance: false`,
+    `- uses: docker/bake-action@${SHA}\n  with:\n    push: true\n    provenance: false`,
     `- uses: docker/build-push-action@${SHA}\n  with:\n    push: true\n    provenance: false`,
     `- uses: docker/build-push-action@${SHA}\n  with:\n    push: \${{ github.event_name != 'pull_request' }}\n    provenance: false`,
   ]) {
@@ -220,7 +253,23 @@ test("what only names a publish, publishes nothing", () => {
     "- run: npm run publish",
     "- run: npm install publish",
     "- run: gh release create v1 --draft",
+    "- run: gh release create v1 -d --generate-notes",
+    "- run: gh release edit v1 --draft",
+    "- run: gh release edit v1 --notes x",
     "- run: gh release view v1",
+    "- run: cargo build --features publish",
+    "- run: cargo check -p publish",
+    "- run: uv pip install publish",
+    "- run: npm pack publish",
+    "- run: yarn add publish",
+    "- run: docker build --label push=true .",
+    "- run: docker buildx bake",
+    "- run: goreleaser release --snapshot",
+    "- run: poetry publish --dry-run",
+    "- run: |\n    cat <<\\EOF > NOTES.md\n    npm publish\n    EOF",
+    "- run: timeout 60",
+    `- uses: softprops/action-gh-release@${SHA}\n  with:\n    draft: true`,
+    `- uses: ncipollo/release-action@${SHA}\n  with:\n    draft: true`,
     "- run: docker build -t x .",
     "- run: 'true # npm publish'",
     "- run: |\n    # npm publish\n    true",
@@ -253,6 +302,12 @@ test("every way to attest is seen, and none of them verifies", () => {
     [`- uses: docker/build-push-action@${SHA}\n  with:\n    push: true\n    provenance: mode=max\n    sbom: true`],
     [`- uses: docker/build-push-action@${SHA}\n  with:\n    push: true\n    provenance: false\n    sbom: true`],
     [`- uses: pypa/gh-action-pypi-publish@${SHA}`],
+    [`- uses: Actions/Attest@${SHA}`, "- run: gh release create v1"],
+    ["- run: |\n    export NPM_CONFIG_PROVENANCE=true\n    npm publish"],
+    ["- run: |\n    NPM_CONFIG_PROVENANCE=true\n    npm publish"],
+    ['- run: echo "NPM_CONFIG_PROVENANCE=true" >> "$GITHUB_ENV"', "- run: npm publish"],
+    ["- run: docker buildx bake --push --sbom=true"],
+    [`- uses: docker/build-push-action@${SHA}\n  with:\n    push: true\n    provenance: false\n    attests: type=sbom`],
   ]) {
     expect(messages(...steps), NO_VERIFY, steps.join(" / "));
   }
@@ -262,6 +317,12 @@ test("every way to attest is seen, and none of them verifies", () => {
   expect(messages("- run: npm publish\n  env:\n    NPM_CONFIG_PROVENANCE: false"), NO_ATTEST, "env off");
   expect(messages(`- uses: pypa/gh-action-pypi-publish@${SHA}\n  with:\n    attestations: false`), NO_ATTEST, "PyPI off");
   expect(messages("- run: docker buildx build --push --provenance=false -t x ."), NO_ATTEST, "BuildKit off");
+  expect(messages("- run: |\n    export NPM_CONFIG_PROVENANCE=false\n    npm publish"), NO_ATTEST, "exported off");
+  expect(messages("- run: |\n    export OTHER=true PATH=x\n    npm publish"), NO_ATTEST, "another variable");
+  expect(messages('- run: echo "OTHER=1" >> "$GITHUB_ENV"', "- run: npm publish"), NO_ATTEST, "another variable left");
+  // A setting left for later steps reaches only the steps of its own job.
+  const jobs = 'permissions: {}\non: push\njobs:\n  a:\n    steps:\n      - run: echo "NPM_CONFIG_PROVENANCE=true" >> "$GITHUB_ENV"\n  b:\n    steps:\n      - run: npm publish\n';
+  expect(findings({ [RELEASE]: jobs }).map((finding) => finding.message), NO_ATTEST, "another job");
 });
 
 test("provenance set for the job, the workflow, or the package counts", () => {
@@ -292,23 +353,120 @@ test("local actions and local workflows are read as part of the workflow", () =>
   const caller = "permissions: {}\non: push\njobs:\n  a:\n    uses: ./.github/workflows/attest.yml\n  p:\n    steps:\n      - run: gh release create v1\n";
   const called = workflow([ATTEST, VERIFY], { on: "workflow_call:" });
   assert.deepEqual(findings({ [RELEASE]: caller, ".github/workflows/attest.yml": called }), []);
+  // The repository's own root action.
+  expect(findings({ [RELEASE]: workflow(["- uses: ./"]), "action.yml": action(["- run: npm publish"]) }).map((finding) => finding.message), NO_ATTEST, "root action");
   // Two files that call each other end, and a missing one is nothing.
   const loop = { [RELEASE]: workflow(["- uses: ./.github/actions/a", "- uses: ./.github/actions/gone", "- run: npm publish"]), ".github/actions/a/action.yml": action(["- uses: ./.github/actions/a"]) };
   expect(findings(loop).map((finding) => finding.message), NO_ATTEST, "loop");
 });
 
-test("a release split across workflows is read as one", () => {
+test("workflows that are parts of one release are judged together", () => {
   const publish = ".github/workflows/publish.yml";
-  const attested = workflow([ATTEST, VERIFY]);
+  const other = ".github/workflows/other.yml";
   const paths = (files) => findings(files).map((finding) => finding.path);
+  const lone = workflow(["- run: npm publish"]);
   // Called by the workflow that attests: neither file has a finding.
   const caller = `permissions: {}\non: push\njobs:\n  a:\n    steps:\n      ${ATTEST}\n      ${VERIFY}\n  p:\n    uses: ./${publish}\n`;
   assert.deepEqual(paths({ [RELEASE]: caller, [publish]: workflow(["- run: npm publish"], { on: "workflow_call:" }) }), []);
-  // Started by the release, or by the run, of an attested workflow.
-  assert.deepEqual(paths({ [RELEASE]: attested, [publish]: workflow(["- run: npm publish"], { on: "release:\n    types: [published]" }) }), []);
-  assert.deepEqual(paths({ [RELEASE]: attested, [publish]: workflow(["- run: npm publish"], { on: "workflow_run:\n    workflows: [Release]" }) }), []);
+  // Started by the GitHub release that an attested workflow made.
+  const releasing = workflow([ATTEST, VERIFY, "- run: gh release create v1"], { head: "name: Release" });
+  const onRelease = workflow(["- run: npm publish"], { on: "release:\n    types: [published]" });
+  assert.deepEqual(paths({ [RELEASE]: releasing, [publish]: onRelease }), []);
+  // Started by the run of an attested workflow, named by its name or its path.
+  for (const name of ["Release", RELEASE]) {
+    assert.deepEqual(paths({ [RELEASE]: releasing, [publish]: workflow(["- run: npm publish"], { on: `workflow_run:\n    workflows: [${name}]` }) }), [], name);
+  }
+  assert.deepEqual(paths({ [RELEASE]: workflow([ATTEST, VERIFY]), [publish]: workflow(["- run: npm publish"], { on: "workflow_run:\n    workflows: release.yml" }) }), [publish]);
+  // The verification may be the part that the release starts.
+  const attestOnly = workflow([ATTEST, "- run: gh release create v1"]);
+  assert.deepEqual(paths({ [RELEASE]: attestOnly, [other]: workflow([VERIFY], { on: "release:\n    types: [published]" }) }), []);
+  assert.deepEqual(paths({ [RELEASE]: attestOnly }), [RELEASE]);
+  // A chain: one calls a second, whose release starts a third.
+  const chain = { [RELEASE]: `permissions: {}\non: push\njobs:\n  r:\n    uses: ./${other}\n`, [other]: workflow([ATTEST, VERIFY, "- run: gh release create v1"], { on: "workflow_call:" }), [publish]: onRelease };
+  assert.deepEqual(paths(chain), []);
+  // A workflow that has nothing to do with the release clears nothing.
+  const unrelated = workflow(["- run: cosign verify gcr.io/distroless/base", ATTEST], { on: "pull_request:" });
+  assert.deepEqual(paths({ [publish]: onRelease, [other]: unrelated }), [publish]);
+  assert.deepEqual(paths({ [RELEASE]: workflow([ATTEST, VERIFY]), [publish]: onRelease }), [publish]);
   // A publishing workflow that starts by itself stands alone.
-  assert.deepEqual(paths({ [RELEASE]: attested, [publish]: workflow(["- run: npm publish"]) }), [publish]);
+  assert.deepEqual(paths({ [RELEASE]: releasing, [publish]: lone }), [publish]);
+});
+
+test("a workflow that only other repositories call is left to its caller", () => {
+  const reusable = (on) => findings({ [RELEASE]: workflow(["- run: npm publish"], { on }) }).length;
+  assert.equal(reusable("workflow_call:"), 0);
+  assert.equal(reusable("workflow_call:\n  workflow_dispatch:"), 0);
+  // One that also starts by itself is judged.
+  assert.equal(reusable("workflow_call:\n  push:"), 1);
+});
+
+test("a package.json that cannot be read does not stop the audit", () => {
+  const files = { [RELEASE]: workflow(["- run: npm publish"]), "tpl/package.json": '{ "name": "{{ n }}", }}', "empty/package.json": "" };
+  expect(findings(files).map((finding) => finding.message), NO_ATTEST, "bad package.json");
+});
+
+test("YAML: anchors, aliases, merges, and values on the line after the key", () => {
+  const doc = parseYaml(
+    [
+      "base: &base",
+      "  a: 1",
+      "  b: 2",
+      "copy: *base # the same",
+      "merged:",
+      "  b: 3",
+      "  <<: *base",
+      "  c: 4",
+      "both:",
+      "  <<: [*base, {d: 5}]",
+      "steps: &s",
+      "  - &first",
+      "    run: one",
+      "  - &second run: two",
+      "again: *s",
+      "one: *first",
+      "two: *second",
+      "name: &n value",
+      "same: *n",
+      "missing: *nothing",
+      "run:",
+      "  npm publish",
+      "  --provenance",
+      "matrix:",
+      "  os: [",
+      "    a, # first",
+      "    b",
+      "  ]",
+      "  map: {",
+      "    k: v",
+      "  }",
+      "quoted:",
+      '  "on the next line"',
+      "items:",
+      "  -",
+      "  - b",
+      "last:",
+    ].join("\n"),
+  );
+  assert.deepEqual(doc.copy, { a: "1", b: "2" });
+  assert.deepEqual(doc.merged, { b: "3", a: "1", c: "4" });
+  assert.deepEqual(doc.both, { a: "1", b: "2", d: "5" });
+  assert.deepEqual(doc.again, [{ run: "one" }, { run: "two" }]);
+  assert.deepEqual(doc.one, { run: "one" });
+  assert.deepEqual(doc.two, { run: "two" });
+  assert.equal(doc.same, "value");
+  assert.equal(doc.missing, null);
+  assert.equal(doc.run, "npm publish --provenance");
+  assert.deepEqual(doc.matrix, { os: ["a", "b"], map: { k: "v" } });
+  assert.equal(doc.quoted, "on the next line");
+  assert.deepEqual(doc.items, [null, "b"]);
+  assert.equal(doc.last, null);
+});
+
+test("steps written with an anchor, or after a multi-line list, are read", () => {
+  const anchored = "permissions: {}\non: push\njobs:\n  a:\n    steps: &s\n      - run: npm publish\n  b:\n    steps: *s\n";
+  expect(findings({ [RELEASE]: anchored }).map((finding) => finding.message), NO_ATTEST, "anchor");
+  const matrix = "permissions: {}\non: push\njobs:\n  a:\n    strategy:\n      matrix:\n        os: [\n          a,\n          b\n        ]\n    steps:\n      - run:\n          npm publish\n";
+  expect(findings({ [RELEASE]: matrix }).map((finding) => finding.message), NO_ATTEST, "multi-line list");
 });
 
 test("triggers are read in each form YAML allows", () => {
@@ -326,14 +484,14 @@ test("a workflow that cannot be read is left alone", () => {
   assert.deepEqual(findings({ [RELEASE]: "permissions: {}\njobs:\n    stray\n  p: gh release create v1\n" }), []);
   // Shapes that hold no steps hold no facts.
   for (const text of ["- a\n", "jobs: none\n", "jobs:\n  a: text\n", "jobs:\n  a:\n    steps: none\n", "jobs:\n  a:\n    steps:\n      - text\n      - run:\n          nested: true\n", "runs:\n  steps: none\n"]) {
-    assert.deepEqual({ ...releaseFacts("w.yml", () => text), triggers: [] }, { publishes: false, attests: false, verifies: false, npm: false, triggers: [] }, text);
+    assert.deepEqual(releaseFacts("w.yml", () => text), { publishes: false, attests: false, verifies: false, npm: false, releases: false, name: "w.yml", triggers: [], runsAfter: [], calls: [] }, text);
   }
 });
 
 test("an action's inputs written on one line are read", () => {
   expect(messages(`- uses: docker/build-push-action@${SHA}\n  with: { push: true, provenance: false }`), NO_ATTEST, "flow inputs");
   expect(messages(`- uses: docker/build-push-action@${SHA}\n  with: { push: false }`), [], "flow, no push");
-  assert.deepEqual(stepsOf(parseYaml("jobs:\n  a:\n    steps:\n      - {uses: x@1, with: {a: b}}\n")), [{ uses: "x@1", with: { a: "b" }, env: {} }]);
+  assert.deepEqual(stepsOf(parseYaml("jobs:\n  a:\n    steps:\n      - {uses: x@1, with: {a: b}}\n")), [{ uses: "x@1", with: { a: "b" }, env: {}, job: "a" }]);
 });
 
 test("every workflow of this repository, and every workflow template, is read whole", () => {
@@ -354,10 +512,11 @@ test("every workflow of this repository, and every workflow template, is read wh
 });
 
 test("a command with nothing to run is nothing", () => {
-  assert.deepEqual(commandFacts([]), { publishes: false, attests: false, verifies: false, npm: false });
-  assert.deepEqual(commandFacts(["FOO=1"]), { publishes: false, attests: false, verifies: false, npm: false });
-  assert.deepEqual(commandFacts(["cosign"]), { publishes: false, attests: false, verifies: false, npm: false });
-  assert.deepEqual(commandFacts(["gh", "release"]), { publishes: false, attests: false, verifies: false, npm: false });
+  const NOTHING = { publishes: false, attests: false, verifies: false, npm: false, releases: false };
+  assert.deepEqual(commandFacts([]), NOTHING);
+  assert.deepEqual(commandFacts(["FOO=1"]), NOTHING);
+  assert.deepEqual(commandFacts(["cosign"]), NOTHING);
+  assert.deepEqual(commandFacts(["gh", "release"]), NOTHING);
 });
 
 test("the release check is advice, and never fails the audit", () => {

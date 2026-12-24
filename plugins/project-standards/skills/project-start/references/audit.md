@@ -93,22 +93,27 @@ them. A local action or a local workflow that a step calls is read as part of
 the workflow. A comment, a name, a description, a quoted argument, an `echo`,
 a dry run, and a draft release are not a publish. It knows these:
 
-- Publishing: `gh release create`, `upload`, and `edit --draft=false`; `npm`,
-  `pnpm`, `yarn`, `cargo`, and `uv` `publish`; `twine upload`; `docker` and
-  `podman` `push`; a build with `--push`; and the release, PyPI, and image
-  actions.
+- Publishing: `gh release create`, `upload`, and an `edit` that ends a draft;
+  `publish` from `npm`, `pnpm`, `yarn`, `cargo`, `uv`, `poetry`, `hatch`,
+  `flit`, `pdm`, `lerna`, and `changeset`; `twine upload` and `maturin
+  upload`; `push` from `docker`, `podman`, `gem`, `helm`, `oras`, and `crane`;
+  an image build that pushes; `goreleaser release`; and the release, PyPI, and
+  image actions.
 - Attesting: the `actions/attest` family, the SLSA generator, `cosign sign` and
   `attest`, npm provenance by flag, by variable, or by the package's
-  `publishConfig`, BuildKit provenance and SBOM on an image, the PyPI action,
-  and the central attest and sign workflows.
+  `publishConfig`, BuildKit provenance and SBOM on an image, the PyPI action
+  under Trusted Publishing, and the central attest and sign workflows.
 - Verifying: `gh attestation verify`, `gh release verify`, `cosign verify`,
   `slsa-verifier`, `npm audit signatures`, and the central verify workflows.
 
-A workflow that another one calls or starts, or that runs on a published
-release, is judged with every other workflow, since it is one part of a
-release. The check is advice, because a release can do any of the three by
-means no reader of its workflows can see: a task runner recipe, a script file,
-a workflow or an action of another repository, or a tool not listed here. It
+Workflows are judged together when they are parts of one release: one calls
+the other, the run of one starts the other, or one makes the GitHub release
+whose publication starts the other. A workflow that only other repositories
+call gets no finding, since its caller is not here to read.
+
+The check is advice, because a release can do any of the three by means no
+reader of its workflows can see: a task runner recipe, a script file, a
+workflow or an action of another repository, or a tool not listed here. It
 does not check what is attested, whether each gate's verdict is among it,
 whether verification reads the verdict, or whether verification comes before
 publishing. A workflow it cannot read as YAML gets no finding.

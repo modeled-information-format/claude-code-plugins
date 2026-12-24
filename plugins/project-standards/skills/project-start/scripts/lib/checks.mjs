@@ -513,20 +513,40 @@ const checks = [
     // workflows can see, such as a task runner or another repository's workflow.
     level: "advice",
     run: (repo) => {
-      const facts = new Map(workflows(repo).map((path) => [path, releaseFacts(path, (file) => repo.read(file))]));
+      const facts = new Map(
+        workflows(repo)
+          .map((path) => [path, releaseFacts(path, (file) => repo.read(file))])
+          .filter(([, found]) => found !== null),
+      );
       // A package can turn npm's provenance on for every publish.
-      const packageProvenance = repo.match(/(^|\/)package\.json$/).some((path) => parseJsonc(repo.read(path))?.publishConfig?.provenance === true);
+      const packageProvenance = repo.match(/(^|\/)package\.json$/).some((path) => {
+        try {
+          return parseJsonc(repo.read(path))?.publishConfig?.provenance === true;
+        } catch {
+          return false;
+        }
+      });
+      // Two workflows are parts of one release when one calls the other, when
+      // the run of one starts the other, or when one makes the GitHub release
+      // whose publication starts the other.
+      const linked = ([pathA, a], [pathB, b]) =>
+        a.calls.includes(pathB) || a.runsAfter.includes(b.name) || a.runsAfter.includes(pathB) || (a.releases && b.triggers.includes("release"));
+      const release = (path) => {
+        const parts = new Map([[path, facts.get(path)]]);
+        for (const part of parts) for (const other of facts) if (!parts.has(other[0]) && (linked(part, other) || linked(other, part))) parts.set(...other);
+        return [...parts.values()];
+      };
       return [...facts].flatMap(([path, own]) => {
-        if (own === null || !own.publishes) return [];
-        // A workflow that another one calls or starts, or that runs on a
-        // release another one made, is one part of a release: read them all.
-        const part = own.triggers.some((trigger) => ["workflow_call", "workflow_run", "release"].includes(trigger));
-        const others = part ? [...facts.values()].filter((other) => other !== null) : [];
-        const attests = own.attests || (own.npm && packageProvenance) || others.some((other) => other.attests);
-        const verifies = own.verifies || others.some((other) => other.verifies);
+        if (!own.publishes) return [];
+        const parts = release(path);
+        const attests = parts.some((part) => part.attests) || (packageProvenance && parts.some((part) => part.npm));
+        const verifies = parts.some((part) => part.verifies);
+        if (attests && verifies) return [];
+        // A workflow that only other repositories call is judged with its caller, which is not here.
+        const called = own.triggers.includes("workflow_call") && own.triggers.every((trigger) => trigger === "workflow_call" || trigger === "workflow_dispatch");
+        if (called && parts.length === 1) return [];
         if (!attests) return [{ path, message: "this publishes, and no attestation step is visible; attest every file, then verify, then publish" }];
-        if (!verifies) return [{ path, message: "this attests, and no verification step is visible; verify every attestation in a job that publishing needs" }];
-        return [];
+        return [{ path, message: "this attests, and no verification step is visible; verify every attestation in a job that publishing needs" }];
       });
     },
   },

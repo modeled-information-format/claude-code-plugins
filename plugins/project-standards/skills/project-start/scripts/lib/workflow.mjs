@@ -4,9 +4,9 @@
 // name, a description, or a quoted argument is not taken for a command.
 //
 // The YAML reader covers what workflows use: block and flow mappings and
-// sequences, block scalars, quoted and plain scalars, and comments. Every
-// scalar is read as text. It needs no package. An anchor, an alias, and a tag
-// are not resolved; workflows do not use them for steps.
+// sequences, anchors and aliases, block scalars, quoted and plain scalars, and
+// comments. Every scalar is read as text, and a tag is not applied. It needs
+// no package.
 
 const KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#:"'[\]{},&*!|>%@`-][^:#]*?|-[^\s:#][^:#]*?)\s*:(?:\s+|$)/;
 const BLOCK_SCALAR = /^([|>])([+-]?\d?|\d?[+-]?)\s*(?:#.*)?$/;
@@ -41,9 +41,10 @@ function uncomment(line) {
 
 /**
  * A flow collection, `[a, b]` or `{a: b}`, as a list or a mapping. Returns
- * undefined for text that is not one, so the caller keeps the text.
+ * undefined for text that is not one, so the caller keeps the text. An alias
+ * in it is looked up in `anchors`.
  */
-function flow(text) {
+function flow(text, anchors) {
   let at = 0;
   const space = () => {
     while (at < text.length && /\s/.test(text[at])) at += 1;
@@ -87,8 +88,11 @@ function flow(text) {
       // A `${{ }}` expression is one piece, braces and all.
       if (text.startsWith("${{", at)) at = text.indexOf("}}", at) === -1 ? text.length : text.indexOf("}}", at) + 1;
       else if (text[at] === ":" ? stops.includes(":") && /^(\s|$)/.test(text.slice(at + 1)) : stops.includes(text[at])) break;
+      // A bracket cannot stand inside a plain scalar of a flow collection.
+      else if ("[]{}".includes(text[at])) throw new SyntaxError("flow");
     }
     const plain = text.slice(from, at).trim();
+    if (plain.startsWith("*")) return anchors.get(plain.slice(1)) ?? null;
     return plain === "" || plain === "~" || plain === "null" ? null : plain;
   }
   try {
@@ -128,23 +132,57 @@ export function parseYaml(text) {
     return kept.reduce((folded, line, index) => folded + (index === 0 ? "" : plain(line) && plain(kept[index - 1]) ? " " : "\n") + line, "");
   }
 
-  /** The value after `key:` or `- `, where `parent` is the indent of that line. */
-  function value(rest, parent) {
-    const header = BLOCK_SCALAR.exec(rest.trim());
-    if (header) return blockScalar(header[1], parent);
-    if (rest.trim() === "" || rest.trim().startsWith("#")) {
-      skipBlank();
-      if (at >= lines.length) return null;
-      const next = indentOf(lines[at]);
-      if (next > parent || (next === parent && /^\s*-(\s|$)/.test(lines[at]))) return block(next);
-      return null;
+  const anchors = new Map();
+  const NAME = "[^\\s,[\\]{}]+";
+
+  /**
+   * The value after `key:` or `- `, where `parent` is the indent of that line.
+   * Under a key, a sequence may sit at the key's own indent.
+   */
+  function value(rest, parent, underKey) {
+    const text = rest.trim();
+    const anchor = new RegExp(`^&(${NAME})(\\s+|$)`).exec(text);
+    if (anchor) {
+      const found = value(text.slice(anchor[0].length), parent, underKey);
+      anchors.set(anchor[1], found);
+      return found;
     }
-    // A scalar or a flow collection may run on over more-indented lines.
-    const parts = [rest.trim()];
+    const alias = new RegExp(`^\\*(${NAME})\\s*(#.*)?$`).exec(text);
+    if (alias) return anchors.get(alias[1]) ?? null;
+    const header = BLOCK_SCALAR.exec(text);
+    if (header) return blockScalar(header[1], parent);
+    if (text !== "" && !text.startsWith("#")) return inline(text, parent);
+    skipBlank();
+    if (at >= lines.length) return null;
+    const next = indentOf(lines[at]);
+    const line = lines[at].slice(next);
+    const item = /^-(\s|$)/.test(line);
+    if (next === parent && item && underKey) return block(next);
+    if (next <= parent) return null;
+    if (item || KEY.test(line)) return block(next);
+    // A scalar or a flow collection that starts on the line after its key.
+    at += 1;
+    return inline(line.trim(), parent);
+  }
+
+  /** A scalar or a flow collection, which may run on over more-indented lines. */
+  function inline(first, parent) {
+    const parts = [first];
     while (at < lines.length && lines[at].trim() !== "" && indentOf(lines[at]) > parent) parts.push(lines[at++].trim());
-    if (/^["']/.test(parts[0])) return scalar(parts.join(" "));
-    const text = parts.map(uncomment).filter(Boolean).join(" ");
-    return /^[[{]/.test(text) ? flow(text) ?? text : text;
+    if (/^["']/.test(first)) return scalar(parts.join(" "));
+    let text = parts.map(uncomment).filter(Boolean).join(" ");
+    if (!/^[[{]/.test(text)) return text;
+    // A flow collection ends where its brackets close, at whatever indent.
+    const from = at;
+    const whole = text;
+    let found = flow(text, anchors);
+    while (found === undefined && at < lines.length) {
+      text += ` ${uncomment(lines[at++])}`;
+      found = flow(text, anchors);
+    }
+    if (found !== undefined) return found;
+    at = from;
+    return whole;
   }
 
   function mapping(indent) {
@@ -154,7 +192,11 @@ export function parseYaml(text) {
       const key = KEY.exec(line);
       if (!key) break;
       at += 1;
-      result[scalar(key[1])] = value(line.slice(key[0].length), indent);
+      const name = scalar(key[1]);
+      const found = value(line.slice(key[0].length), indent, true);
+      // `<<` merges the keys of the mapping, or mappings, it is given.
+      if (name === "<<") for (const merged of [found].flat()) for (const [k, v] of Object.entries(asMap(merged))) result[k] ??= v;
+      else result[name] = found;
     }
     return result;
   }
@@ -162,7 +204,10 @@ export function parseYaml(text) {
   function sequence(indent) {
     const result = [];
     for (skipBlank(); at < lines.length && indentOf(lines[at]) === indent && /^-(\s|$)/.test(lines[at].slice(indent)); skipBlank()) {
-      const rest = lines[at].slice(indent + 1);
+      let rest = lines[at].slice(indent + 1);
+      // `- &name key: value` names the mapping that the item starts.
+      const anchor = new RegExp(`^(\\s*)&(${NAME})\\s+(?=\\S)`).exec(rest);
+      if (anchor) rest = " ".repeat(anchor[0].length) + rest.slice(anchor[0].length);
       const inner = rest.search(/\S/);
       if (inner !== -1 && KEY.test(rest.slice(inner))) {
         // `- key: value` starts a mapping whose keys line up with `key`.
@@ -170,8 +215,9 @@ export function parseYaml(text) {
         result.push(mapping(indent + 1 + inner));
       } else {
         at += 1;
-        result.push(value(rest, indent));
+        result.push(value(rest, indent, false));
       }
+      if (anchor) anchors.set(anchor[2], result.at(-1));
     }
     return result;
   }
@@ -214,18 +260,26 @@ export function shellCommands(script) {
     if (char === "'" || char === '"') {
       const close = char === "'" ? text.indexOf("'", at + 1) : closingQuote(text, at + 1);
       const end = close === -1 ? text.length : close;
-      word = (word ?? "") + text.slice(at + 1, end).replace(char === '"' ? /\\(["\\$`])/g : /$^/, "$1");
+      const inside = text.slice(at + 1, end);
+      // Double quotes keep a backslash except before these four characters.
+      word = (word ?? "") + (char === '"' ? inside.replace(/\\(["\\$`])/g, "$1") : inside);
       at = end;
     } else if (char === "\\" && at + 1 < text.length) {
       word = (word ?? "") + text[(at += 1)];
     } else if (char === "#" && word === null) {
       while (at + 1 < text.length && text[at + 1] !== "\n") at += 1;
+    } else if (text.startsWith("$((", at)) {
+      // Arithmetic: `<<` in it is a shift, and it ends at `))`.
+      const end = text.indexOf("))", at);
+      const stop = end === -1 ? text.length : end + 2;
+      word = (word ?? "") + text.slice(at, stop);
+      at = stop - 1;
     } else if (text.startsWith("<<<", at)) {
       // A here-string: the word after it is an argument, not a body.
       word = (word ?? "") + "<<<";
       at += 2;
     } else if (char === "<" && text[at + 1] === "<") {
-      const tag = /^<<-?\s*(["']?)([A-Za-z_][\w-]*)\1/.exec(text.slice(at));
+      const tag = /^<<-?\s*\\?(["']?)([A-Za-z_][\w-]*)\1/.exec(text.slice(at));
       if (tag) {
         heredocs.push(tag[2]);
         at += tag[0].length - 1;
@@ -258,103 +312,190 @@ function closingQuote(text, from) {
   return -1;
 }
 
-/** Words that may stand before the tool a command runs. */
-const BEFORE_TOOL = new Set(["sudo", "env", "time", "command", "exec", "nohup", "npx", "pipx", "if", "then", "else", "elif", "do", "while", "until", "!", "{"]);
-const REGISTRY_TOOLS = { npm: "publish", pnpm: "publish", yarn: "publish", cargo: "publish", uv: "publish", twine: "upload" };
-/** Subcommands that take a name, so `publish` after one is a name and not the verb. */
-const OTHER_VERBS = new Set(["run", "run-script", "exec", "help", "install", "i", "add", "remove", "ci", "test", "view", "info", "search", "audit"]);
+const asMap = (value) => (value !== null && typeof value === "object" && !Array.isArray(value) ? value : {});
+const asList = (value) => (Array.isArray(value) ? value : []);
 const off = (value) => value === undefined || value === null || /^(false|no|off|0|)$/i.test(String(value).trim());
-const flag = (words, name) => words.some((word) => word === name || (word.startsWith(`${name}=`) && !off(word.slice(name.length + 1))));
-const after = (list, word) => (list.includes(word) ? list[list.indexOf(word) + 1] ?? "" : "");
 
-/** What one shell command does about a release. */
-export function commandFacts(all) {
+/** Shell words that stand before a command and are not one. */
+const KEYWORDS = new Set(["if", "then", "else", "elif", "do", "while", "until", "!", "{", "time", "command", "exec", "nohup", "builtin"]);
+/**
+ * Programs that run another command: the options of each that take a value,
+ * and how many words of its own come before the command.
+ */
+const WRAPPERS = {
+  sudo: { valued: ["-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "--user", "--group"], own: 0 },
+  env: { valued: ["-u", "-C", "-S", "--unset", "--chdir"], own: 0 },
+  timeout: { valued: ["-s", "-k", "--signal", "--kill-after"], own: 1 },
+  xargs: { valued: ["-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a"], own: 0 },
+  nice: { valued: ["-n", "--adjustment"], own: 0 },
+  npx: { valued: ["-p", "--package"], own: 0 },
+  pipx: { valued: [], own: 1 },
+};
+/** For each tool, the options that take a value, so that the value is not read as a subcommand. */
+const VALUED = {
+  npm: ["--workspace", "-w", "--prefix", "-C", "--userconfig", "--registry", "--tag", "--otp", "--access", "--loglevel", "--cache"],
+  pnpm: ["--filter", "-F", "--dir", "-C", "--workspace-dir", "--tag", "--registry", "--access", "--otp", "--loglevel"],
+  yarn: ["--cwd", "--tag", "--registry", "--access", "--otp", "--new-version"],
+  cargo: ["--config", "-C", "-Z", "--color", "--manifest-path", "--registry", "--index", "--token", "-p", "--package", "--features", "-F", "--target", "--target-dir", "-j", "--jobs", "--exclude"],
+  uv: ["--directory", "--project", "--config-file", "--cache-dir", "--color", "--python", "-p"],
+  gh: ["-R", "--repo", "--hostname"],
+  docker: ["--config", "-c", "--context", "-H", "--host", "-l", "--log-level", "-f", "--file", "-p", "--project-name", "--profile", "--env-file", "--builder", "-t", "--tag", "--label", "--build-arg", "--platform", "--target", "--cache-from", "--cache-to", "--secret", "--ssh", "-o", "--output"],
+};
+VALUED.podman = VALUED.docker;
+/** Other tools that publish with one subcommand. */
+const PUBLISH_VERBS = { twine: ["upload"], poetry: ["publish"], hatch: ["publish"], flit: ["publish"], pdm: ["publish"], maturin: ["publish", "upload"], lerna: ["publish"], changeset: ["publish"], gem: ["push"], helm: ["push"], oras: ["push"], crane: ["push"], goreleaser: ["release"] };
+
+/**
+ * How an option is set in a command: undefined when it is absent, and else its
+ * value, where `--name`, `--name=value`, and `--name true|false` are all read.
+ */
+function setting(words, name) {
+  for (const [index, word] of words.entries()) {
+    if (word === name) return /^(true|false)$/i.test(words[index + 1] ?? "") ? words[index + 1] : "true";
+    if (word.startsWith(`${name}=`)) return word.slice(name.length + 1);
+  }
+  return undefined;
+}
+const on = (words, name) => !off(setting(words, name));
+
+/** The words of a command that are neither options nor the values of options. */
+function positionals(words, valued) {
+  const found = [];
+  for (let at = 1; at < words.length; at += 1) {
+    if (valued.includes(words[at])) at += 1;
+    else if (!/^[-+]/.test(words[at])) found.push(words[at]);
+  }
+  return found;
+}
+
+/** A command without the words that stand before its tool, and the variables set for it. */
+function unwrap(all) {
   const assignments = [];
   let words = [...all];
-  while (words.length > 0 && (BEFORE_TOOL.has(words[0]) || words[0].startsWith("-") || /^[A-Za-z_]\w*=/.test(words[0]))) {
-    if (words[0].includes("=")) assignments.push(words[0]);
-    words = words.slice(1);
+  for (;;) {
+    const name = (words[0] ?? "").split("/").at(-1);
+    if (/^[A-Za-z_]\w*=/.test(words[0] ?? "")) assignments.push(words.shift());
+    else if (KEYWORDS.has(name)) words.shift();
+    else if (Object.hasOwn(WRAPPERS, name)) {
+      words.shift();
+      while ((words[0] ?? "").startsWith("-")) words.splice(0, WRAPPERS[name].valued.includes(words[0]) ? 2 : 1);
+      words.splice(0, WRAPPERS[name].own);
+    } else break;
   }
   // `python -m twine upload` runs twine.
   if (/^python[\d.]*$/.test(words[0] ?? "") && words[1] === "-m") words = words.slice(2);
-  const tool = (words[0] ?? "").split("/").at(-1);
-  const facts = { publishes: false, attests: false, verifies: false, npm: false };
-  const sub = words.slice(1).filter((word) => !word.startsWith("-"));
+  return { words, assignments };
+}
 
-  if (tool in REGISTRY_TOOLS && sub.includes(REGISTRY_TOOLS[tool]) && !OTHER_VERBS.has(sub[0])) {
-    const dry = flag(words, "--dry-run") || (tool === "cargo" && words.includes("-n"));
-    facts.publishes = !dry;
-    facts.npm = !dry && tool !== "cargo" && tool !== "uv" && tool !== "twine";
-    facts.attests = !dry && (flag(words, "--provenance") || assignments.some((entry) => /^NPM_CONFIG_PROVENANCE=/i.test(entry) && !off(entry.split("=")[1])));
+/** What one shell command does about a release. */
+export function commandFacts(all) {
+  const { words, assignments } = unwrap(all);
+  const tool = (words[0] ?? "").split("/").at(-1);
+  const facts = { publishes: false, attests: false, verifies: false, npm: false, releases: false };
+  const pos = positionals(words, VALUED[tool] ?? []);
+  const dry = on(words, "--dry-run");
+
+  if (tool === "npm" || tool === "pnpm" || tool === "yarn") {
+    // `yarn npm publish` and `yarn workspace <name> npm publish` are Yarn's forms.
+    const verb = tool === "yarn" ? pos.slice(pos[0] === "workspace" ? 2 : 0).filter((word) => word !== "npm")[0] : pos[0];
+    if (verb === "publish") {
+      facts.publishes = facts.npm = !dry;
+      facts.attests = !dry && (on(words, "--provenance") || assignments.some((entry) => /^NPM_CONFIG_PROVENANCE=/i.test(entry) && !off(entry.split("=")[1])));
+    }
+    if (tool === "npm" && pos[0] === "audit" && pos[1] === "signatures") facts.verifies = true;
   }
-  if (tool === "npm" && sub[0] === "audit" && sub[1] === "signatures") facts.verifies = true;
-  if (tool === "gh") {
-    const verb = after(sub, "release");
+  if (tool === "cargo" && pos[0] === "publish") facts.publishes = !dry && !words.includes("-n");
+  if (tool === "uv" && pos[0] === "publish") facts.publishes = !dry;
+  if (Object.hasOwn(PUBLISH_VERBS, tool) && PUBLISH_VERBS[tool].includes(pos[0])) facts.publishes = !dry && !on(words, "--snapshot") && !on(words, "--skip-publish");
+  if (tool === "gh" && pos[0] === "release") {
+    facts.releases = ["create", "edit", "upload"].includes(pos[1]);
     // A draft is not public until an edit says so.
-    if ((verb === "create" && !flag(words, "--draft")) || verb === "upload") facts.publishes = true;
-    if (verb === "edit" && words.includes("--draft=false")) facts.publishes = true;
-    if (verb === "verify" || verb === "verify-asset" || after(sub, "attestation") === "verify") facts.verifies = true;
+    if (pos[1] === "create") facts.publishes = !on(words, "--draft") && !words.includes("-d");
+    if (pos[1] === "upload") facts.publishes = true;
+    if (pos[1] === "edit") facts.publishes = setting(words, "--draft") !== undefined && !on(words, "--draft");
+    if (pos[1] === "verify" || pos[1] === "verify-asset") facts.verifies = true;
   }
+  if (tool === "gh" && pos[0] === "attestation" && pos[1] === "verify") facts.verifies = true;
   if (tool === "docker" || tool === "podman") {
-    const build = sub[0] === "build" || (sub[0] === "buildx" && sub[1] === "build");
-    const pushes = flag(words, "--push") || words.some((word) => /type=registry|push=true/.test(word));
-    if (sub[0] === "push" || (sub[0] === "image" && sub[1] === "push") || (build && pushes)) facts.publishes = true;
-    if (build && (flag(words, "--provenance") || flag(words, "--sbom") || flag(words, "--attest"))) facts.attests = true;
+    const verb = pos.filter((word, index) => !(index < 2 && ["compose", "image", "manifest", "buildx"].includes(word)))[0];
+    const build = verb === "build" || verb === "bake";
+    const outputs = words.flatMap((word, index) => (word === "-o" || word === "--output" ? [words[index + 1] ?? ""] : word.startsWith("--output=") ? [word] : []));
+    facts.publishes = verb === "push" || (build && (on(words, "--push") || outputs.some((output) => /type=registry|push=true/.test(output))));
+    facts.attests = build && (on(words, "--provenance") || on(words, "--sbom") || setting(words, "--attest") !== undefined);
   }
   if (tool === "cosign") {
-    if (/^(sign|sign-blob|attest|attest-blob)$/.test(sub[0] ?? "")) facts.attests = true;
-    if (/^verify/.test(sub[0] ?? "")) facts.verifies = true;
+    facts.attests = /^(sign|sign-blob|attest|attest-blob)$/.test(pos[0] ?? "");
+    facts.verifies = /^verify/.test(pos[0] ?? "");
   }
   if (tool === "slsa-verifier") facts.verifies = true;
   return facts;
 }
 
-const PUBLISH_ACTIONS = /^(softprops\/action-gh-release|ncipollo\/release-action|pypa\/gh-action-pypi-publish)@/;
-const IMAGE_ACTION = /^docker\/build-push-action@/;
+// GitHub reads the owner and the name of an action without regard to case.
+const RELEASE_ACTIONS = /^(softprops\/action-gh-release|ncipollo\/release-action)@/i;
+const PYPI_ACTION = /^pypa\/gh-action-pypi-publish@/i;
+const IMAGE_ACTIONS = /^docker\/(build-push-action|bake-action)@/i;
 const ATTEST_ACTIONS =
-  /^actions\/attest[\w-]*@|^slsa-framework\/slsa-github-generator\/|^sigstore\/gh-action-sigstore-python@|\/(sign-and-attest|attest-release|reusable-attest-scan|reusable-cosign-sign)\.ya?ml@/;
-const VERIFY_ACTIONS = /\/(verify-attestation|reusable-verify-gates)\.ya?ml@/;
+  /^actions\/attest[\w-]*@|^slsa-framework\/slsa-github-generator\/|^sigstore\/gh-action-sigstore-python@|\/(sign-and-attest|attest-release|reusable-attest-scan|reusable-cosign-sign)\.ya?ml@/i;
+const VERIFY_ACTIONS = /\/(verify-attestation|reusable-verify-gates)\.ya?ml@/i;
+const PROVENANCE = /^NPM_CONFIG_PROVENANCE$/i;
 
-const asMap = (value) => (value !== null && typeof value === "object" && !Array.isArray(value) ? value : {});
-const asList = (value) => (Array.isArray(value) ? value : []);
-
-/** Every step of a workflow or a composite action, with the `env` that reaches it. */
+/** Every step of a workflow or a composite action, with its job and the `env` that reaches it. */
 export function stepsOf(doc) {
   const steps = [];
   const top = asMap(asMap(doc).env);
-  for (const job of Object.values(asMap(asMap(doc).jobs))) {
+  const step = (found, job, env) => ({ ...asMap(found), with: asMap(asMap(found).with), env: { ...env, ...asMap(asMap(found).env) }, job });
+  for (const [name, job] of Object.entries(asMap(asMap(doc).jobs))) {
     const env = { ...top, ...asMap(asMap(job).env) };
-    if (typeof asMap(job).uses === "string") steps.push({ uses: job.uses, with: asMap(job.with), env });
-    for (const step of asList(asMap(job).steps)) steps.push({ ...asMap(step), with: asMap(asMap(step).with), env: { ...env, ...asMap(asMap(step).env) } });
+    if (typeof asMap(job).uses === "string") steps.push({ uses: job.uses, with: asMap(job.with), env, job: name });
+    for (const found of asList(asMap(job).steps)) steps.push(step(found, name, env));
   }
-  for (const step of asList(asMap(asMap(doc).runs).steps)) steps.push({ ...asMap(step), with: asMap(asMap(step).with), env: { ...top, ...asMap(asMap(step).env) } });
+  for (const found of asList(asMap(asMap(doc).runs).steps)) steps.push(step(found, "", top));
   return steps;
 }
 
-/** What one step does about a release, and the local file it calls, if any. */
+/**
+ * What one step does about a release, the local file it calls, if any, and
+ * the npm provenance setting it leaves for the steps after it, if any.
+ */
 function stepFacts(step) {
-  const facts = { publishes: false, attests: false, verifies: false, npm: false, local: null };
+  const facts = { publishes: false, attests: false, verifies: false, npm: false, releases: false, local: null, leaves: undefined };
   const uses = typeof step.uses === "string" ? step.uses.trim() : "";
   if (uses.startsWith("./")) facts.local = uses.slice(2).replace(/\/+$/, "");
-  if (PUBLISH_ACTIONS.test(uses)) facts.publishes = true;
-  if (IMAGE_ACTION.test(uses)) {
-    // The action pushes when `push` is anything but off, and BuildKit attests
-    // provenance by default for a pushed image unless it is turned off.
-    facts.publishes = !off(step.with.push);
-    facts.attests = facts.publishes && (!off(step.with.sbom) || step.with.provenance === undefined || !off(step.with.provenance));
+  if (RELEASE_ACTIONS.test(uses)) {
+    facts.releases = true;
+    facts.publishes = off(step.with.draft);
   }
-  // The PyPI action attests what it uploads unless told not to.
-  if (/^pypa\/gh-action-pypi-publish@/.test(uses) && (step.with.attestations === undefined || !off(step.with.attestations))) facts.attests = true;
+  if (PYPI_ACTION.test(uses)) {
+    facts.publishes = true;
+    // It attests what it uploads under Trusted Publishing, so not with a token.
+    facts.attests = (step.with.attestations === undefined || !off(step.with.attestations)) && step.with.password === undefined && step.with.user === undefined;
+  }
+  if (IMAGE_ACTIONS.test(uses)) {
+    // The action pushes when `push` is anything but off, or an output is the
+    // registry. BuildKit attests provenance for a pushed image unless told not to.
+    facts.publishes = !off(step.with.push) || /type=registry|push=true/.test(String(step.with.outputs ?? ""));
+    facts.attests = facts.publishes && (!off(step.with.sbom) || !off(step.with.attests) || step.with.provenance === undefined || !off(step.with.provenance));
+  }
   if (ATTEST_ACTIONS.test(uses)) facts.attests = true;
   if (VERIFY_ACTIONS.test(uses)) facts.verifies = true;
   if (typeof step.run === "string") {
-    const provenance = Object.entries(step.env).some(([name, value]) => /^NPM_CONFIG_PROVENANCE$/i.test(name) && !off(value));
+    // npm reads its provenance setting from the environment of the command.
+    let provenance = Object.entries(step.env).find(([name]) => PROVENANCE.test(name))?.[1];
     for (const words of shellCommands(step.run)) {
+      const set = (words[0] === "export" ? words.slice(1) : words).map((word) => /^(\w+)=(.*)$/.exec(word));
+      if (set.every(Boolean)) for (const [, name, value] of set) if (PROVENANCE.test(name)) provenance = value;
+      if (/^(echo|printf)$/.test(words[0]) && words.some((word) => word.includes("GITHUB_ENV"))) {
+        const written = words.map((word) => /^NPM_CONFIG_PROVENANCE=([^\\\s]*)/i.exec(word)).find(Boolean);
+        if (written) facts.leaves = written[1];
+        continue;
+      }
       const found = commandFacts(words);
       facts.publishes ||= found.publishes;
-      facts.attests ||= found.attests || (found.publishes && provenance);
+      facts.attests ||= found.attests || (found.npm && !off(provenance));
       facts.verifies ||= found.verifies;
       facts.npm ||= found.npm;
+      facts.releases ||= found.releases;
     }
   }
   return facts;
@@ -364,11 +505,13 @@ function stepFacts(step) {
  * What a workflow does about a release, with every local action and local
  * workflow it calls read as part of it. `read` returns a file's text, or an
  * empty string. `npm` says an npm-family tool publishes, since a package's
- * own settings can turn provenance on. Returns null when the workflow cannot
- * be read as YAML.
+ * own settings can turn provenance on. `releases` says it makes or changes a
+ * GitHub release, `calls` lists the local workflows it calls, and `runsAfter`
+ * the workflows whose run starts it. Returns null when the workflow cannot be
+ * read as YAML.
  */
 export function releaseFacts(path, read) {
-  const facts = { publishes: false, attests: false, verifies: false, npm: false, triggers: [] };
+  const facts = { publishes: false, attests: false, verifies: false, npm: false, releases: false, name: path, triggers: [], runsAfter: [], calls: [] };
   const seen = new Set();
   const visit = (file, top) => {
     if (seen.has(file)) return true;
@@ -376,18 +519,19 @@ export function releaseFacts(path, read) {
     const doc = parseYaml(read(file));
     if (doc === null) return false;
     if (top) {
-      const on = asMap(doc).on ?? asMap(doc).true;
-      facts.triggers = typeof on === "string" ? on.replace(/[[\],]/g, " ").split(/\s+/).filter(Boolean) : Array.isArray(on) ? on.map(String) : Object.keys(asMap(on));
+      const trigger = asMap(doc).on;
+      facts.triggers = typeof trigger === "string" ? [trigger] : Array.isArray(trigger) ? trigger.map(String) : Object.keys(asMap(trigger));
+      facts.runsAfter = [asMap(asMap(trigger).workflow_run).workflows ?? []].flat().map(String);
+      if (typeof asMap(doc).name === "string") facts.name = doc.name;
     }
+    const left = new Map();
     for (const step of stepsOf(doc)) {
-      const found = stepFacts(step);
-      facts.publishes ||= found.publishes;
-      facts.attests ||= found.attests;
-      facts.verifies ||= found.verifies;
-      facts.npm ||= found.npm;
+      const found = stepFacts(left.has(step.job) ? { ...step, env: { ...step.env, NPM_CONFIG_PROVENANCE: left.get(step.job) } } : step);
+      if (found.leaves !== undefined) left.set(step.job, found.leaves);
+      for (const fact of ["publishes", "attests", "verifies", "npm", "releases"]) facts[fact] ||= found[fact];
       if (found.local === null) continue;
-      const target = /\.ya?ml$/.test(found.local) ? [found.local] : [`${found.local}/action.yml`, `${found.local}/action.yaml`];
-      for (const candidate of target) if (read(candidate) !== "") visit(candidate, false);
+      const targets = /\.ya?ml$/.test(found.local) ? [found.local] : ["action.yml", "action.yaml"].map((name) => (found.local === "" ? name : `${found.local}/${name}`));
+      for (const target of targets) if (read(target) !== "" && visit(target, false) && /\.ya?ml$/.test(found.local)) facts.calls.push(target);
     }
     return true;
   };
