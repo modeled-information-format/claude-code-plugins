@@ -118,12 +118,16 @@ test("samples are not the project: test data, a plugin's eval data, and a skill'
   const broken = "#!/bin/bash\necho no strict mode\n";
   const root = folder("samples", {
     ...goodFiles(),
-    "fixtures/broken/build.sh": broken,
+    "tests/fixtures/broken/build.sh": broken,
+    "crates/a/tests/data/fixtures/x.sh": broken,
+    "src/__fixtures__/x.sh": broken,
     "tests/fixtures/app/tsconfig.json": '{ "compilerOptions": { "strict": false } }',
     "plugins/p/.claude-plugin/plugin.json": "{}",
     "plugins/p/evals/case/files/src/tideTable.ts": "",
     "plugins/p/evals/case/files/build.sh": broken,
+    "plugins/p/skills/docker/SKILL.md": "---\nname: docker\ndescription: x\n---\n",
     "plugins/p/skills/docker/assets/Dockerfile": "FROM scratch\n",
+    "skills/shell/SKILL.md": "---\nname: shell\ndescription: x\n---\n",
     "skills/shell/assets/script.sh": broken,
     "testdata/pyproject.toml": "",
   });
@@ -131,6 +135,17 @@ test("samples are not the project: test data, a plugin's eval data, and a skill'
   // The same script outside a sample folder is still a finding.
   writeFileSync(join(root, "scripts/broken.sh"), broken);
   assert.deepEqual(JSON.parse(run([root, "--only", "shell-"]).stdout).findings.map((finding) => finding.path), ["scripts/broken.sh"]);
+});
+
+test("a folder that is only named like a sample is the project's own code", () => {
+  const broken = "#!/bin/bash\necho no strict mode\n";
+  const root = folder("own-fixtures", {
+    ...goodFiles(),
+    "src/fixtures/schedule.sh": broken,
+    "fixtures/list.sh": broken,
+    "src/skills/archery/assets/build.sh": broken,
+  });
+  assert.deepEqual(JSON.parse(run([root, "--only", "shell-"]).stdout).findings.map((finding) => finding.path), ["fixtures/list.sh", "src/fixtures/schedule.sh", "src/skills/archery/assets/build.sh"]);
 });
 
 test("a folder named evals that is not a plugin's is the project's own code", () => {
@@ -142,8 +157,9 @@ test("an environment file is reported in a sample folder too, but not in other p
   const root = folder("sample-env", {
     ...goodFiles(),
     "tests/fixtures/app/.env.production": "X=1\n",
+    "skills/x/SKILL.md": "---\nname: x\ndescription: x\n---\n",
     "skills/x/assets/.env.local": "X=1\n",
-    "fixtures/.env.example": "X=\n",
+    "tests/fixtures/.env.example": "X=\n",
     "vendor/lib/.env.local": "X=1\n",
   });
   assert.deepEqual(JSON.parse(run([root, "--only", "layout-env"]).stdout).findings.map((finding) => finding.path), ["skills/x/assets/.env.local", "tests/fixtures/app/.env.production"]);

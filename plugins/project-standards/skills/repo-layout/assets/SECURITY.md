@@ -23,13 +23,16 @@ gh attestation verify <file> --repo OWNER/REPO \
   --predicate-type https://cyclonedx.org/bom
 ```
 
-<!-- Where the release attests each gate's verdict, add one command for each. -->
+<!--
+Only where the release attests each gate's verdict: add one command for each
+verdict, in a code block here, and fill in every placeholder. Leave this out
+when the release attests no verdicts, since a command that cannot pass tells
+the reader not to use a good file.
 
-```bash
 gh attestation verify <file> --owner OWNER \
   --signer-workflow OWNER/<central-repo>/.github/workflows/<workflow>.yml \
   --predicate-type <the verdict's predicate type>
-```
+-->
 
 If any of these fails, do not use the file, and report it.
 

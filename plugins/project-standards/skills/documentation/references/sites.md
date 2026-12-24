@@ -28,9 +28,11 @@
 - `npm ci && npm run build` passes in CI, with an internal link check.
 - **Deploy on merge to `main`.** The deploy job uses the `github-pages`
   environment and the concurrency group `pages`, and does not cancel a running
-  deploy. A pull request builds the site and deploys nothing. The cost: the site
-  can run ahead of the latest release, so a page says so when it describes
-  something that is not released yet.
+  deploy. A pull request builds the site and deploys nothing. The yes to the
+  merge covers this deploy, so the question about merging says that it deploys
+  the site (see `releases`). The cost: the site can run ahead of the latest
+  release, so a page says so when it describes something that is not released
+  yet.
 
 ## Accessibility
 

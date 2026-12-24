@@ -27,15 +27,16 @@ Releases before this file was added, up to 0.7.2, are described on the
 - **[project-standards]** 0.3.0: the `releases` skill lists what a release
   attests: provenance, an SBOM, a signature, a vulnerability report, and the
   verdict of each gate. Verification reads the verdict. The `SECURITY.md`
-  template gains the command that verifies a gate verdict.
+  template gains the command that verifies a gate verdict, as a comment to
+  turn on where the release attests verdicts.
 
 ### Changed
 
-- **[project-standards]** 0.3.0: the audit skips samples: `fixtures`,
-  `testdata`, a skill's `assets` folder, and a plugin's `evals` folder. An
-  environment file is still reported there. Before, it reported its own
-  templates and eval files as defects of the repository that holds them. A
-  repository with real code only in those folders now gets fewer findings.
+- **[project-standards]** 0.3.0: the audit skips samples: `__fixtures__`,
+  `testdata`, `test-data`, and `test_data` anywhere, `fixtures` inside a test
+  folder, the `assets` folder beside a skill's `SKILL.md`, and a plugin's
+  `evals` folder. A folder that is only named like one is still read. An
+  environment file is reported in a sample folder too.
 - **[project-standards]** 0.3.0: a new repository starts from the owner's
   repository template where there is one, and calls the owner's central
   workflows where there are any. The CI and release templates in the skills are

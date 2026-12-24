@@ -17,6 +17,11 @@ publishing cannot be undone.
 prepare it and report. Never start a deploy nobody asked for, even where a
 runbook lists it as the next step.
 
+One deploy needs no question of its own: a documentation site that deploys
+when a change merges to `main`. The yes to that merge covers it, so say in the
+question that merging deploys the site. Running the deploy by hand is still a
+deploy that needs its own yes.
+
 ## The tag is the release
 
 1. Read the release workflow first: what triggers it and what it publishes. If

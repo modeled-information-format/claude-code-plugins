@@ -12,20 +12,28 @@ const OUTSIDE = /(^|\/)(node_modules|vendor|target|dist|\.venv)\//;
  * Folders that hold samples, not the project: test data, eval data, and the
  * files a skill ships for copying. A sample may be broken on purpose, and a
  * template is not in use, so neither says anything about the repository.
+ *
+ * A name that means test data wherever it stands is one. `fixtures` is one
+ * only inside a test folder, since elsewhere it can be the project's own code.
  */
-const SAMPLES = /(^|\/)(fixtures?|__fixtures__|testdata|test-data|test_data)\/|(^|\/)skills\/[^/]+\/assets\//;
+const TEST_DATA = /(^|\/)(__fixtures__|testdata|test-data|test_data)\/|(^|\/)(tests?|__tests__|spec|e2e)\/(.*\/)?fixtures?\//;
 const MANIFEST = /(^|\/)\.claude-plugin\/plugin\.json$/;
+const SKILL = /(^|\/)skills\/[^/]+\/SKILL\.md$/;
 
 /** Whether a path is in a folder of other people's code or build output. */
 export const isOutside = (path) => OUTSIDE.test(path);
 
 /**
  * A test for sample paths in this list of files. A plugin's `evals` folder is
- * one. A folder named `evals` anywhere else may be the project's own code.
+ * one, and so is the `assets` folder beside a skill's `SKILL.md`. A folder
+ * named `evals` or `assets` anywhere else may be the project's own code.
  */
 function sampleTest(all) {
-  const evals = all.filter((path) => MANIFEST.test(path)).map((path) => path.replace(MANIFEST, "$1evals/"));
-  return (path) => SAMPLES.test(path) || evals.some((folder) => path.startsWith(folder));
+  const folders = [
+    ...all.filter((path) => MANIFEST.test(path)).map((path) => path.replace(MANIFEST, "$1evals/")),
+    ...all.filter((path) => SKILL.test(path)).map((path) => path.replace(/SKILL\.md$/, "assets/")),
+  ];
+  return (path) => TEST_DATA.test(path) || folders.some((folder) => path.startsWith(folder));
 }
 
 /** A repository's own Git settings can name a program to run. Never run it. */

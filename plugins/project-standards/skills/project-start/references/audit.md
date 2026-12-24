@@ -2,10 +2,12 @@
 
 The audit reads the files Git knows about: tracked ones, and new ones that are
 not ignored. It skips other people's code and build output: `node_modules`,
-`vendor`, `target`, `dist`, and `.venv`. It also skips samples: `fixtures`,
-`__fixtures__`, `testdata`, `test-data`, `test_data`, a skill's `assets` folder,
-and the `evals` folder beside a plugin's `.claude-plugin`. A folder named
-`evals` anywhere else is read as the project's own code. A sample may be broken
+`vendor`, `target`, `dist`, and `.venv`. It also skips samples:
+`__fixtures__`, `testdata`, `test-data`, and `test_data` anywhere; `fixtures`
+inside a test folder (`test`, `tests`, `__tests__`, `spec`, `e2e`); the
+`assets` folder beside a skill's `SKILL.md`; and the `evals` folder beside a
+plugin's `.claude-plugin`. A folder named `fixtures`, `assets`, or `evals`
+anywhere else is read as the project's own code. A sample may be broken
 on purpose, and a template for copying is not in use, so neither says anything
 about the repository. Three checks read the skipped folders too: `adr-folder`
 and `adr-name` look for decision records everywhere, and `layout-env-file`
