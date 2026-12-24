@@ -20,7 +20,8 @@ Git settings, and makes no network request.
 A `required` finding makes the audit exit 1. `advice` does not. A rule that the
 owner's style guide states, and that this audit checks, is `required`. A rule that only these skills state
 is `advice`: the files for agents, the `check` command, the docs index, the
-form of a decision record, and a page's declared mode. The structured-madr
+form of a decision record, and a page's declared mode. So is a check that can
+only guess: whether a release attests. The structured-madr
 validator in CI, not this audit, holds a record to its form. Findings are
 reported in this order, most serious first. Fixing one can reveal another: a new
 lockfile, for example, needs a dependency scan.
@@ -62,6 +63,7 @@ lockfile, for example, needs a dependency scan.
 | `ci-waiver-expiry` | required | An OSV waiver with no `ignoreUntil` date |
 | `ci-sample-vex` | required | A template's sample vulnerability still in `.vex/` |
 | `ci-node-version` | required | A Node version that floats, such as `lts/*` |
+| `release-attest` | advice | A workflow that publishes a release, a package, or an image with no attestation step in sight, or one that attests with no verification step in sight |
 | `hooks-present` | advice | No `.githooks/pre-commit` |
 | `rust-workspace` | required | Not a virtual workspace, another edition, or no `rust-version` |
 | `rust-lints` | required | `unsafe` not forbidden, lints not denied, or a crate that does not inherit them |
@@ -86,6 +88,79 @@ that guide. These it leaves to the owner's style check: banned words, hex colors
 in a site's source files, the lock file of a shared stylesheet, and the names of
 links inside a site's content folder. A repository that passes this audit can
 still fail that check.
+
+For a release, `release-attest` makes one claim: a workflow publishes, and
+nothing it can reach shows any sign of attestation, or it shows one and no
+sign of verification. It is advice and never fails the audit.
+
+It reads each workflow as YAML: its jobs, their steps, and the commands in
+each `run:` script, split the way a shell splits them. A comment, a name, a
+description, a quoted argument, an `echo`, a dry run, and a draft release are
+not a publish. It knows the forms listed here, and guesses at no other.
+
+| It looks for | The forms it knows |
+|---|---|
+| A publish | `publish` from `npm`, `pnpm`, `yarn`, `bun`, `lerna`, `changeset`, `cargo`, `uv`, `poetry`, `hatch`, `flit`, `pdm`, or `maturin`; `twine upload`; `push` from `docker`, `podman`, `docker-compose`, `gem`, `helm`, `oras`, or `crane`; a `docker` build or bake that pushes; `goreleaser`, alone or with `release`; `gh release create`, `upload`, or an `edit` that ends a draft; the release, image, PyPI, and GoReleaser actions; and the changesets action when it is given a `publish` command |
+| A sign of attestation | The `actions/attest` family; the SLSA generator; `cosign sign` or `attest`; a central attest or sign workflow; BuildKit for an image it builds and pushes, unless the step turns provenance off by flag, by input, or by `BUILDX_NO_DEFAULT_ATTESTATIONS`; the PyPI action under Trusted Publishing; and, for an npm publish only, npm provenance by flag, by `NPM_CONFIG_PROVENANCE`, by `npm config set`, by `.npmrc`, or by a package's `publishConfig` |
+| A sign of verification | `gh attestation verify`; `gh release verify`; `cosign verify`; `slsa-verifier verify-*`; `npm audit signatures`; a central verify workflow |
+
+A command is found behind these, and behind nothing else:
+
+- a wrapper: `sudo`, `env`, `timeout`, `nice`, `xargs`, `time`, `command`,
+  `exec`, `nohup`, `npx`, `bunx`, `uvx`, `pipx run`, `corepack`,
+  `python -m`, and `find -exec`;
+- a runner, with the tool as the next word: `npm exec`, `pnpm exec`, `dlx`,
+  or `run`, `yarn exec`, `dlx`, or `run`, `bun x` or `run`, `uv run`,
+  `uv tool run`, `poetry run`, `pdm run`, `hatch run`, `lerna exec` or
+  `run`, and `pnpm recursive`;
+- a script given to `eval`, to `sh -c`, or to a shell by here-document, and
+  the body of a shell function;
+- `$( )`, backticks, and `<( )`;
+- a local action or a local workflow that a step calls.
+
+A step whose shell is PowerShell, by its own `shell`, by `defaults`, or by a
+Windows runner, has its backtick line joins and its backslashes read as
+PowerShell reads them, and no more of PowerShell than that.
+
+With a workflow are read the workflows that call it, the workflows whose run
+starts it or any of those, and the workflows their runs start
+(`workflow_run`). A `release` trigger joins nothing, because a release made
+with the run's own token starts no workflow. A workflow whose only trigger is
+`workflow_call`, called here by none or only by others like it, gets no
+finding, since its caller is not here to read. When any workflow, or a local
+file one of them calls, cannot be read as YAML, the check says nothing about
+the repository, since the unread file may attest or verify for the rest.
+
+The check goes no further than a sign. It does not check any of these:
+
+- that an attestation covers the very thing published, so an attested release
+  beside an unattested image gets no finding;
+- that a verification is of this release's own files;
+- that a provenance setting reaches the command that publishes;
+- whether each gate's verdict is among the attestations, whether verification
+  reads the verdict, or whether verification comes before publishing.
+
+It does not see a publish, an attestation, or a verification written in a form
+not listed above. Known ones:
+
+- another wrapper, such as `op run`, `mise exec`, `bundle exec`,
+  `nix develop -c`, or `doas`;
+- a task runner recipe, a package script, a script file, or a workflow or an
+  action of another repository;
+- an option the check does not know that stands, with a value of its own,
+  between a tool and its subcommand;
+- `yarn workspace <name> publish`;
+- a subcommand that a variable or an expression gives, except GoReleaser's;
+- a provenance setting whose value a variable or an expression gives in a
+  script;
+- `BUILDX_NO_DEFAULT_ATTESTATIONS` set by one step for another;
+- a here-document piped to a shell, where the command that opens it is not
+  the shell;
+- PowerShell syntax past line joins and backslashes, such as a parenthesized
+  argument.
+
+The `releases` skill holds the full rule; this check only points at the
+releases most likely to break it.
 
 The checks for actionlint, ShellCheck, a secret scan, and a dependency scan
 look for the tool's name in the repository's workflows, local actions, and task

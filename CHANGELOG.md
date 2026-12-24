@@ -24,6 +24,12 @@ Releases before this file was added, up to 0.7.2, are described on the
   fails on a required finding. One exception is recorded in
   `.config/project-standards/exceptions.json`: `scripts/check_catalogs.py` has
   no Python toolchain, until 2027-06-30.
+- **[project-standards]** 0.3.1: audit check `release-attest`, as advice. It
+  reports a workflow that publishes with no sign of attestation in sight, or
+  that attests with no sign of verification in sight. It reads each workflow
+  as YAML and each script as shell commands, and follows local actions and
+  workflows. It does not check that an attestation covers the very thing
+  published, and it never fails the audit.
 - **[project-standards]** 0.3.0: the `releases` skill lists what a release
   attests: provenance, an SBOM, a signature, a vulnerability report, and the
   verdict of each gate. Verification reads the verdict. The `SECURITY.md`

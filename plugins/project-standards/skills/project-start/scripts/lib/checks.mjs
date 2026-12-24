@@ -5,8 +5,10 @@
 // A rule the owner's style guide states is `required`. A rule that only these
 // skills state, on agents' files, the gate command, the docs index, the form of a
 // decision record, and a page's declared mode, is `advice`: it never fails the audit.
+// So is a check that can only guess, such as whether a release attests.
 
 import { isOutside } from "./repo.mjs";
+import { releaseFacts } from "./workflow.mjs";
 
 const FENCE = /^```[\s\S]*?^```/gm;
 const SHA = /^[0-9a-f]{40}$/;
@@ -503,6 +505,52 @@ const checks = [
       workflows(repo)
         .filter((path) => /\brelease\b/.test(triggers(repo.read(path))) && /gh release upload/.test(repo.read(path)))
         .map((path) => ({ path, message: "files are uploaded after the release is public; start from the tag and publish last" })),
+  },
+  {
+    id: "release-attest",
+    skill: "releases",
+    // Advice. It claims one thing: a workflow publishes, and nothing it can
+    // reach shows any sign of attesting, or any sign of verifying. It does not
+    // judge whether an attestation covers the very thing that is published.
+    level: "advice",
+    run: (repo) => {
+      const read = workflows(repo).map((path) => [path, releaseFacts(path, (file) => repo.read(file))]);
+      // A workflow that cannot be read may attest or verify for any other,
+      // so with one in the repository nothing is said of any.
+      if (read.some(([, found]) => found === null)) return [];
+      const facts = new Map(read);
+      // A package, or an .npmrc file, can turn npm's provenance on.
+      const packageProvenance =
+        repo.match(/(^|\/)\.npmrc$/).some((path) => /^\s*provenance\s*=\s*true\s*$/m.test(repo.read(path))) ||
+        repo.match(/(^|\/)package\.json$/).some((path) => {
+          try {
+            return parseJsonc(repo.read(path))?.publishConfig?.provenance === true;
+          } catch {
+            return false;
+          }
+        });
+      const startedBy = (a, [pathB, b]) => a.runsAfter.includes(b.name) || a.runsAfter.includes(pathB);
+      return [...facts].flatMap(([path, own]) => {
+        if (!own.publishes) return [];
+        // With it are read the workflows that call it, since it runs as part
+        // of their run, and the workflows chained to any of those by
+        // `workflow_run`. What it calls is already in `own`.
+        const group = [[path, own]];
+        for (const [member] of group) for (const other of facts) if (other[1].calls.includes(member) && !group.some(([seen]) => seen === other[0])) group.push(other);
+        const chained = [...facts].filter((other) => !group.some(([seen]) => seen === other[0]) && group.some(([member, found]) => startedBy(found, other) || startedBy(other[1], [member, found])));
+        const parts = [...group, ...chained].map(([, found]) => found);
+        const attests = parts.some((part) => part.attests) || (own.npm && (packageProvenance || parts.some((part) => part.provenance)));
+        const verifies = parts.some((part) => part.verifies);
+        if (attests && verifies) return [];
+        // When this workflow and every outermost caller of it can only be
+        // called, the real caller is in another repository, and not here to read.
+        const outermost = group.filter(([member]) => ![...facts].some(([, other]) => other.calls.includes(member)));
+        const callOnly = (found) => found.triggers.length > 0 && found.triggers.every((trigger) => trigger === "workflow_call");
+        if (callOnly(own) && outermost.every(([, found]) => callOnly(found))) return [];
+        if (!attests) return [{ path, message: "this publishes, and no sign of attestation is in sight; attest every file, then verify, then publish" }];
+        return [{ path, message: "this attests, and no sign of verification is in sight; verify every attestation in a job that publishing needs" }];
+      });
+    },
   },
   {
     id: "hooks-present",
