@@ -269,6 +269,7 @@ export function shellCommands(script) {
   let words = [];
   let word = null;
   let heredocs = [];
+  let last = [];
   const endWord = () => {
     if (word !== null) words.push(word);
     word = null;
@@ -276,6 +277,7 @@ export function shellCommands(script) {
   const endCommand = () => {
     endWord();
     if (words.length > 0) commands.push(words);
+    if (words.length > 0) last = words;
     words = [];
   };
   for (let at = 0; at < text.length; at += 1) {
@@ -295,10 +297,10 @@ export function shellCommands(script) {
       word = (word ?? "") + text[(at += 1)];
     } else if (char === "#" && word === null) {
       while (at + 1 < text.length && text[at + 1] !== "\n") at += 1;
-    } else if (text.startsWith("$((", at) || (word === null && text.startsWith("((", at))) {
-      // Arithmetic: `<<` in it is a shift, and it ends at `))`.
-      const end = text.indexOf("))", at);
-      const stop = end === -1 ? text.length : end + 2;
+    } else if ((text.startsWith("$((", at) || (word === null && text.startsWith("((", at))) && /^[^\n]*\)\)/.test(text.slice(at))) {
+      // Arithmetic: `<<` in it is a shift, and it ends at `))` on its line.
+      // With no `))` there, the parentheses are ordinary ones.
+      const stop = text.indexOf("))", at) + 2;
       word = (word ?? "") + text.slice(at, stop);
       at = stop - 1;
     } else if ((char === "$" && text[at + 1] === "(") || char === "`") {
@@ -326,9 +328,15 @@ export function shellCommands(script) {
       for (const tag of heredocs) {
         const end = new RegExp(`^${tag.tabs ? "\\t*" : ""}${tag.name}$`, "m").exec(text.slice(at + 1));
         // With no end in sight it was not a here-document: read on.
-        if (end) at = at + 1 + end.index + end[0].length - 1;
+        if (!end) continue;
+        // Given to a shell, the body is a script; given to anything else, data.
+        if (last.some((name) => SHELL.test(toolName(name)))) commands.push(...shellCommands(text.slice(at + 1, at + 1 + end.index)));
+        at = at + 1 + end.index + end[0].length - 1;
       }
       heredocs = [];
+    } else if (char === "<" || char === ">") {
+      if (word !== null && !/^\d*[<>&]*$/.test(word)) endWord();
+      word = (word ?? "") + char;
     } else if (";|&()".includes(char)) {
       endCommand();
     } else if (/\s/.test(char)) {
@@ -340,6 +348,8 @@ export function shellCommands(script) {
   endCommand();
   return commands;
 }
+
+const SHELL = /^(ba|z|da|k)?sh$/;
 
 function closingQuote(text, from) {
   for (let at = from; at < text.length; at += 1) {
@@ -406,7 +416,8 @@ const WRAPPERS = {
   sudo: { valued: ["-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "--user", "--group"], own: 0 },
   env: { valued: ["-u", "-C", "-S", "--unset", "--chdir"], own: 0 },
   timeout: { valued: ["-s", "-k", "--signal", "--kill-after"], own: 1 },
-  xargs: { valued: ["-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a"], own: 0 },
+  xargs: { valued: ["-I", "-n", "-P", "-L", "-d", "-E", "-s", "-a", "--max-args", "--max-procs", "--max-lines", "--max-chars", "--replace", "--delimiter", "--arg-file", "--eof", "--process-slot-var"], own: 0 },
+  corepack: { valued: [], own: 0 },
   nice: { valued: ["-n", "--adjustment"], own: 0 },
   npx: { valued: ["-p", "--package"], own: 0 },
   bunx: { valued: ["-p", "--package"], own: 0 },
@@ -417,7 +428,7 @@ const WRAPPERS = {
  * Package managers that run a tool for you: `pnpm exec <tool>`. The words
  * listed for each are its own that come before the tool.
  */
-const RUNNERS = { npm: ["exec", "x"], pnpm: ["exec", "dlx"], yarn: ["exec", "dlx"], bun: ["x"], uv: ["run", "tool"], poetry: ["run"], pdm: ["run"], hatch: ["run"] };
+const RUNNERS = { npm: ["exec", "x"], pnpm: ["exec", "dlx", "run"], yarn: ["exec", "dlx", "run"], bun: ["x", "run"], uv: ["run", "tool"], poetry: ["run"], pdm: ["run"], hatch: ["run"] };
 /** For each tool, the options that take a value, so that the value is not read as a subcommand. */
 const VALUED = {
   npm: ["--workspace", "-w", "--prefix", "-C", "--userconfig", "--registry", "--tag", "--otp", "--access", "--loglevel", "--cache"],
@@ -439,6 +450,8 @@ const PUBLISH_VERBS = {
 };
 /** Tools that publish to an npm registry, where npm's provenance setting applies. */
 const NPM_TOOLS = new Set(["npm", "pnpm", "yarn", "bun", "lerna", "changeset"]);
+/** The tools the check knows by name. */
+const KNOWN = new Set([...Object.keys(PUBLISH_VERBS), "gh", "docker", "podman", "cosign", "slsa-verifier"]);
 /** A tool's name without a version, and a package's name as the tool it installs. */
 const toolName = (word) => {
   const name = (word ?? "").replace(/(?<=.)(@|==).*$/, "");
@@ -500,22 +513,28 @@ function unwrap(all) {
       const first = words[at[0]];
       const skip = RUNNERS[name].includes(first) ? (first === "tool" ? 2 : 1) : Object.hasOwn(PUBLISH_VERBS, toolName(first)) && !PUBLISH_VERBS[name]?.includes(first) ? 0 : -1;
       if (skip === -1 || at[skip] === undefined) break;
-      words = words.slice(at[skip]);
+      // After the runner's own word comes the tool. An option of the runner
+      // not listed here may take a value, so a known tool further on is it.
+      const known = skip === 0 ? -1 : words.findIndex((word, index) => index >= at[skip] && KNOWN.has(toolName(word)));
+      words = words.slice(known === -1 ? at[skip] : known);
+    } else if (name === "find" && words.some((word) => /^-(exec|execdir|ok|okdir)$/.test(word))) {
+      // `find ... -exec command` runs the command.
+      words = words.slice(words.findIndex((word) => /^-(exec|execdir|ok|okdir)$/.test(word)) + 1);
     } else break;
   }
   return { words, assignments };
 }
 
 /** What one shell command does about a release: whether it publishes, attests, or verifies. */
-export function commandFacts(all) {
+export function commandFacts(all, { noDefault = false } = {}) {
   const { words, assignments } = unwrap(all);
   const tool = toolName(words[0]);
   const facts = { publishes: false, npm: false, attests: false, verifies: false };
   // `eval` and `sh -c` run the script they are given.
   const flag = words.findIndex((word) => /^-[A-Za-z]*c$/.test(word));
-  const script = tool === "eval" ? words.slice(1).join(" ") : /^(ba|z|da|k)?sh$/.test(tool) && flag !== -1 ? (words[flag + 1] ?? "") : null;
+  const script = tool === "eval" ? words.slice(1).join(" ") : SHELL.test(tool) && flag !== -1 ? (words[flag + 1] ?? "") : null;
   if (script !== null) {
-    for (const inner of shellCommands(script)) for (const [fact, found] of Object.entries(commandFacts(inner))) facts[fact] ||= found;
+    for (const inner of shellCommands(script)) for (const [fact, found] of Object.entries(commandFacts(inner, { noDefault }))) facts[fact] ||= found;
     return facts;
   }
   const pos = positions(words, valuedOf(tool)).map((at) => words[at]);
@@ -524,7 +543,9 @@ export function commandFacts(all) {
 
   if (Object.hasOwn(PUBLISH_VERBS, tool)) {
     // Yarn also has `yarn npm publish` and `yarn workspaces foreach npm publish`.
-    const verb = tool === "yarn" && pos.includes("npm") ? pos[pos.indexOf("npm") + 1] : pos[0];
+    // GoReleaser with no subcommand releases, unless it is only asked what it is.
+    const bare = tool === "goreleaser" && pos.length === 0 && !words.some((word) => /^(-h|--help|-v|--version)$/.test(word));
+    const verb = bare ? "release" : tool === "yarn" && pos.includes("npm") ? pos[pos.indexOf("npm") + 1] : pos[0];
     const skips = words.flatMap((word, index) => (word === "--skip" ? [words[index + 1] ?? ""] : word.startsWith("--skip=") ? [word.slice(7)] : []));
     const skipped = skips.some((skip) => skip.split(",").includes("publish")) || yes(setting(words, "--skip-publish")) || yes(setting(words, "--snapshot"));
     if (PUBLISH_VERBS[tool].includes(verb) && !dry && !skipped && !(tool === "cargo" && letter(words, "n"))) {
@@ -551,7 +572,8 @@ export function commandFacts(all) {
     facts.publishes = verb === "push" || pushes;
     // BuildKit attests provenance for an image it pushes, unless told not to.
     const provenance = setting(words, "--provenance");
-    facts.attests = pushes && (provenance === undefined || !off(provenance) || !off(setting(words, "--sbom")) || setting(words, "--attest") !== undefined);
+    const turnedOff = noDefault || assignments.some((entry) => /^BUILDX_NO_DEFAULT_ATTESTATIONS=/.test(entry) && !off(entry.split("=")[1]));
+    facts.attests = pushes && ((provenance === undefined ? !turnedOff : !off(provenance)) || !off(setting(words, "--sbom")) || setting(words, "--attest") !== undefined);
   }
   if (tool === "cosign") {
     facts.attests = /^(sign|sign-blob|attest|attest-blob)$/.test(pos[0] ?? "");
@@ -579,13 +601,16 @@ const provenanceWritten = (script) => [...script.split("\n").map(uncomment).join
 export function stepsOf(doc) {
   const steps = [];
   const top = asMap(asMap(doc).env);
-  const step = (found, env) => ({ ...asMap(found), with: asMap(asMap(found).with), env: { ...env, ...asMap(asMap(found).env) } });
+  const shellOf = (holder) => asMap(asMap(asMap(holder).defaults).run).shell;
+  const step = (found, env, shell) => ({ ...asMap(found), with: asMap(asMap(found).with), env: { ...env, ...asMap(asMap(found).env) }, shell: String(asMap(found).shell ?? shell ?? "") });
   for (const job of Object.values(asMap(asMap(doc).jobs))) {
     const env = { ...top, ...asMap(asMap(job).env) };
-    if (typeof asMap(job).uses === "string") steps.push({ uses: job.uses, with: asMap(job.with), env });
-    for (const found of asList(asMap(job).steps)) steps.push(step(found, env));
+    if (typeof asMap(job).uses === "string") steps.push({ uses: job.uses, with: asMap(job.with), env, shell: "" });
+    // A Windows runner's shell is PowerShell unless the workflow says otherwise.
+    const shell = shellOf(job) ?? shellOf(doc) ?? (/windows/i.test(JSON.stringify(asMap(job)["runs-on"] ?? "")) ? "pwsh" : "");
+    for (const found of asList(asMap(job).steps)) steps.push(step(found, env, shell));
   }
-  for (const found of asList(asMap(asMap(doc).runs).steps)) steps.push(step(found, top));
+  for (const found of asList(asMap(asMap(doc).runs).steps)) steps.push(step(found, top, ""));
   return steps;
 }
 
@@ -601,14 +626,19 @@ function stepFacts(step) {
   if (RELEASE_ACTIONS.test(uses)) facts.publishes = !yes(input.draft);
   // The PyPI action attests what it uploads under Trusted Publishing, so not with a token.
   if (PYPI_ACTION.test(uses)) add({ publishes: true, attests: (input.attestations === undefined || !off(input.attestations)) && input.password === undefined && input.user === undefined });
+  const scriptOf = (text) => (/^(pwsh|powershell)/i.test(step.shell ?? "") ? text.replace(/`\r?\n/g, " ").replaceAll("`", "") : text);
+  const scripts = [step.run, CHANGESETS_ACTION.test(uses) ? input.publish : undefined].filter((script) => typeof script === "string").map(scriptOf);
+  const written = (name) => scripts.some((script) => [...script.split("\n").map(uncomment).join("\n").matchAll(new RegExp(`${name}=["']?([\\w-]*)`, "g"))].some((found) => !off(found[1])));
+  const noDefault = Object.entries(step.env).some(([name, value]) => name === "BUILDX_NO_DEFAULT_ATTESTATIONS" && !off(value)) || written("BUILDX_NO_DEFAULT_ATTESTATIONS");
   if (IMAGE_ACTIONS.test(uses) && (!off(input.push) || /type=registry|push=true/.test(String(input.outputs ?? "")))) {
     // BuildKit attests provenance for an image it pushes, unless told not to.
-    add({ publishes: true, attests: !off(input.sbom) || !off(input.attests) || input.provenance === undefined || !off(input.provenance) });
+    add({ publishes: true, attests: !off(input.sbom) || !off(input.attests) || (input.provenance === undefined ? !noDefault : !off(input.provenance)) });
   }
+  // The changesets action publishes with whatever command it is given, often a package script.
+  if (CHANGESETS_ACTION.test(uses) && String(input.publish ?? "").trim() !== "") add({ publishes: true, npm: true });
   if (GORELEASER_ACTION.test(uses)) add({ publishes: commandFacts(["goreleaser", ...shellCommands(String(input.args ?? "")).flat()]).publishes });
-  const scripts = [step.run, CHANGESETS_ACTION.test(uses) ? input.publish : undefined].filter((script) => typeof script === "string");
   for (const script of scripts) {
-    for (const words of shellCommands(script)) add(commandFacts(words));
+    for (const words of shellCommands(script)) add(commandFacts(words, { noDefault }));
     // npm reads its provenance setting from the environment, however it got there.
     if (provenanceWritten(script)) facts.attests = true;
   }
@@ -634,8 +664,8 @@ export function releaseFacts(path, read) {
   const facts = { publishes: false, npm: false, attests: false, verifies: false, name: path, triggers: [], runsAfter: [], calls: [] };
   const seen = new Set();
   const visit = (file, top, called) => {
-    if (seen.has(file)) return true;
-    seen.add(file);
+    if (seen.has(`${called} ${file}`)) return true;
+    seen.add(`${called} ${file}`);
     const doc = parseYaml(read(file));
     if (doc === null) return false;
     if (top) {
@@ -655,7 +685,7 @@ export function releaseFacts(path, read) {
       if (found.local === null) continue;
       const workflow = /\.ya?ml$/.test(found.local);
       const targets = workflow ? [found.local] : ["action.yml", "action.yaml"].map((name) => (found.local === "" ? name : `${found.local}/${name}`));
-      for (const target of targets) if (read(target) !== "" && visit(target, false, called || workflow) && workflow) facts.calls.push(target);
+      for (const target of targets) if (read(target) !== "" && visit(target, false, called || workflow) && workflow && !facts.calls.includes(target)) facts.calls.push(target);
     }
     return true;
   };

@@ -247,6 +247,39 @@ test("every way to publish is seen", () => {
     "- run: uvx twine@latest upload dist/*",
     "- run: pipx run twine==5.1 upload dist/*",
     "- run: uv run --with twine twine upload dist/*",
+    // The changesets action with a package script, and GoReleaser with no subcommand.
+    `- uses: changesets/action@${SHA}\n  with:\n    publish: pnpm release`,
+    `- uses: changesets/action@${SHA}\n  with:\n    publish: npm run release`,
+    "- run: goreleaser --clean",
+    "- run: goreleaser",
+    `- uses: goreleaser/goreleaser-action@${SHA}`,
+    `- uses: goreleaser/goreleaser-action@${SHA}\n  with:\n    args: --clean`,
+    // Parentheses that are not arithmetic.
+    "- shell: pwsh\n  run: |\n    ((Get-Content package.json) -replace 'x','y') | Set-Content package.json\n    npm publish",
+    "- run: out=$((npm publish) 2>&1)",
+    "- run: |\n    x=$((1 +\n    npm publish",
+    // A redirect joined to a word.
+    "- run: npm publish>publish.log",
+    "- run: npm publish 2>err.log>>out.log",
+    "- run: npm publish</dev/null",
+    // More ways to run a tool.
+    "- run: find dist -name '*.tgz' -exec npm publish {} \\;",
+    "- run: corepack pnpm publish",
+    "- run: yarn run changeset publish",
+    "- run: bun run changeset publish",
+    "- run: uv run --group release twine upload dist/*",
+    "- run: uv run --unknown value twine upload dist/*",
+    "- run: xargs --max-args 1 npm publish",
+    // A script given to a shell by here-document.
+    "- run: |\n    bash <<'EOF'\n    npm publish\n    EOF",
+    "- run: |\n    sudo sh -s <<EOF\n    npm publish\n    EOF",
+    "- run: |\n    cat <<EOF | bash\n    npm publish\n    EOF",
+    // BuildKit's default turned off by its variable.
+    "- run: docker buildx build --push -t x .\n  env:\n    BUILDX_NO_DEFAULT_ATTESTATIONS: 1",
+    "- run: BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker buildx build --push -t x .",
+    "- run: |\n    export BUILDX_NO_DEFAULT_ATTESTATIONS=1\n    docker buildx build --push -t x .",
+    "- run: bash -c 'docker buildx build --push -t x .'\n  env:\n    BUILDX_NO_DEFAULT_ATTESTATIONS: 1",
+    `- uses: docker/build-push-action@${SHA}\n  with:\n    push: true\n  env:\n    BUILDX_NO_DEFAULT_ATTESTATIONS: 1`,
     // A command run inside a substitution, in or out of quotes.
     '- run: echo "url=$(gh release create v1 --generate-notes)" >> "$GITHUB_OUTPUT"',
     "- run: OUT=`npm publish`",
@@ -329,9 +362,7 @@ test("what only names a publish, publishes nothing", () => {
     "- run: pnpm run changeset",
     "- run: uv run",
     `- uses: goreleaser/goreleaser-action@${SHA}\n  with:\n    args: release --snapshot`,
-    `- uses: goreleaser/goreleaser-action@${SHA}`,
     `- uses: changesets/action@${SHA}`,
-    `- uses: changesets/action@${SHA}\n  with:\n    publish: pnpm run build`,
     // A here-document ends at its tag alone, not at an indented copy of it.
     "- run: |\n    cat <<EOF\n    x\n      EOF\n    npm publish\n    EOF",
     "- run: |\n    cat <<-EOF\n    \tnpm publish\n    \tEOF",
@@ -408,6 +439,16 @@ test("every sign of attestation is seen, and none of them verifies", () => {
 
 test("a flag after a substitution or a redirect is still read", () => {
   for (const step of [
+    "- run: npm publish --dry-run>log",
+    "- run: goreleaser --version",
+    "- run: goreleaser --snapshot",
+    "- run: goreleaser check",
+    "- run: find dist -name publish",
+    "- run: yarn run build",
+    "- run: |\n    cat <<EOF > notes\n    npm publish\n    EOF",
+    // PowerShell joins lines with a backtick.
+    "- shell: pwsh\n  run: |\n    gh release create $tag `\n      --draft",
+    "- shell: powershell\n  run: |\n    npm publish `\n      --dry-run",
     "- run: gh release create v$(cat VERSION) --draft",
     "- run: npm publish --tag $(node -p x) --dry-run",
     "- run: npm publish 2>&1 --dry-run",
@@ -431,6 +472,47 @@ test("a flag after a substitution or a redirect is still read", () => {
   assert.deepEqual(parseYaml("a#b: 1\na:b: c\nd: e #f\n"), { "a#b": "1", "a:b": "c", d: "e" });
   assert.deepEqual(parseYaml("- - x\n  - y\n- z\n"), [["x", "y"], "z"]);
   assert.deepEqual(parseYaml("a: |2\n    deep\n  flat\n"), { a: "  deep\nflat" });
+});
+
+test("the shell of a step comes from the step, the job, the workflow, or the runner", () => {
+  const draft = "      - run: |\n          gh release create v1 `\n            --draft\n";
+  const job = (extra) => `permissions: {}\non: push\n${extra.top ?? ""}jobs:\n  r:\n${extra.job ?? ""}    steps:\n${draft}`;
+  const count = (text) => findings({ [RELEASE]: text }).length;
+  assert.equal(count(job({ job: "    defaults:\n      run:\n        shell: pwsh\n" })), 0);
+  assert.equal(count(job({ top: "defaults:\n  run:\n    shell: pwsh\n" })), 0);
+  assert.equal(count(job({ job: "    runs-on: windows-latest\n" })), 0);
+  assert.equal(count(job({ job: "    runs-on: [self-hosted, Windows]\n" })), 0);
+  // On a Windows runner with bash named, and on Linux, the backtick is a substitution.
+  assert.equal(count(job({ job: "    runs-on: windows-latest\n    defaults:\n      run:\n        shell: bash\n" })), 1);
+  assert.equal(count(job({ job: "    runs-on: ubuntu-latest\n" })), 1);
+  // BuildKit's default, turned off and then asked for by flag, attests.
+  expect(messages("- run: docker buildx build --push --provenance=true -t x .\n  env:\n    BUILDX_NO_DEFAULT_ATTESTATIONS: 1"), NO_VERIFY, "asked for by flag");
+  expect(messages(`- uses: docker/build-push-action@${SHA}\n  with:\n    push: true\n    provenance: true\n  env:\n    BUILDX_NO_DEFAULT_ATTESTATIONS: 1`), NO_VERIFY, "asked for by input");
+  expect(messages("- run: docker buildx build --push -t x .\n  env:\n    BUILDX_NO_DEFAULT_ATTESTATIONS: 0"), NO_VERIFY, "variable off");
+});
+
+test("a local action is read for each way it is reached, and a caller's chain counts", () => {
+  const paths = (files) => findings(files).map((finding) => finding.path);
+  const push = ".github/actions/push/action.yml";
+  const nightly = ".github/workflows/nightly.yml";
+  const action = "runs:\n  using: composite\n  steps:\n    - run: docker push x\n      shell: bash\n";
+  const called = `permissions: {}\non: workflow_call\njobs:\n  n:\n    steps:\n      - uses: ./.github/actions/push\n`;
+  // Reached first through a called workflow, then used directly: still this workflow's publish.
+  const both = `permissions: {}\non: push\njobs:\n  a:\n    uses: ./${nightly}\n  b:\n    steps:\n      - uses: ./.github/actions/push\n`;
+  assert.deepEqual(paths({ [RELEASE]: both, [nightly]: called, [push]: action }).sort(), [nightly, RELEASE]);
+  // A verifier chained to the caller verifies what the called workflow publishes.
+  const publish = ".github/workflows/publish.yml";
+  const verify = ".github/workflows/verify.yml";
+  const caller = `name: Release\npermissions: {}\non: push\njobs:\n  a:\n    steps:\n      ${ATTEST}\n  p:\n    uses: ./${publish}\n`;
+  const files = { [RELEASE]: caller, [publish]: workflow(["- run: npm publish"], { on: "workflow_call:" }), [verify]: workflow([VERIFY], { on: "workflow_run:\n    workflows: [Release]" }) };
+  assert.deepEqual(paths(files), []);
+  delete files[verify];
+  assert.deepEqual(paths(files), [publish]);
+  // A caller of the caller counts too.
+  const top = ".github/workflows/top.yml";
+  const middle = `permissions: {}\non: workflow_call\njobs:\n  p:\n    uses: ./${publish}\n`;
+  const outer = `permissions: {}\non: push\njobs:\n  a:\n    steps:\n      ${ATTEST}\n      ${VERIFY}\n  m:\n    uses: ./${RELEASE}\n`;
+  assert.deepEqual(paths({ [top]: outer, [RELEASE]: middle, [publish]: workflow(["- run: npm publish"], { on: "workflow_call:" }) }), []);
 });
 
 test("what sets provenance is a command, not a comment", () => {
@@ -659,7 +741,7 @@ test("a workflow that cannot be read is left alone", () => {
 test("an action's inputs written on one line are read", () => {
   expect(messages(`- uses: docker/build-push-action@${SHA}\n  with: { push: true, provenance: false }`), NO_ATTEST, "flow inputs");
   expect(messages(`- uses: docker/build-push-action@${SHA}\n  with: { push: false }`), [], "flow, no push");
-  assert.deepEqual(stepsOf(parseYaml("jobs:\n  a:\n    steps:\n      - {uses: x@1, with: {a: b}}\n")), [{ uses: "x@1", with: { a: "b" }, env: {} }]);
+  assert.deepEqual(stepsOf(parseYaml("jobs:\n  a:\n    steps:\n      - {uses: x@1, with: {a: b}}\n")), [{ uses: "x@1", with: { a: "b" }, env: {}, shell: "" }]);
 });
 
 test("every workflow of this repository, and every workflow template, is read whole", () => {

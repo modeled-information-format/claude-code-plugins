@@ -532,16 +532,18 @@ const checks = [
       const startedBy = (a, [pathB, b]) => a.runsAfter.includes(b.name) || a.runsAfter.includes(pathB);
       return [...facts].flatMap(([path, own]) => {
         if (!own.publishes) return [];
-        // With it are read the workflows that call it, the ones whose run
-        // starts it, and the ones its run starts. What it calls is in `own`.
-        const callers = [...facts].filter(([, other]) => other.calls.includes(path));
-        const chained = [...facts].filter((other) => other[0] !== path && (startedBy(own, other) || startedBy(other[1], [path, own])));
-        const parts = [own, ...[...callers, ...chained].map(([, other]) => other)];
+        // With it are read the workflows that call it, since it runs as part
+        // of their run, and the workflows chained to any of those by
+        // `workflow_run`. What it calls is already in `own`.
+        const group = [[path, own]];
+        for (const [member] of group) for (const other of facts) if (other[1].calls.includes(member) && !group.some(([seen]) => seen === other[0])) group.push(other);
+        const chained = [...facts].filter((other) => !group.some(([seen]) => seen === other[0]) && group.some(([member, found]) => startedBy(found, other) || startedBy(other[1], [member, found])));
+        const parts = [...group, ...chained].map(([, found]) => found);
         const attests = parts.some((part) => part.attests) || (own.npm && packageProvenance);
         const verifies = parts.some((part) => part.verifies);
         if (attests && verifies) return [];
         // A workflow that only other workflows call, and none here does, is judged with a caller that is not here.
-        if (callers.length === 0 && own.triggers.length > 0 && own.triggers.every((trigger) => trigger === "workflow_call")) return [];
+        if (group.length === 1 && own.triggers.length > 0 && own.triggers.every((trigger) => trigger === "workflow_call")) return [];
         if (!attests) return [{ path, message: "this publishes, and no sign of attestation is in sight; attest every file, then verify, then publish" }];
         return [{ path, message: "this attests, and no sign of verification is in sight; verify every attestation in a job that publishing needs" }];
       });

@@ -98,12 +98,16 @@ each `run:` script, split the way a shell splits them. A local action or a
 local workflow that a step calls is read as part of the workflow. A comment, a
 name, a description, a quoted argument, an `echo`, a dry run, and a draft
 release are not a publish. A tool run through `npx`, `pnpm exec`, `uv run`,
-`sudo`, `timeout`, and the like is seen through.
+`sudo`, `timeout`, `find -exec`, and the like is seen through, and so is a
+script given to `eval`, to `sh -c`, or to a shell by here-document. The
+commands inside `$( )` and backticks are read. A step whose shell is
+PowerShell, by its own `shell`, by `defaults`, or by a Windows runner, has its
+backtick line joins read.
 
 | It looks for | What counts |
 |---|---|
-| A publish | `publish` from `npm`, `pnpm`, `yarn`, `bun`, `lerna`, `changeset`, `cargo`, `uv`, `poetry`, `hatch`, `flit`, `pdm`, or `maturin`; `twine upload`; `push` from `docker`, `podman`, `gem`, `helm`, `oras`, or `crane`; a build that pushes an image; `goreleaser release`; `gh release create`, `upload`, or an `edit` that ends a draft; and the release, image, PyPI, GoReleaser, and changesets actions |
-| A sign of attestation | The `actions/attest` family; the SLSA generator; `cosign sign` or `attest`; a central attest or sign workflow; npm provenance by flag, by `NPM_CONFIG_PROVENANCE`, by `.npmrc`, or by a package's `publishConfig`; BuildKit for an image it builds and pushes, unless provenance is turned off; the PyPI action under Trusted Publishing |
+| A publish | `publish` from `npm`, `pnpm`, `yarn`, `bun`, `lerna`, `changeset`, `cargo`, `uv`, `poetry`, `hatch`, `flit`, `pdm`, or `maturin`; `twine upload`; `push` from `docker`, `podman`, `gem`, `helm`, `oras`, or `crane`; a build that pushes an image; `goreleaser`, alone or with `release`; `gh release create`, `upload`, or an `edit` that ends a draft; the release, image, PyPI, and GoReleaser actions; and the changesets action when it is given a `publish` command |
+| A sign of attestation | The `actions/attest` family; the SLSA generator; `cosign sign` or `attest`; a central attest or sign workflow; npm provenance by flag, by `NPM_CONFIG_PROVENANCE`, by `.npmrc`, or by a package's `publishConfig`; BuildKit for an image it builds and pushes, unless provenance is turned off by flag, by input, or by `BUILDX_NO_DEFAULT_ATTESTATIONS`; the PyPI action under Trusted Publishing |
 | A sign of verification | `gh attestation verify`; `gh release verify`; `cosign verify`; `slsa-verifier verify-*`; `npm audit signatures`; a central verify workflow |
 
 With a workflow are read the workflows that call it, the workflows whose run
