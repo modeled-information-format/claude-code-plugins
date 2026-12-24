@@ -251,13 +251,11 @@ test("every way to publish is seen", () => {
     "- run: pnpm changeset publish --no-git-tag --snapshot",
     "- run: npm publish --skip publish",
     // BuildKit's switch set by an earlier step, or above a local action's use.
-    `- run: echo "BUILDX_NO_DEFAULT_ATTESTATIONS=1" >> "$GITHUB_ENV"\n- uses: docker/build-push-action@${SHA}\n  with:\n    push: true`,
     // The bake action pushes through `set`.
     `- uses: docker/bake-action@${SHA}\n  with:\n    set: |\n      *.output=type=registry\n      *.attest=type=provenance,disabled=true\n    provenance: false`,
     // An option not listed here, with its value, before the subcommand.
     "- run: poetry -C packages/core publish",
     "- run: pnpm --reporter append-only publish",
-    "- run: gh --unknown value release create v1",
     // More runners.
     "- run: lerna exec -- npm publish",
     "- run: pnpm recursive publish",
@@ -319,12 +317,10 @@ test("every way to publish is seen", () => {
     "- run: yarn run changeset publish",
     "- run: bun run changeset publish",
     "- run: uv run --group release twine upload dist/*",
-    "- run: uv run --unknown value twine upload dist/*",
     "- run: xargs --max-args 1 npm publish",
     // A script given to a shell by here-document.
     "- run: |\n    bash <<'EOF'\n    npm publish\n    EOF",
     "- run: |\n    sudo sh -s <<EOF\n    npm publish\n    EOF",
-    "- run: |\n    cat <<EOF | bash\n    npm publish\n    EOF",
     // BuildKit's default turned off by its variable.
     "- run: docker buildx build --push -t x .\n  env:\n    BUILDX_NO_DEFAULT_ATTESTATIONS: 1",
     "- run: BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker buildx build --push -t x .",
@@ -491,7 +487,6 @@ test("every sign of attestation is seen, and none of them verifies", () => {
 test("a flag after a substitution or a redirect is still read", () => {
   for (const step of [
     "- run: npm publish --dry-run>log",
-    "- shell: pwsh\n  run: gh release create $tag --notes (Get-Content notes.md -Raw) --draft",
     "- run: gh release create v1 --notes-file <(./notes.sh) --draft",
     "- run: npm publish --tag ${TAG//;/-} --dry-run",
     "- run: npm publish --tag ${TAG:-${OTHER:-'}'}} --dry-run",
@@ -530,7 +525,7 @@ test("a flag after a substitution or a redirect is still read", () => {
   assert.deepEqual(shellCommands("a $(b"), [["b"], ["a", "$(b"]]);
   assert.deepEqual(shellCommands("a `b"), [["b"], ["a", "`b"]]);
   assert.deepEqual(shellCommands('a "$(b" c'), [["a", "$(b", "c"]]);
-  assert.deepEqual(shellCommands('a "x $((1+1)) \\$(n) $(b \'q\' "r" (s))"'), [["s"], ["b", "q", "r", "(s)"], ["a", "x $((1+1)) $(n) $(b 'q' \"r\" (s))"]]);
+  assert.deepEqual(shellCommands('a "x $((1+1)) \\$(n) $(b \'q\' "r" (s))"'), [["b", "q", "r"], ["s"], ["a", "x $((1+1)) $(n) $(b 'q' \"r\" (s))"]]);
   assert.deepEqual(shellCommands("a $(b 'c"), [["b", "c"], ["a", "$(b 'c"]]);
   assert.deepEqual(parseYaml("%YAML 1.2\n---\na: 1\n"), { a: "1" });
   assert.deepEqual(parseYaml("a#b: 1\na:b: c\nd: e #f\n"), { "a#b": "1", "a:b": "c", d: "e" });
@@ -577,6 +572,37 @@ test("a local action is read for each way it is reached, and a caller's chain co
   const middle = `permissions: {}\non: workflow_call\njobs:\n  p:\n    uses: ./${publish}\n`;
   const outer = `permissions: {}\non: push\njobs:\n  a:\n    steps:\n      ${ATTEST}\n      ${VERIFY}\n  m:\n    uses: ./${RELEASE}\n`;
   assert.deepEqual(paths({ [top]: outer, [RELEASE]: middle, [publish]: workflow(["- run: npm publish"], { on: "workflow_call:" }) }), []);
+});
+
+test("what the reference page lists as not seen stays that way, and nearby forms are not guessed at", () => {
+  // A word that only follows a runner or an option is not taken for the tool.
+  for (const step of [
+    "- run: pnpm exec echo npm publish",
+    "- run: uv run python scripts/build.py --tool goreleaser",
+    "- run: npm --silent run publish",
+    "- run: npm -s run publish",
+    "- run: cargo --quiet run publish",
+    "- run: |\n    cat <<EOF > NOTES.md && bash scripts/build.sh\n    npm publish is done by CI\n    EOF",
+    "- run: |\n    cat > install/sh <<EOF\n    npm publish\n    EOF",
+  ]) {
+    expect(messages(step), [], step);
+  }
+  expect(messages(ATTEST, "- run: poetry run python notify.py cosign verify", "- run: gh release create v1"), NO_VERIFY, "an argument is not a verification");
+  // A group after a shell keyword is a subshell or a pattern, and what follows is read.
+  for (const step of ['- run: case "$1" in (release) npm publish ;; esac', "- run: if (test -f dist/x.tgz) then npm publish; fi", "- run: time (npm publish)"]) {
+    expect(messages(step), NO_ATTEST, step);
+  }
+  // BuildKit's switch on one step says nothing of another.
+  const build = `- uses: docker/build-push-action@${SHA}\n  with:\n    push: true`;
+  expect(messages("- run: BUILDX_NO_DEFAULT_ATTESTATIONS=1 docker buildx build --load -t t .", build), NO_VERIFY, "inline on another step");
+  expect(messages("- run: docker buildx build --load -t t .\n  env:\n    BUILDX_NO_DEFAULT_ATTESTATIONS: 1", build), NO_VERIFY, "env of another step");
+});
+
+test("with a workflow that cannot be read, nothing is said of any", () => {
+  const bad = "jobs:\n  a: 1\n b: 2\n";
+  const release = workflow([ATTEST, "- run: npm publish"], { head: "name: Release" });
+  assert.equal(findings({ [RELEASE]: release }).length, 1);
+  assert.equal(findings({ [RELEASE]: release, ".github/workflows/verify.yml": bad }).length, 0);
 });
 
 test("a group that never closes does not stop the reading", () => {
@@ -719,6 +745,9 @@ test("a workflow that only other repositories call is left to its caller", () =>
   const inner = { ".github/workflows/p.yml": workflow(["- run: npm publish"], { on: "workflow_call:" }) };
   assert.equal(findings({ ".github/workflows/m.yml": middle, ...inner }).length, 0);
   assert.equal(findings({ ".github/workflows/m.yml": middle.replace("workflow_call", "push"), ...inner }).length, 1);
+  // One that also starts by itself is judged, whoever else calls it.
+  const both = { ".github/workflows/p.yml": workflow(["- run: npm publish"], { on: "push:\n  workflow_call:" }) };
+  assert.equal(findings({ ".github/workflows/m.yml": middle, ...both }).length, 1);
   const count = (files) => findings(files).length;
   const reusable = (on, steps = ["- run: npm publish"]) => ({ [RELEASE]: workflow(steps, { on }) });
   assert.equal(count(reusable("workflow_call:")), 0);

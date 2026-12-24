@@ -279,7 +279,6 @@ export function shellCommands(script) {
   let words = [];
   let word = null;
   let heredocs = [];
-  let last = [];
   const endWord = () => {
     if (word !== null) words.push(word);
     word = null;
@@ -287,7 +286,6 @@ export function shellCommands(script) {
   const endCommand = () => {
     endWord();
     if (words.length > 0) commands.push(words);
-    if (words.length > 0) last = words;
     for (const tag of heredocs) tag.holder ??= words;
     words = [];
   };
@@ -322,9 +320,8 @@ export function shellCommands(script) {
       for (const body of substitutions(text.slice(at + 2, end))) commands.push(...shellCommands(body));
       word = (word ?? "") + text.slice(at, end + 1);
       at = end;
-    } else if (char === "(" && ((word === null && words.length > 0) || /[<>]$/.test(word ?? "")) && closeParen(text, at + 1) !== -1 && text.slice(at + 1, closeParen(text, at + 1)).trim() !== "") {
-      // A group in an argument's place, as in `<(command)` or PowerShell's
-      // `(command)`, is part of the word, and what it runs is read.
+    } else if (char === "(" && /[<>]$/.test(word ?? "") && closeParen(text, at + 1) !== -1) {
+      // A process substitution, `<(command)`, is part of its word, and what it runs is read.
       const end = closeParen(text, at + 1);
       commands.push(...shellCommands(text.slice(at + 1, end)));
       word = (word ?? "") + text.slice(at, end + 1);
@@ -355,9 +352,9 @@ export function shellCommands(script) {
         const end = hereEnd(tag, text.slice(at + 1));
         // With no end in sight it was not a here-document: read on.
         if (!end) continue;
-        // Given to a shell, by the command that opens it or by a pipe from
-        // that command, the body is a script; given to anything else, data.
-        if ([...tag.holder, ...last].some((name) => SHELL.test(toolName(name)))) commands.push(...shellCommands(text.slice(at + 1, at + 1 + end.index)));
+        // Given to a shell by the command that opens it, the body is a
+        // script; given to anything else, data.
+        if (SHELL.test(toolName(unwrap(tag.holder).words[0]))) commands.push(...shellCommands(text.slice(at + 1, at + 1 + end.index)));
         at = at + 1 + end.index + end[0].length - 1;
       }
       heredocs = [];
@@ -503,11 +500,12 @@ const RUNNERS = { npm: ["exec", "x"], pnpm: ["exec", "dlx", "run"], yarn: ["exec
 /** For each tool, the options that take a value, so that the value is not read as a subcommand. */
 const VALUED = {
   npm: ["--workspace", "-w", "--prefix", "-C", "--userconfig", "--registry", "--tag", "--otp", "--access", "--loglevel", "--cache"],
-  pnpm: ["--filter", "-F", "--dir", "-C", "--workspace-dir", "--tag", "--registry", "--access", "--otp", "--loglevel"],
+  pnpm: ["--filter", "-F", "--dir", "-C", "--workspace-dir", "--tag", "--registry", "--access", "--otp", "--loglevel", "--reporter"],
   yarn: ["--cwd", "--tag", "--registry", "--access", "--otp", "--new-version"],
   bun: ["--cwd", "--tag", "--registry", "--access", "--otp"],
   cargo: ["--config", "-C", "-Z", "--color", "--manifest-path", "--registry", "--index", "--token", "-p", "--package", "--features", "-F", "--target", "--target-dir", "-j", "--jobs", "--exclude"],
-  uv: ["--directory", "--project", "--config-file", "--cache-dir", "--color", "--python", "-p", "--with", "--from"],
+  uv: ["--directory", "--project", "--config-file", "--cache-dir", "--color", "--python", "-p", "--with", "--from", "--group", "--only-group", "--no-group", "--extra", "--index", "--env-file", "--package"],
+  poetry: ["-C", "--directory", "-P", "--project"],
   gh: ["-R", "--repo", "--hostname"],
   docker: ["--config", "-c", "--context", "-H", "--host", "-l", "--log-level", "-f", "--file", "-p", "--project-name", "--profile", "--env-file", "--builder", "-t", "--tag", "--label", "--build-arg", "--platform", "--target", "--cache-from", "--cache-to", "--secret", "--ssh", "-o", "--output"],
   goreleaser: ["--skip", "-f", "--config", "--parallelism", "-p", "--timeout", "--release-notes"],
@@ -522,8 +520,6 @@ const PUBLISH_VERBS = {
 };
 /** Tools that publish to an npm registry, where npm's provenance setting applies. */
 const NPM_TOOLS = new Set(["npm", "pnpm", "yarn", "bun", "lerna", "changeset"]);
-/** The tools the check knows by name. */
-const KNOWN = new Set([...Object.keys(PUBLISH_VERBS), "gh", "docker", "podman", "docker-compose", "podman-compose", "cosign", "slsa-verifier"]);
 /** A tool's name without a version, and a package's name as the tool it installs. */
 const toolName = (word) => {
   const name = (word ?? "").replace(/(?<=.)(@|==).*$/, "");
@@ -604,10 +600,7 @@ function unwrap(all) {
       const first = words[at[0]];
       const skip = RUNNERS[name].includes(first) ? (first === "tool" ? 2 : 1) : Object.hasOwn(PUBLISH_VERBS, toolName(first)) && !PUBLISH_VERBS[name]?.includes(first) ? 0 : -1;
       if (skip === -1 || at[skip] === undefined) break;
-      // After the runner's own word comes the tool. An option of the runner
-      // not listed here may take a value, so a known tool further on is it.
-      const known = skip === 0 ? -1 : words.findIndex((word, index) => index >= at[skip] && KNOWN.has(toolName(word)));
-      words = words.slice(known === -1 ? at[skip] : known);
+      words = words.slice(at[skip]);
     } else if (name === "find" && words.some((word) => /^-(exec|execdir|ok|okdir)$/.test(word))) {
       // `find ... -exec command` runs the command.
       words = words.slice(words.findIndex((word) => /^-(exec|execdir|ok|okdir)$/.test(word)) + 1);
@@ -635,10 +628,6 @@ export function commandFacts(all, { noDefault = false } = {}) {
     return facts;
   }
   const pos = positions(words, valuedOf(tool)).map((at) => words[at]);
-  // An option not listed here may take a value, and that value then stands
-  // where the subcommand is looked for. The subcommand is the word after it.
-  const firsts = Object.hasOwn(PUBLISH_VERBS, tool) ? PUBLISH_VERBS[tool] : tool === "gh" ? ["release", "attestation"] : [];
-  if (pos.length > 1 && !firsts.includes(pos[0]) && firsts.includes(pos[1]) && words[words.indexOf(pos[0]) - 1].startsWith("-")) pos.shift();
   // A dry run is one only when the command says so outright.
   const dry = yes(setting(words, "--dry-run"));
 
@@ -794,11 +783,10 @@ export function releaseFacts(path, read) {
       facts.runsAfter = [asMap(asMap(trigger).workflow_run).workflows ?? []].flat().map(String);
       if (typeof asMap(doc).name === "string") facts.name = doc.name;
     }
-    // BuildKit's switch may be set by one step for the steps after it, and
-    // it reaches a local action from the workflow that uses it.
-    const steps = stepsOf(doc);
-    const turnedOff = inherited || steps.some(noDefaultOf);
-    for (const step of steps) {
+    for (const step of stepsOf(doc)) {
+      // BuildKit's switch counts where a step sets it for itself, and in a
+      // local action for the step that uses the action.
+      const turnedOff = inherited || noDefaultOf(step);
       const found = stepFacts(step, turnedOff);
       facts.provenance ||= found.provenance;
       facts.attests ||= found.attests;

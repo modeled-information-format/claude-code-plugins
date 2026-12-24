@@ -514,11 +514,11 @@ const checks = [
     // judge whether an attestation covers the very thing that is published.
     level: "advice",
     run: (repo) => {
-      const facts = new Map(
-        workflows(repo)
-          .map((path) => [path, releaseFacts(path, (file) => repo.read(file))])
-          .filter(([, found]) => found !== null),
-      );
+      const read = workflows(repo).map((path) => [path, releaseFacts(path, (file) => repo.read(file))]);
+      // A workflow that cannot be read may attest or verify for any other,
+      // so with one in the repository nothing is said of any.
+      if (read.some(([, found]) => found === null)) return [];
+      const facts = new Map(read);
       // A package, or an .npmrc file, can turn npm's provenance on.
       const packageProvenance =
         repo.match(/(^|\/)\.npmrc$/).some((path) => /^\s*provenance\s*=\s*true\s*$/m.test(repo.read(path))) ||
@@ -542,10 +542,11 @@ const checks = [
         const attests = parts.some((part) => part.attests) || (own.npm && (packageProvenance || parts.some((part) => part.provenance)));
         const verifies = parts.some((part) => part.verifies);
         if (attests && verifies) return [];
-        // When every outermost caller is a workflow that only other workflows
-        // call, the real caller is in another repository, and not here to read.
+        // When this workflow and every outermost caller of it can only be
+        // called, the real caller is in another repository, and not here to read.
         const outermost = group.filter(([member]) => ![...facts].some(([, other]) => other.calls.includes(member)));
-        if (outermost.every(([, found]) => found.triggers.length > 0 && found.triggers.every((trigger) => trigger === "workflow_call"))) return [];
+        const callOnly = (found) => found.triggers.length > 0 && found.triggers.every((trigger) => trigger === "workflow_call");
+        if (callOnly(own) && outermost.every(([, found]) => callOnly(found))) return [];
         if (!attests) return [{ path, message: "this publishes, and no sign of attestation is in sight; attest every file, then verify, then publish" }];
         return [{ path, message: "this attests, and no sign of verification is in sight; verify every attestation in a job that publishing needs" }];
       });
