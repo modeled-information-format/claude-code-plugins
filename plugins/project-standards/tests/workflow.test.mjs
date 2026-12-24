@@ -247,6 +247,29 @@ test("every way to publish is seen", () => {
     "- run: uvx twine@latest upload dist/*",
     "- run: pipx run twine==5.1 upload dist/*",
     "- run: uv run --with twine twine upload dist/*",
+    // A flag of another tool's is not GoReleaser's.
+    "- run: pnpm changeset publish --no-git-tag --snapshot",
+    "- run: npm publish --skip publish",
+    // BuildKit's switch set by an earlier step, or above a local action's use.
+    `- run: echo "BUILDX_NO_DEFAULT_ATTESTATIONS=1" >> "$GITHUB_ENV"\n- uses: docker/build-push-action@${SHA}\n  with:\n    push: true`,
+    // The bake action pushes through `set`.
+    `- uses: docker/bake-action@${SHA}\n  with:\n    set: |\n      *.output=type=registry\n      *.attest=type=provenance,disabled=true\n    provenance: false`,
+    // An option not listed here, with its value, before the subcommand.
+    "- run: poetry -C packages/core publish",
+    "- run: pnpm --reporter append-only publish",
+    "- run: gh --unknown value release create v1",
+    // More runners.
+    "- run: lerna exec -- npm publish",
+    "- run: pnpm recursive publish",
+    "- run: pnpm -r multi publish",
+    // npm's provenance setting is no sign for a crate, an image, or a release.
+    '- run: echo "provenance=mode=max" >> "$GITHUB_OUTPUT"\n- run: cargo publish',
+    "- run: gh release create v1\n  env:\n    NPM_CONFIG_PROVENANCE: true",
+    "- run: npm config set provenance true\n- run: docker push x",
+    // A group in an argument's place, and a `${ }` expansion, do not hide what follows.
+    "- run: gh release create v1 --notes-file <(npm publish)",
+    "- run: time (npm publish)",
+    "- run: echo ${X:-$(npm publish)}",
     // GoReleaser given its subcommand by an expression, or redirected.
     `- uses: goreleaser/goreleaser-action@${SHA}\n  with:\n    args: \${{ startsWith(github.ref, 'refs/tags/') && 'release --clean' || 'build' }}`,
     "- run: goreleaser --clean 2>&1 | tee build.log",
@@ -468,6 +491,11 @@ test("every sign of attestation is seen, and none of them verifies", () => {
 test("a flag after a substitution or a redirect is still read", () => {
   for (const step of [
     "- run: npm publish --dry-run>log",
+    "- shell: pwsh\n  run: gh release create $tag --notes (Get-Content notes.md -Raw) --draft",
+    "- run: gh release create v1 --notes-file <(./notes.sh) --draft",
+    "- run: npm publish --tag ${TAG//;/-} --dry-run",
+    "- run: npm publish --tag ${TAG:-${OTHER:-'}'}} --dry-run",
+    "- run: lerna run build",
     `- uses: goreleaser/goreleaser-action@${SHA}\n  with:\n    install-only: true`,
     "- run: cargo publish -nq",
     "- run: gh release create v1 -pd",
@@ -502,7 +530,7 @@ test("a flag after a substitution or a redirect is still read", () => {
   assert.deepEqual(shellCommands("a $(b"), [["b"], ["a", "$(b"]]);
   assert.deepEqual(shellCommands("a `b"), [["b"], ["a", "`b"]]);
   assert.deepEqual(shellCommands('a "$(b" c'), [["a", "$(b", "c"]]);
-  assert.deepEqual(shellCommands('a "x $((1+1)) \\$(n) $(b \'q\' "r" (s))"'), [["b", "q", "r"], ["s"], ["a", "x $((1+1)) $(n) $(b 'q' \"r\" (s))"]]);
+  assert.deepEqual(shellCommands('a "x $((1+1)) \\$(n) $(b \'q\' "r" (s))"'), [["s"], ["b", "q", "r", "(s)"], ["a", "x $((1+1)) $(n) $(b 'q' \"r\" (s))"]]);
   assert.deepEqual(shellCommands("a $(b 'c"), [["b", "c"], ["a", "$(b 'c"]]);
   assert.deepEqual(parseYaml("%YAML 1.2\n---\na: 1\n"), { a: "1" });
   assert.deepEqual(parseYaml("a#b: 1\na:b: c\nd: e #f\n"), { "a#b": "1", "a:b": "c", d: "e" });
@@ -552,6 +580,8 @@ test("a local action is read for each way it is reached, and a caller's chain co
 });
 
 test("what sets provenance is a command, not a comment", () => {
+  expect(messages("- run: npm pkg set publishConfig.provenance=true", "- run: npm publish"), NO_VERIFY, "npm pkg set");
+  expect(messages("- run: echo ${UNCLOSED", "- run: rel () { npm publish; }\n- run: x=(a b)"), NO_ATTEST, "braces and parentheses that are not groups");
   expect(messages('- shell: pwsh\n  run: |\n    $env:NPM_CONFIG_PROVENANCE = "true"\n    npm publish'), NO_VERIFY, "PowerShell assignment");
   expect(messages('- shell: pwsh\n  run: |\n    $env:BUILDX_NO_DEFAULT_ATTESTATIONS = "1"\n    docker buildx build --push -t x .'), NO_ATTEST, "PowerShell turns BuildKit off");
   expect(messages("- run: npm config set provenance true", "- run: npm publish"), NO_VERIFY, "config set");
@@ -618,6 +648,10 @@ test("local actions and local workflows are read as part of the workflow", () =>
   expect(message({ [RELEASE]: workflow(["- uses: ./.github/actions/publish/"]), ".github/actions/publish/action.yaml": action(["- run: npm publish", "  shell: bash"]) }), [/release\.yml: .*no sign of attestation/], "local publish");
   // A setting that a local action writes is a sign for the workflow that uses it.
   expect(message({ [RELEASE]: workflow(["- uses: ./.github/actions/setup", "- run: npm publish"]), ".github/actions/setup/action.yml": action(["- run: echo 'provenance=true' >> .npmrc"]) }), [/no sign of verification/], "local action sets provenance");
+  // BuildKit's switch, set in the workflow, reaches the local action that builds.
+  const builds = { ".github/actions/build/action.yml": action(["- run: docker buildx build --push -t x .", "  shell: bash"]) };
+  expect(message({ [RELEASE]: workflow(["- uses: ./.github/actions/build"]), ...builds }), [/no sign of verification/], "BuildKit default");
+  expect(message({ [RELEASE]: workflow(["- uses: ./.github/actions/build\n  env:\n    BUILDX_NO_DEFAULT_ATTESTATIONS: 1"]), ...builds }), [/no sign of attestation/], "BuildKit off above the action");
   // The repository's own root action.
   expect(message({ [RELEASE]: workflow(["- uses: ./"]), "action.yml": action(["- run: npm publish"]) }), [/no sign of attestation/], "root action");
   // A local workflow called as a job attests for its caller.
@@ -786,7 +820,7 @@ test("a workflow that cannot be read is left alone", () => {
   assert.deepEqual(findings({ [RELEASE]: "permissions: {}\njobs:\n    stray\n  p: gh release create v1\n" }), []);
   // Shapes that hold no steps hold no facts.
   for (const text of ["- a\n", "jobs: none\n", "jobs:\n  a: text\n", "jobs:\n  a:\n    steps: none\n", "jobs:\n  a:\n    steps:\n      - text\n      - run:\n          nested: true\n", "runs:\n  steps: none\n"]) {
-    assert.deepEqual(releaseFacts("w.yml", () => text), { publishes: false, npm: false, attests: false, verifies: false, name: "w.yml", triggers: [], runsAfter: [], calls: [] }, text);
+    assert.deepEqual(releaseFacts("w.yml", () => text), { publishes: false, npm: false, attests: false, verifies: false, provenance: false, name: "w.yml", triggers: [], runsAfter: [], calls: [] }, text);
   }
 });
 
@@ -814,7 +848,7 @@ test("every workflow of this repository, and every workflow template, is read wh
 });
 
 test("a command with nothing to run is nothing", () => {
-  const NOTHING = { publishes: false, npm: false, attests: false, verifies: false };
+  const NOTHING = { publishes: false, npm: false, attests: false, verifies: false, provenance: false };
   assert.deepEqual(commandFacts([]), NOTHING);
   assert.deepEqual(commandFacts(["FOO=1"]), NOTHING);
   assert.deepEqual(commandFacts(["cosign"]), NOTHING);

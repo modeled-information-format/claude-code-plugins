@@ -539,7 +539,7 @@ const checks = [
         for (const [member] of group) for (const other of facts) if (other[1].calls.includes(member) && !group.some(([seen]) => seen === other[0])) group.push(other);
         const chained = [...facts].filter((other) => !group.some(([seen]) => seen === other[0]) && group.some(([member, found]) => startedBy(found, other) || startedBy(other[1], [member, found])));
         const parts = [...group, ...chained].map(([, found]) => found);
-        const attests = parts.some((part) => part.attests) || (own.npm && packageProvenance);
+        const attests = parts.some((part) => part.attests) || (own.npm && (packageProvenance || parts.some((part) => part.provenance)));
         const verifies = parts.some((part) => part.verifies);
         if (attests && verifies) return [];
         // When every outermost caller is a workflow that only other workflows

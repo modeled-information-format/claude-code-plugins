@@ -107,7 +107,7 @@ backtick line joins read.
 | It looks for | What counts |
 |---|---|
 | A publish | `publish` from `npm`, `pnpm`, `yarn`, `bun`, `lerna`, `changeset`, `cargo`, `uv`, `poetry`, `hatch`, `flit`, `pdm`, or `maturin`; `twine upload`; `push` from `docker`, `podman`, `gem`, `helm`, `oras`, or `crane`; a build that pushes an image; `goreleaser`, alone or with `release`; `gh release create`, `upload`, or an `edit` that ends a draft; the release, image, PyPI, and GoReleaser actions; and the changesets action when it is given a `publish` command |
-| A sign of attestation | The `actions/attest` family; the SLSA generator; `cosign sign` or `attest`; a central attest or sign workflow; npm provenance by flag, by `NPM_CONFIG_PROVENANCE`, by `.npmrc`, or by a package's `publishConfig`; BuildKit for an image it builds and pushes, unless provenance is turned off by flag, by input, or by `BUILDX_NO_DEFAULT_ATTESTATIONS`; the PyPI action under Trusted Publishing |
+| A sign of attestation | The `actions/attest` family; the SLSA generator; `cosign sign` or `attest`; a central attest or sign workflow; for an npm publish only, npm provenance by flag, by `NPM_CONFIG_PROVENANCE`, by `.npmrc`, or by a package's `publishConfig`; BuildKit for an image it builds and pushes, unless provenance is turned off by flag, by input, or by `BUILDX_NO_DEFAULT_ATTESTATIONS`; the PyPI action under Trusted Publishing |
 | A sign of verification | `gh attestation verify`; `gh release verify`; `cosign verify`; `slsa-verifier verify-*`; `npm audit signatures`; a central verify workflow |
 
 With a workflow are read the workflows that call it, the workflows whose run

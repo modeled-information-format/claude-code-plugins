@@ -316,6 +316,19 @@ export function shellCommands(script) {
       const stop = arithmeticEnd(text, at, word);
       word = (word ?? "") + text.slice(at, stop);
       at = stop - 1;
+    } else if (char === "$" && text[at + 1] === "{" && closeBrace(text, at + 2) !== -1) {
+      // `${name...}` is one piece of its word, whatever it holds.
+      const end = closeBrace(text, at + 2);
+      for (const body of substitutions(text.slice(at + 2, end))) commands.push(...shellCommands(body));
+      word = (word ?? "") + text.slice(at, end + 1);
+      at = end;
+    } else if (char === "(" && ((word === null && words.length > 0) || /[<>]$/.test(word ?? "")) && text.slice(at + 1, closeParen(text, at + 1)).trim() !== "") {
+      // A group in an argument's place, as in `<(command)` or PowerShell's
+      // `(command)`, is part of the word, and what it runs is read.
+      const end = closeParen(text, at + 1);
+      commands.push(...shellCommands(text.slice(at + 1, end)));
+      word = (word ?? "") + text.slice(at, end + 1);
+      at = end;
     } else if ((char === "$" && text[at + 1] === "(") || char === "`") {
       const end = char === "`" ? text.indexOf("`", at + 1) : closeParen(text, at + 2);
       const stop = end === -1 ? text.length : end;
@@ -385,6 +398,22 @@ function closingQuote(text, from, quote = '"') {
     if (text[at] === "\\") at += 1;
     else if (text[at] === quote) return at;
     else if (quote === '"' && text.startsWith("$(", at) && closeParen(text, at + 2) !== -1) at = closeParen(text, at + 2);
+  }
+  return -1;
+}
+
+/** Where the brace opened just before `from` closes, or -1. */
+function closeBrace(text, from) {
+  let depth = 1;
+  for (let at = from; at < text.length; at += 1) {
+    const char = text[at];
+    if (char === "\\") at += 1;
+    else if (char === "'" || char === '"') {
+      const end = char === "'" ? text.indexOf("'", at + 1) : closingQuote(text, at + 1);
+      if (end === -1) return -1;
+      at = end;
+    } else if (char === "{") depth += 1;
+    else if (char === "}" && (depth -= 1) === 0) return at;
   }
   return -1;
 }
@@ -470,7 +499,7 @@ const WRAPPERS = {
  * Package managers that run a tool for you: `pnpm exec <tool>`. The words
  * listed for each are its own that come before the tool.
  */
-const RUNNERS = { npm: ["exec", "x"], pnpm: ["exec", "dlx", "run"], yarn: ["exec", "dlx", "run"], bun: ["x", "run"], uv: ["run", "tool"], poetry: ["run"], pdm: ["run"], hatch: ["run"] };
+const RUNNERS = { npm: ["exec", "x"], pnpm: ["exec", "dlx", "run"], yarn: ["exec", "dlx", "run"], bun: ["x", "run"], uv: ["run", "tool"], poetry: ["run"], pdm: ["run"], hatch: ["run"], lerna: ["exec", "run"] };
 /** For each tool, the options that take a value, so that the value is not read as a subcommand. */
 const VALUED = {
   npm: ["--workspace", "-w", "--prefix", "-C", "--userconfig", "--registry", "--tag", "--otp", "--access", "--loglevel", "--cache"],
@@ -565,6 +594,9 @@ function unwrap(all) {
     } else if (/^python[\d.]*$/.test(name) && moduleAt(words) !== -1) {
       // `python -m twine upload` runs twine.
       words.splice(0, moduleAt(words) + 1);
+    } else if (name === "pnpm" && /^(recursive|multi|m)$/.test(words[positions(words, valuedOf(name))[0]] ?? "")) {
+      // `pnpm recursive publish` is `pnpm publish` in every package.
+      words.splice(positions(words, valuedOf(name))[0], 1);
     } else if (Object.hasOwn(RUNNERS, name)) {
       // `pnpm exec changeset publish`, `uv run twine upload`, and the short
       // form `pnpm changeset publish` all run the tool that is named.
@@ -594,7 +626,7 @@ export function commandFacts(all, { noDefault = false } = {}) {
   }
   const { words, assignments } = unwrap(plain);
   const tool = toolName(words[0]);
-  const facts = { publishes: false, npm: false, attests: false, verifies: false };
+  const facts = { publishes: false, npm: false, attests: false, verifies: false, provenance: false };
   // `eval` and `sh -c` run the script they are given.
   const flag = words.findIndex((word) => /^-[A-Za-z]*c$/.test(word));
   const script = tool === "eval" ? words.slice(1).join(" ") : SHELL.test(tool) && flag !== -1 ? (words[flag + 1] ?? "") : null;
@@ -603,6 +635,10 @@ export function commandFacts(all, { noDefault = false } = {}) {
     return facts;
   }
   const pos = positions(words, valuedOf(tool)).map((at) => words[at]);
+  // An option not listed here may take a value, and that value then stands
+  // where the subcommand is looked for. The subcommand is the word after it.
+  const firsts = Object.hasOwn(PUBLISH_VERBS, tool) ? PUBLISH_VERBS[tool] : tool === "gh" ? ["release", "attestation"] : [];
+  if (pos.length > 1 && !firsts.includes(pos[0]) && firsts.includes(pos[1]) && words[words.indexOf(pos[0]) - 1].startsWith("-")) pos.shift();
   // A dry run is one only when the command says so outright.
   const dry = yes(setting(words, "--dry-run"));
 
@@ -613,7 +649,7 @@ export function commandFacts(all, { noDefault = false } = {}) {
     // An expression in the subcommand's place may be `release`.
     const verb = bare || (tool === "goreleaser" && /EXPRESSION/.test(pos[0])) ? "release" : tool === "yarn" && pos.includes("npm") ? pos[pos.indexOf("npm") + 1] : pos[0];
     const skips = words.flatMap((word, index) => (word === "--skip" ? [words[index + 1] ?? ""] : word.startsWith("--skip=") ? [word.slice(7)] : []));
-    const skipped = skips.some((skip) => skip.split(",").includes("publish")) || yes(setting(words, "--skip-publish")) || yes(setting(words, "--snapshot"));
+    const skipped = tool === "goreleaser" && (skips.some((skip) => skip.split(",").includes("publish")) || yes(setting(words, "--skip-publish")) || yes(setting(words, "--snapshot")));
     if (PUBLISH_VERBS[tool].includes(verb) && !dry && !skipped && !(tool === "cargo" && letter(words, "n", "pFjZ"))) {
       facts.publishes = true;
       facts.npm = NPM_TOOLS.has(tool);
@@ -623,7 +659,7 @@ export function commandFacts(all, { noDefault = false } = {}) {
   }
   if (tool === "npm" && pos[0] === "audit" && pos[1] === "signatures") facts.verifies = true;
   // `npm config set provenance true` writes the setting that `.npmrc` holds.
-  if ((tool === "npm" || tool === "pnpm") && pos[0] === "config" && pos[1] === "set" && pos[2] === "provenance") facts.attests = !off(pos[3] ?? "true");
+  if ((tool === "npm" || tool === "pnpm") && pos[0] === "config" && pos[1] === "set" && pos[2] === "provenance") facts.provenance = !off(pos[3] ?? "true");
   if (tool === "gh" && pos[0] === "release") {
     // A draft is not public until an edit says so.
     const draft = setting(words, "--draft");
@@ -663,7 +699,7 @@ const VERIFY_ACTIONS = /\/(verify-attestation|reusable-verify-gates)\.ya?ml@/i;
 /** `NPM_CONFIG_PROVENANCE` set to anything but off, in an `env` map. */
 const provenanceOn = (env) => Object.entries(asMap(env)).some(([name, value]) => /^NPM_CONFIG_PROVENANCE$/i.test(name) && !off(value));
 /** The same in a script, by any means: an assignment, a line for GITHUB_ENV, a line of an .npmrc file. */
-const provenanceWritten = (script) => [...script.split("\n").map(uncomment).join("\n").matchAll(/NPM_CONFIG_PROVENANCE\s*=\s*["']?([\w-]*)|(?:^|[\s"'])provenance\s*=\s*([\w-]+)/gi)].some((found) => !off(found[1] ?? found[2]));
+const provenanceWritten = (script) => [...script.split("\n").map(uncomment).join("\n").matchAll(/NPM_CONFIG_PROVENANCE\s*=\s*["']?([\w-]*)|(?:^|[\s"'.])provenance\s*=\s*([\w-]+)/gi)].some((found) => !off(found[1] ?? found[2]));
 
 /** Every step of a workflow or a composite action, each with every `env` set above it and on it. */
 export function stepsOf(doc) {
@@ -682,11 +718,27 @@ export function stepsOf(doc) {
   return steps;
 }
 
-/** What one step does about a release, and the local file it calls, if any. */
-function stepFacts(step) {
-  const facts = { publishes: false, npm: false, attests: false, verifies: false, local: null };
+/** The scripts a step runs: its `run`, and the command given to the changesets action. PowerShell's line joins are undone. */
+function scriptsOf(step) {
+  const uses = typeof step.uses === "string" ? step.uses.trim() : "";
+  const scriptOf = (text) => (/^(pwsh|powershell)/i.test(step.shell ?? "") ? text.replace(/`\r?\n/g, " ").replaceAll("`", "") : text);
+  return [step.run, CHANGESETS_ACTION.test(uses) ? step.with.publish : undefined].filter((script) => typeof script === "string").map(scriptOf);
+}
+
+/** Whether a step turns BuildKit's default attestations off, by its `env` or by a line it writes. */
+function noDefaultOf(step) {
+  const written = scriptsOf(step).some((script) => [...script.split("\n").map(uncomment).join("\n").matchAll(/BUILDX_NO_DEFAULT_ATTESTATIONS\s*=\s*["']?([\w-]*)/g)].some((found) => !off(found[1])));
+  return written || Object.entries(step.env).some(([name, value]) => name === "BUILDX_NO_DEFAULT_ATTESTATIONS" && !off(value));
+}
+
+/**
+ * What one step does about a release, and the local file it calls, if any.
+ * `turnedOff` says BuildKit's default attestations are off where it runs.
+ */
+function stepFacts(step, turnedOff) {
+  const facts = { publishes: false, npm: false, attests: false, verifies: false, provenance: false, local: null };
   const add = (found) => {
-    for (const fact of ["publishes", "npm", "attests", "verifies"]) facts[fact] ||= found[fact];
+    for (const fact of ["publishes", "npm", "attests", "verifies", "provenance"]) facts[fact] ||= found[fact] ?? false;
   };
   const uses = typeof step.uses === "string" ? step.uses.trim() : "";
   const input = step.with;
@@ -694,11 +746,9 @@ function stepFacts(step) {
   if (RELEASE_ACTIONS.test(uses)) facts.publishes = !yes(input.draft);
   // The PyPI action attests what it uploads under Trusted Publishing, so not with a token.
   if (PYPI_ACTION.test(uses)) add({ publishes: true, attests: (input.attestations === undefined || !off(input.attestations)) && input.password === undefined && input.user === undefined });
-  const scriptOf = (text) => (/^(pwsh|powershell)/i.test(step.shell ?? "") ? text.replace(/`\r?\n/g, " ").replaceAll("`", "") : text);
-  const scripts = [step.run, CHANGESETS_ACTION.test(uses) ? input.publish : undefined].filter((script) => typeof script === "string").map(scriptOf);
-  const written = (name) => scripts.some((script) => [...script.split("\n").map(uncomment).join("\n").matchAll(new RegExp(`${name}\\s*=\\s*["']?([\\w-]*)`, "g"))].some((found) => !off(found[1])));
-  const noDefault = Object.entries(step.env).some(([name, value]) => name === "BUILDX_NO_DEFAULT_ATTESTATIONS" && !off(value)) || written("BUILDX_NO_DEFAULT_ATTESTATIONS");
-  if (IMAGE_ACTIONS.test(uses) && (!off(input.push) || /type=registry|push=true/.test(String(input.outputs ?? "")))) {
+  const scripts = scriptsOf(step);
+  const noDefault = turnedOff;
+  if (IMAGE_ACTIONS.test(uses) && (!off(input.push) || /type=registry|push=true/.test(`${input.outputs ?? ""} ${input.set ?? ""}`))) {
     // BuildKit attests provenance for an image it pushes, unless told not to.
     add({ publishes: true, attests: !off(input.sbom) || !off(input.attests) || (input.provenance === undefined ? !noDefault : !off(input.provenance)) });
   }
@@ -707,10 +757,11 @@ function stepFacts(step) {
   if (GORELEASER_ACTION.test(uses) && !yes(input["install-only"])) add({ publishes: commandFacts(["goreleaser", ...shellCommands(String(input.args ?? "")).flat()]).publishes });
   for (const script of scripts) {
     for (const words of shellCommands(script)) add(commandFacts(words, { noDefault }));
-    // npm reads its provenance setting from the environment, however it got there.
-    if (provenanceWritten(script)) facts.attests = true;
+    // npm reads its provenance setting from the environment, however it got
+    // there. It is a sign for an npm publish, and for nothing else.
+    if (provenanceWritten(script)) facts.provenance = true;
   }
-  if (provenanceOn(step.env)) facts.attests = true;
+  if (provenanceOn(step.env)) facts.provenance = true;
   if (ATTEST_ACTIONS.test(uses)) facts.attests = true;
   if (VERIFY_ACTIONS.test(uses)) facts.verifies = true;
   return facts;
@@ -724,14 +775,15 @@ function stepFacts(step) {
  * `publishes` says a step of this file, or of a local action it uses,
  * publishes; a publish inside a called workflow is that workflow's own.
  * `npm` says such a publish goes to an npm registry. `attests` and `verifies`
- * say that anything reached shows a sign of either. `calls` lists the local
+ * say that anything reached shows a sign of either, and `provenance` that npm's
+ * provenance setting is turned on, which is a sign for an npm publish only. `calls` lists the local
  * workflows called, and `runsAfter` the workflows whose run starts this one.
  * Returns null when the workflow cannot be read.
  */
 export function releaseFacts(path, read) {
-  const facts = { publishes: false, npm: false, attests: false, verifies: false, name: path, triggers: [], runsAfter: [], calls: [] };
+  const facts = { publishes: false, npm: false, attests: false, verifies: false, provenance: false, name: path, triggers: [], runsAfter: [], calls: [] };
   const seen = new Set();
-  const visit = (file, top, called) => {
+  const visit = (file, top, called, inherited) => {
     if (seen.has(`${called} ${file}`)) return true;
     seen.add(`${called} ${file}`);
     const doc = parseYaml(read(file));
@@ -742,8 +794,13 @@ export function releaseFacts(path, read) {
       facts.runsAfter = [asMap(asMap(trigger).workflow_run).workflows ?? []].flat().map(String);
       if (typeof asMap(doc).name === "string") facts.name = doc.name;
     }
-    for (const step of stepsOf(doc)) {
-      const found = stepFacts(step);
+    // BuildKit's switch may be set by one step for the steps after it, and
+    // it reaches a local action from the workflow that uses it.
+    const steps = stepsOf(doc);
+    const turnedOff = inherited || steps.some(noDefaultOf);
+    for (const step of steps) {
+      const found = stepFacts(step, turnedOff);
+      facts.provenance ||= found.provenance;
       facts.attests ||= found.attests;
       facts.verifies ||= found.verifies;
       if (!called) {
@@ -756,14 +813,14 @@ export function releaseFacts(path, read) {
       for (const target of targets) {
         if (read(target) === "") continue;
         // What cannot be read may attest or verify, so nothing is said of the workflow.
-        if (!visit(target, false, called || workflow)) throw new SyntaxError(target);
+        if (!visit(target, false, called || workflow, !workflow && turnedOff)) throw new SyntaxError(target);
         if (workflow && !facts.calls.includes(target)) facts.calls.push(target);
       }
     }
     return true;
   };
   try {
-    return visit(path, true, false) ? facts : null;
+    return visit(path, true, false, false) ? facts : null;
   } catch {
     // A file too odd to read is treated as one that cannot be read.
     return null;
