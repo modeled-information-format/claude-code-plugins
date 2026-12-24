@@ -13,9 +13,20 @@ const OUTSIDE = /(^|\/)(node_modules|vendor|target|dist|\.venv)\//;
  * files a skill ships for copying. A sample may be broken on purpose, and a
  * template is not in use, so neither says anything about the repository.
  */
-const SAMPLES = /(^|\/)(evals?|fixtures?|__fixtures__|testdata|test-data|test_data)\/|(^|\/)skills\/[^/]+\/assets\//;
+const SAMPLES = /(^|\/)(fixtures?|__fixtures__|testdata|test-data|test_data)\/|(^|\/)skills\/[^/]+\/assets\//;
+const MANIFEST = /(^|\/)\.claude-plugin\/plugin\.json$/;
 
-const skipped = (path) => OUTSIDE.test(path) || SAMPLES.test(path);
+/** Whether a path is in a folder of other people's code or build output. */
+export const isOutside = (path) => OUTSIDE.test(path);
+
+/**
+ * A test for sample paths in this list of files. A plugin's `evals` folder is
+ * one. A folder named `evals` anywhere else may be the project's own code.
+ */
+function sampleTest(all) {
+  const evals = all.filter((path) => MANIFEST.test(path)).map((path) => path.replace(MANIFEST, "$1evals/"));
+  return (path) => SAMPLES.test(path) || evals.some((folder) => path.startsWith(folder));
+}
 
 /** A repository's own Git settings can name a program to run. Never run it. */
 const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
@@ -46,7 +57,8 @@ export function openRepo(root) {
   // A file deleted but not yet committed is still listed, so check each one. A
   // symbolic link counts as present but is never read: it may lead outside.
   const all = [...new Set(listed.split("\0"))].filter((path) => path !== "" && readable(path, () => present(join(root, path)))).sort();
-  const files = all.filter((path) => !skipped(path));
+  const isSample = sampleTest(all);
+  const files = all.filter((path) => !isOutside(path) && !isSample(path));
   const read = (path) => {
     const full = join(root, path);
     return readable(path, () => (lstatSync(full).isFile() ? readFileSync(full, "utf8") : ""));
@@ -74,8 +86,9 @@ function readable(path, read) {
 
 /**
  * A repository view over a file list and a reader. Tests pass a plain map.
- * `all` also holds the files in skipped folders, for the checks on where
- * decision records sit, which no folder is exempt from.
+ * `all` also holds the files in skipped folders, for the checks that no
+ * sample folder is exempt from: where decision records sit, and environment
+ * files.
  */
 export function makeRepo(files, readFile, all = files) {
   const known = new Set(all);

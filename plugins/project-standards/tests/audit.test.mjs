@@ -114,14 +114,15 @@ test("decision records are looked for in the folders other checks skip", () => {
   assert.equal(run([root, "--only", "docs-"]).code, 0);
 });
 
-test("samples are not the project: test data, eval data, and a skill's files for copying", () => {
+test("samples are not the project: test data, a plugin's eval data, and a skill's files for copying", () => {
   const broken = "#!/bin/bash\necho no strict mode\n";
   const root = folder("samples", {
     ...goodFiles(),
     "fixtures/broken/build.sh": broken,
-    "tests/fixtures/app/.env": "X=1\n",
-    "evals/case/files/tsconfig.json": '{ "compilerOptions": { "strict": false } }',
+    "tests/fixtures/app/tsconfig.json": '{ "compilerOptions": { "strict": false } }',
+    "plugins/p/.claude-plugin/plugin.json": "{}",
     "plugins/p/evals/case/files/src/tideTable.ts": "",
+    "plugins/p/evals/case/files/build.sh": broken,
     "plugins/p/skills/docker/assets/Dockerfile": "FROM scratch\n",
     "skills/shell/assets/script.sh": broken,
     "testdata/pyproject.toml": "",
@@ -130,6 +131,22 @@ test("samples are not the project: test data, eval data, and a skill's files for
   // The same script outside a sample folder is still a finding.
   writeFileSync(join(root, "scripts/broken.sh"), broken);
   assert.deepEqual(JSON.parse(run([root, "--only", "shell-"]).stdout).findings.map((finding) => finding.path), ["scripts/broken.sh"]);
+});
+
+test("a folder named evals that is not a plugin's is the project's own code", () => {
+  const root = folder("own-evals", { ...goodFiles(), "src/evals/run.sh": "#!/bin/bash\necho no strict mode\n", "evals/score.sh": "#!/bin/bash\necho\n" });
+  assert.deepEqual(JSON.parse(run([root, "--only", "shell-"]).stdout).findings.map((finding) => finding.path), ["evals/score.sh", "src/evals/run.sh"]);
+});
+
+test("an environment file is reported in a sample folder too, but not in other people's code", () => {
+  const root = folder("sample-env", {
+    ...goodFiles(),
+    "tests/fixtures/app/.env.production": "X=1\n",
+    "skills/x/assets/.env.local": "X=1\n",
+    "fixtures/.env.example": "X=\n",
+    "vendor/lib/.env.local": "X=1\n",
+  });
+  assert.deepEqual(JSON.parse(run([root, "--only", "layout-env"]).stdout).findings.map((finding) => finding.path), ["skills/x/assets/.env.local", "tests/fixtures/app/.env.production"]);
 });
 
 test("the audit finds nothing in this plugin's own templates and eval files", () => {

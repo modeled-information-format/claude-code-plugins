@@ -253,6 +253,55 @@ test("a release that attests, verifies, then publishes passes", () => {
   }
 });
 
+test("npm's own provenance counts as attesting", () => {
+  const found = releaseFindings("jobs:\n  p:\n    run: npm publish --provenance --access public\n");
+  assert.match(found[0].message, /never verifies/);
+});
+
+test("a dry run, an echo, and a step name publish nothing", () => {
+  for (const line of ["run: cargo publish --workspace --dry-run", "run: npm publish --dry-run", 'run: echo "then run npm publish"', "name: gh release create"]) {
+    assert.deepEqual(releaseFindings(`jobs:\n  p:\n    ${line}\n`), [], line);
+  }
+});
+
+test("every common way to publish is seen", () => {
+  const sha = "0".repeat(40);
+  for (const line of [
+    "run: pnpm publish",
+    "run: yarn publish",
+    "run: npm  --silent publish",
+    "run: uv publish",
+    "run: twine upload dist/*",
+    "run: docker push ghcr.io/o/r:1",
+    "run: docker buildx push x",
+    "run: gh release edit v1 --draft=false",
+    `uses: pypa/gh-action-pypi-publish@${sha}`,
+    `uses: ncipollo/release-action@${sha}`,
+    `uses: softprops/action-gh-release@${sha}`,
+  ]) {
+    assert.match(releaseFindings(`jobs:\n  p:\n    ${line}\n`)[0]?.message ?? "", /no attestation step/, line);
+  }
+});
+
+test("a job or a step named like an attestation proves nothing", () => {
+  const text = "jobs:\n  attest-release:\n    run: true\n  sign-and-attest:\n    run: true\n  verify-gates:\n    name: gh attestation verify\n    needs: [attest-release, verify-attestation]\n    run: true\n  publish:\n    run: gh release create v1\n";
+  assert.match(releaseFindings(text)[0].message, /no attestation step/);
+});
+
+test("a release split across workflows is read as one", () => {
+  const sha = "0".repeat(40);
+  const files = {
+    ...goodFiles(),
+    [RELEASE]: `permissions: {}\non:\n  push:\n    tags: [v*]\njobs:\n  a:\n    uses: actions/attest@${sha}\n  v:\n    run: gh attestation verify x --repo o/r\n  p:\n    uses: ./.github/workflows/publish.yml\n`,
+    ".github/workflows/publish.yml": "permissions: {}\non:\n  workflow_call:\njobs:\n  p:\n    run: npm publish\n",
+  };
+  const found = (all) => audit(repoOf(all), { today }).findings.filter((finding) => finding.check === "release-attest");
+  assert.deepEqual(found(files), []);
+  // A publishing workflow that starts by itself must attest and verify itself.
+  files[".github/workflows/publish.yml"] = files[".github/workflows/publish.yml"].replace("workflow_call:", "push:");
+  assert.deepEqual(found(files).map((finding) => finding.path), [".github/workflows/publish.yml"]);
+});
+
 test("an attestation step in a comment does not count", () => {
   const found = releaseFindings("jobs:\n  p:\n    # uses: actions/attest@x, then gh attestation verify\n    run: gh release create v1\n");
   assert.match(found[0].message, /no attestation step/);

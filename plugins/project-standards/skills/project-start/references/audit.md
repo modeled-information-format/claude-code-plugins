@@ -2,12 +2,15 @@
 
 The audit reads the files Git knows about: tracked ones, and new ones that are
 not ignored. It skips other people's code and build output: `node_modules`,
-`vendor`, `target`, `dist`, and `.venv`. It also skips samples: `evals`,
-`fixtures`, `__fixtures__`, `testdata`, `test-data`, `test_data`, and a skill's
-`assets` folder. A sample may be broken on purpose, and a template for copying
-is not in use, so neither says anything about the repository. `adr-folder` and
-`adr-name` are the exception: they look for decision records in the skipped
-folders too. It runs no project code, not even a program named in the repository's
+`vendor`, `target`, `dist`, and `.venv`. It also skips samples: `fixtures`,
+`__fixtures__`, `testdata`, `test-data`, `test_data`, a skill's `assets` folder,
+and the `evals` folder beside a plugin's `.claude-plugin`. A folder named
+`evals` anywhere else is read as the project's own code. A sample may be broken
+on purpose, and a template for copying is not in use, so neither says anything
+about the repository. Three checks read the skipped folders too: `adr-folder`
+and `adr-name` look for decision records everywhere, and `layout-env-file`
+reads the sample folders, because a credential committed with test data is as
+public as any other. It runs no project code, not even a program named in the repository's
 Git settings, and makes no network request.
 
 ## Checks
@@ -84,8 +87,13 @@ links inside a site's content folder. A repository that passes this audit can
 still fail that check.
 
 For a release, it looks for an attestation step and a verification step in the
-workflow that publishes. It does not check what is attested, whether each
-gate's verdict is among it, or whether verification reads the verdict.
+workflow that publishes, or in any workflow when the publishing one is called
+or started by another. It reads the actions used and the commands run, not job
+names, step names, dry runs, or `echo` lines. It does not check what is
+attested, whether each gate's verdict is among it, whether verification reads
+the verdict, or whether verification comes before publishing. It does not see a
+publish done inside a workflow of another repository, or by a tool it does not
+know.
 
 ## Exceptions
 

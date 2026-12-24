@@ -34,8 +34,9 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ### Changed
 
-- **[project-standards]** 0.3.0: the audit skips samples: `evals`, `fixtures`,
-  `testdata`, and a skill's `assets` folder. Before, it reported its own
+- **[project-standards]** 0.3.0: the audit skips samples: `fixtures`,
+  `testdata`, a skill's `assets` folder, and a plugin's `evals` folder. An
+  environment file is still reported there. Before, it reported its own
   templates and eval files as defects of the repository that holds them. A
   repository with real code only in those folders now gets fewer findings.
 - **[project-standards]** 0.3.0: a new repository starts from the owner's

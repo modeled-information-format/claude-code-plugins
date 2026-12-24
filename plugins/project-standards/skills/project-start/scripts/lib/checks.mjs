@@ -6,6 +6,8 @@
 // skills state, on agents' files, the gate command, the docs index, the form of a
 // decision record, and a page's declared mode, is `advice`: it never fails the audit.
 
+import { isOutside } from "./repo.mjs";
+
 const FENCE = /^```[\s\S]*?^```/gm;
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -77,12 +79,33 @@ const MODE_FOLDERS = ["tutorials", "how-to", "reference", "explanation"];
 const WRONG_MODE_FOLDERS = { tutorial: "tutorials", "how-tos": "how-to", howto: "how-to", guides: "how-to", references: "reference", concepts: "explanation", explanations: "explanation" };
 const PLACEHOLDERS = new Set([".gitkeep", ".keep", ".gitignore"]);
 const PREVIEW = ".github/social-preview.png";
-/** A step that makes something public: a release, or a package in a registry. */
-const PUBLISHES = /\bgh release (create|upload)\b|action-gh-release@|\b(npm|cargo|uv|twine) (publish|upload)\b/;
-/** A step that attests or signs what was built, inline or through a central workflow. */
-const ATTESTS = /\bactions\/attest[\w-]*@|\bcosign (sign|attest)|sign-and-attest|attest-(release|scan)/;
-/** A step that checks those attestations before anything is public. */
-const VERIFIES = /\bgh attestation verify\b|\bcosign verify|verify-(attestation|gates)/;
+/** A command that makes something public: a release, a package, or an image. */
+const PUBLISH_COMMAND =
+  /\bgh\s+release\s+(create|upload)\b|\bgh\s+release\s+edit\b.*--draft=false|\b(npm|pnpm|yarn|cargo|uv|twine)\s+(-\S+\s+)*(publish|upload)\b|\bdocker\s+(buildx\s+)?(image\s+)?push\b/;
+/** An action that does the same. */
+const PUBLISH_ACTION = /^(softprops\/action-gh-release|ncipollo\/release-action|pypa\/gh-action-pypi-publish)@/;
+/** An action or a called workflow that attests or signs what was built. */
+const ATTEST_ACTION = /^actions\/attest[\w-]*@|\/(sign-and-attest|attest-release|reusable-attest-scan|reusable-cosign-sign)\.ya?ml@/;
+const ATTEST_COMMAND = /\bcosign\s+(sign|attest)|\b(npm|pnpm|yarn)\s+(-\S+\s+)*publish\b.*--provenance\b/;
+/** An action, a called workflow, or a command that checks those attestations. */
+const VERIFY_ACTION = /\/(verify-attestation|reusable-verify-gates)\.ya?ml@/;
+const VERIFY_COMMAND = /\bgh\s+attestation\s+verify\b|\bcosign\s+verify/;
+
+/**
+ * What a workflow does about a release, from the actions it uses and the
+ * commands it runs. A job id, a step name, a comment, an `echo`, and a dry run
+ * are none of those, so a word in one of them proves nothing.
+ */
+export function releaseSteps(text) {
+  const refs = usesRefs(text).map(({ ref }) => ref);
+  const commands = uncommented(text)
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*(-\s*)?(name|uses|needs|if)\s*:/.test(line) && !/^\s*[\w-]+:\s*$/.test(line))
+    .filter((line) => !/--dry-run\b|^\s*(-\s*)?(run:\s*)?echo\b/.test(line))
+    .join("\n");
+  const any = (action, command) => refs.some((ref) => action.test(ref)) || command.test(commands);
+  return { publishes: any(PUBLISH_ACTION, PUBLISH_COMMAND), attests: any(ATTEST_ACTION, ATTEST_COMMAND), verifies: any(/^$/, VERIFY_COMMAND) || refs.some((ref) => VERIFY_ACTION.test(ref)) };
+}
 const scripts = (repo) => repo.match(/\.(sh|bash)$|^\.githooks\/[^/.]+$/);
 const missing = (repo, path, message) => (repo.has(path) ? [] : [{ path, message }]);
 
@@ -247,9 +270,11 @@ const checks = [
     id: "layout-env-file",
     skill: "config-and-folders",
     level: "required",
+    // Read in sample folders too: a credential committed with test data is
+    // as public as any other.
     run: (repo) =>
-      repo
-        .match(/(^|\/)\.env(\.[^/]+)?$/)
+      repo.all
+        .filter((path) => /(^|\/)\.env(\.[^/]+)?$/.test(path) && !isOutside(path))
         .filter((path) => !/\.(example|sample|template)$/.test(path))
         .map((path) => ({ path, message: "an environment file is not ignored by Git; it may hold credentials" })),
   },
@@ -512,10 +537,17 @@ const checks = [
     level: "required",
     run: (repo) =>
       workflows(repo).flatMap((path) => {
-        const text = uncommented(repo.read(path));
-        if (!PUBLISHES.test(text)) return [];
-        if (!ATTESTS.test(text)) return [{ path, message: "this publishes with no attestation step; attest every file, then verify, then publish" }];
-        if (!VERIFIES.test(text)) return [{ path, message: "this attests but never verifies; verify every attestation in a job that publishing needs" }];
+        const text = repo.read(path);
+        const own = releaseSteps(text);
+        if (!own.publishes) return [];
+        // A workflow that another one calls or starts may leave attesting and
+        // verifying to it, so look in every workflow.
+        const split = /\bworkflow_(call|run)\b/.test(triggers(text));
+        const others = split ? workflows(repo).map((other) => releaseSteps(repo.read(other))) : [];
+        const attests = own.attests || others.some((steps) => steps.attests);
+        const verifies = own.verifies || others.some((steps) => steps.verifies);
+        if (!attests) return [{ path, message: "this publishes with no attestation step; attest every file, then verify, then publish" }];
+        if (!verifies) return [{ path, message: "this attests but never verifies; verify every attestation in a job that publishing needs" }];
         return [];
       }),
   },
