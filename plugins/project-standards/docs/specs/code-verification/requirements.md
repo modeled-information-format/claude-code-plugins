@@ -58,6 +58,10 @@ The owner decided three things on 2026-12-25:
   (requirement 17).
 - The server and the audits depend on no single client. They run in local,
   cloud, desktop, and command-line settings (requirement 18).
+- The evaluation targets, text tool results, delivery through the GitHub
+  release and GitHub Packages, one-line skill descriptions, loopback-only
+  HTTP, and the first nine language packs. The design's decision log lists
+  each one.
 - The audits do not depend on the language of the code. The tool finds out
   what a repository holds and adapts to it (requirement 19).
 
@@ -99,8 +103,8 @@ the right audit loads when its subject comes up and I can call any one by name.
    requirements 13, 14 and 15.
 2. THE name of each audit skill SHALL start with `verify-` and SHALL equal its
    folder name.
-3. THE description of each audit skill SHALL state the one question the audit
-   asks and when to use it.
+3. THE description of each audit skill and each area skill SHALL be one line
+   that states the question it asks and when to use it.
 4. Each audit skill SHALL have an `argument-hint` that shows the path and the
    scope options it accepts.
 5. Each audit skill folder SHALL hold one machine-readable definition of the
@@ -532,6 +536,11 @@ standards, so that the plugin stays one consistent thing.
    until the owner approves the release.
 8. THE server's errors SHALL follow the `error-reporting` skill: a stable type,
    a message that says what failed, and a suggested fix.
+9. THE server SHALL return text from every tool, and SHALL return the full
+   report as JSON when the report tool is called with the JSON format.
+10. Each release SHALL deliver the server file as an asset on the GitHub
+    release and as an npm package on GitHub Packages, each with an
+    attestation.
 
 ### 17. Deterministic where possible
 
@@ -593,9 +602,9 @@ session, in a desktop application, and from a command line.
    streamable HTTP.
 3. WHEN the server starts over HTTP with no address option, THE server SHALL
    bind to the loopback address only.
-4. IF the server is told to bind to an address that is not loopback and no
-   authorization is configured, THEN THE server SHALL refuse to start and
-   SHALL say what to configure.
+4. IF the server is told to bind to an address that is not loopback, THEN THE
+   server SHALL refuse to start and SHALL say that only the loopback address
+   is supported.
 5. THE server SHALL work without Claude Code: it SHALL NOT need plugin
    variables, hooks, skills, or subagents to complete a run.
 6. THE server SHALL offer each audit and each area as an MCP prompt, and SHALL
@@ -673,8 +682,8 @@ serves all my projects.
 14. WHEN a new pack is added, THE engine SHALL need no change to its code.
 15. IF a pack is not valid against the pack schema, THEN THE server SHALL
     refuse it and SHALL name the pack and the field that is wrong.
-16. THE plugin SHALL ship packs for the languages the owner chooses, and THE
-    design SHALL list them.
+16. THE plugin SHALL ship packs for Rust, Python, TypeScript and JavaScript,
+    shell, CI workflow files, Go, Java, C, and C++.
 17. THE plugin's tests SHALL run one audit on a fixture that mixes at least
     three languages, one of which has no pack, and SHALL check that every file
     is covered and that the language with no pack is reported.

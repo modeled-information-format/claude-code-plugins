@@ -54,17 +54,15 @@ once here and cited as "the audit steps":
 - f. Run the evaluation three times, with and without the plugin, and record
   the counts against the targets.
 
-## Phase 0: Owner decisions
+## Phase 0: Record the decisions
 
-- [ ] 0. Settle the open decisions before any code
-  - [ ] 0.1 Ask the owner each of O1 to O6 in the design, one question each,
-        with the recommendation first
-  - [ ] 0.2 Record each answer in the design's decision log with its date
-  - [ ] 0.3 Record the choices that outlive the build as decision records
-        under `docs/adr`
-  - _Requirements: 12.4, 16.7, 18.4, 19.16; Design: Open decisions_
-  - **Gate:** the design has no open decision, and the evaluation targets are
-    fixed.
+- [ ] 0. Record the owner's decisions where they will last
+  - [ ] 0.1 Write a decision record under `docs/adr` for each of D1 to D5,
+        D16, and D20 to D25 in the design that outlives the build
+  - [ ] 0.2 Check that the design has no decision marked as open
+  - _Requirements: 12.4, 16.7, 16.9, 16.10, 18.4, 19.16; Design: Decision log_
+  - **Gate:** every owner decision in the design has a date, and the
+    evaluation targets are fixed.
 
 ## Phase 1: The engine and its two layers
 
@@ -86,7 +84,7 @@ once here and cited as "the audit steps":
   - [ ] 1.9 Build the markdown and SARIF writers; validate SARIF against the
         2.1.0 schema; upload one sample to code scanning in a test repository
         and record how the proposed mapping shows
-  - [ ] 1.10 Write the first language packs chosen in O6, and check every
+  - [ ] 1.10 Write the nine language packs of decision D25, and check every
         lint rule and tool name in them against the pinned version of its tool
   - [ ] 1.11 Build the command-line layer to the `cli-design` skill
   - [ ] 1.12 Build the MCP layer: six tools, prompts, both transports, tasks
@@ -214,8 +212,9 @@ once here and cited as "the audit steps":
   - [ ] 8.3 Ask the owner to approve the release; do not change the
         marketplace entry or push a tag before a yes to that exact action
   - [ ] 8.4 After approval, release as the repository's release workflow sets
-        out, and deliver `codeverify.mjs` as O3 decided
-  - _Requirements: 12.5, 12.7, 16.5, 16.7_
+        out, and deliver `codeverify.mjs` as an attested asset on the GitHub
+        release and as an attested npm package on GitHub Packages
+  - _Requirements: 12.5, 12.7, 16.5, 16.7, 16.10_
   - **Gate:** the owner's explicit approval of the release.
 
 ## Acceptance

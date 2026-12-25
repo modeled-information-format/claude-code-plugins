@@ -178,7 +178,7 @@ Requirement 16.3).
 
 ### Audit skills
 
-Each `SKILL.md` is short. It gives the audit's question, when to use it, the
+Each `SKILL.md` is short. Its description is one line (decision D23). The body gives the audit's question, when to use it, the
 "do not report" list, and two ways to run it (satisfies Requirements 1.3, 1.7,
 9.3, 9.4, 9.5):
 
@@ -270,9 +270,10 @@ reads files and Git history directly.
 | Cloud session | Started inside the session's container, over standard input and output, or with `mcp --http` on the loopback address | The state folder may be read-only; pass `--state-dir` |
 | Command line or CI | `node codeverify.mjs run <path> --area <a> --format json` | Deterministic steps only; no agent |
 
-A bind address that is not loopback needs authorization to be configured, or
-the server refuses to start (satisfies Requirements 18.3, 18.4). How the file
-reaches a machine that has not installed the plugin is open decision O3.
+In the first release the server binds HTTP to the loopback address only and
+refuses any other address (decision D24; satisfies Requirements 18.3, 18.4).
+A machine that has not installed the plugin gets the file from the GitHub
+release or from GitHub Packages, and checks its attestation (decision D22).
 
 ### Engine
 
@@ -315,7 +316,8 @@ found and none asked of the user:
 Packs load from three places, later ones adding to earlier ones: the server's
 own `packs/` folder, the user's configuration folder, and
 `.config/codeverify/packs/` on the repository's default branch. Adding a
-language is adding a file. The first packs to ship are open decision O6.
+language is adding a file. The first packs are Rust, Python, TypeScript and
+JavaScript, shell, CI workflow files, Go, Java, C, and C++ (decision D25).
 
 **Scanners.** One generic scanner, driven by the audit's signal concepts and
 the language packs. It finds the audit's signals in source text and gives the
@@ -547,7 +549,7 @@ suggested fix (satisfies Requirement 16.8).
 | Outside tool not installed | Run continues; the part not done is listed (Requirement 11.8) |
 | Collector passes its time limit | Collector stopped; listed under "not checked" (Requirement 3.8) |
 | Verdict still owed | Report returned as "draft" with the list (Requirement 5.8) |
-| Bind address not loopback, no authorization | Server refuses to start (Requirement 18.4) |
+| Bind address not loopback | Server refuses to start and says only loopback is supported (Requirement 18.4) |
 | Audit subject absent | Audit ends "does not apply" with the reason (Requirement 15.16) |
 
 ## Testing Strategy
@@ -587,11 +589,10 @@ suggested fix (satisfies Requirement 16.8).
 
 ### Evaluation targets
 
-Requirement 12.4 needs numbers before any audit is built. These are proposed
-and wait for the owner (open decision O1). Each case runs three times, because
-runs differ.
+Requirement 12.4 needs numbers before any audit is built. The owner set these
+on 2026-12-25 (decision D20). Each case runs three times, because runs differ.
 
-| Measure | Proposed target |
+| Measure | Target |
 |---|---|
 | Seeded defects found at "traced" or "reproduced", in each of three runs | At least 7 in 10 |
 | Safe look-alikes reported as findings, in any run | At most 1 in 5 |
@@ -599,7 +600,8 @@ runs differ.
 | Deterministic steps that give a different output on a second run | None |
 
 No published figure shows what an agent can reach on these audits, so the
-first two targets are a starting judgement. The pilot in phase 2 of the tasks
+first two targets are a starting judgement, to be looked at again after the
+pilot. The pilot in phase 2 of the tasks
 is the first real measurement.
 
 ## Decision log
@@ -625,17 +627,9 @@ is the first real measurement.
 | D17 | Language knowledge is data in language packs; the engine and the audit definitions name no language | Derived from D16 |
 | D18 | A language with no pack is still audited, by judgement, and is reported | Derived from D16 and D4 |
 | D19 | Audit 21 covers unsafe code in any language, not Rust alone, and is named `verify-unsafe-code` | Derived from D16. The research evidence for this audit is from Rust |
-
-## Open decisions for the owner
-
-These are asked through the question tool in phase 0 of the tasks, before any
-code is written.
-
-| # | Question | Recommendation |
-|---|---|---|
-| O1 | The evaluation targets above | Accept as a starting point; revisit after the pilot |
-| O2 | Text or structured tool results. The `mcp-servers` skill says to ask the owner for each server | Text for steps and reports, which every client reads; the JSON report through `format: json` |
-| O3 | How `codeverify.mjs` reaches a machine with no plugin: a release asset, a package registry, or a copy from the repository | A release asset with an attestation, which the marketplace already produces |
-| O4 | Adding 39 skills puts 39 more descriptions into every session that loads the plugin. Keep them all in `project-standards`, or keep descriptions to one line each | Keep them in the plugin with one-line descriptions |
-| O5 | Shared HTTP use by several people needs OAuth under the `mcp-servers` skill. Build it now, or support loopback only at first | Loopback only at first; the server refuses any other address |
-| O6 | Which language packs ship first. Every other language is still audited by judgement | Rust, Python, TypeScript and JavaScript, shell, and CI workflow files, which are what the owner's repositories hold; then Go and Java |
+| D20 | Evaluation targets: at least 7 in 10 seeded defects found, at most 1 in 5 safe look-alikes reported, no patched copy reported, in each of three runs | Owner (2026-12-25). To be looked at again after the pilot |
+| D21 | Tools return text; the full JSON report comes through `format: json` | Owner (2026-12-25) |
+| D22 | `codeverify.mjs` is delivered two ways, both attested: as an asset on the GitHub release and as an npm package on GitHub Packages | Owner (2026-12-25) |
+| D23 | All 39 skills stay in `project-standards`, each with a description of one line | Owner (2026-12-25) |
+| D24 | HTTP binds to the loopback address only in the first release; the server refuses any other address. OAuth for shared use is not built yet | Owner (2026-12-25) |
+| D25 | The first language packs are Rust, Python, TypeScript and JavaScript, shell, CI workflow files, Go, Java, C, and C++ | Owner (2026-12-25) |
