@@ -37,11 +37,14 @@ lowest.
 
 ## Changes and merges
 
+- `gh stack link` keeps no record of the stack on this computer, and the commands below
+  need one. Run `gh stack checkout <pull request number>` once, first.
 - To change a lower pull request, commit on its branch, then run `gh stack rebase` and
   `gh stack push`. Those above it follow.
+- A draft cannot be merged, so mark each one ready first: `gh pr ready <number>`.
 - Merge from the bottom up, each with the owner's yes. GitHub then moves the rest onto the
   default branch. Where the lowest holds work whose defects are fixed further up, merge
-  the whole stack at once, with `gh stack merge`.
+  the whole stack at once, with `gh stack merge <number of the highest pull request>`.
 
 ## No other review
 

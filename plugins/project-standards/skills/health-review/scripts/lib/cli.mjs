@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { coverageOf, gaps, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
+import { coverageOf, gaps, hasOutput, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
                        [--stage STAGE] [--passes N] [--behind-ok | --auto]
@@ -95,9 +95,13 @@ const SAFE_GIT = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "co
 /** Set by Git for its hooks, or by a user. They would name another repository, or other files, than the ones asked for. */
 const ELSEWHERE = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_PREFIX", ...["LITERAL", "GLOB", "NOGLOB", "ICASE"].map((kind) => `GIT_${kind}_PATHSPECS`)];
 
+/** How many bytes of files are read from Git at a time. */
+const BATCH = 32 * 1024 * 1024;
+
 function openGit(root) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.includes(name)));
-  const git = (...args) => execFileSync("git", [...SAFE_GIT, "-C", root, ...args], { encoding: "utf8", env, maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+  const start = (args, more) => execFileSync("git", [...SAFE_GIT, "-C", root, ...args], { env, maxBuffer: 256 * 1024 * 1024, stdio: ["pipe", "pipe", "ignore"], ...more });
+  const git = (...args) => start(args, { encoding: "utf8" });
   const attempt = (otherwise, ...args) => {
     try {
       return git(...args);
@@ -139,29 +143,53 @@ function openGit(root) {
     return [base, ...copies].filter((ref) => !contains(ref, commit)).map((ref) => attempt("", "merge-base", commitOf(ref), commitOf(commit)).trim()).filter((point) => point !== "").reduce((best, point) => (best === "" || contains(point, best) ? point : best), "");
   });
   const split = (listed) => listed.split("\0").filter((path) => path !== "");
-  const textAt = once((commit, path) => attempt(null, "cat-file", "blob", `${commit}:${path}`));
+  /** Everything a commit holds, by path. One command lists it all, however many files there are. */
+  const treeAt = once((commit) => {
+    const full = commitOf(commit);
+    if (full === "") return new Map();
+    return new Map(split(git("ls-tree", "-r", "-t", "-l", "-z", "--full-tree", full)).map((entry) => {
+      const [mode, , hash, size] = entry.slice(0, entry.indexOf("\t")).split(/ +/);
+      return [entry.slice(entry.indexOf("\t") + 1), { hash, size: Number(size), plain: mode.startsWith("100"), id: `${mode} ${hash}` }];
+    }));
+  });
+  /** The bytes of plain files at a commit, handed to `use` one at a time so that few are held at once. */
+  const eachFile = (commit, paths, use) => {
+    const wanted = paths.map((path) => [path, treeAt(commit).get(path)]).filter(([, entry]) => entry?.plain);
+    while (wanted.length > 0) {
+      const batch = [];
+      let size = 0;
+      do {
+        batch.push(wanted.shift());
+        size += batch.at(-1)[1].size + 200; // The line that Git puts before each file.
+      } while (wanted.length > 0 && size + wanted[0][1].size < BATCH);
+      const out = start(["cat-file", "--batch"], { input: batch.map(([, { hash }]) => `${hash}\n`).join(""), maxBuffer: size + 1024 });
+      let at = 0;
+      for (const [path, entry] of batch) {
+        const from = out.indexOf(10, at) + 1;
+        use(path, out.subarray(from, from + entry.size));
+        at = from + entry.size + 1;
+      }
+    }
+  };
   /** Plain files with text only: a link, a submodule, or an image has none to review. */
   const listed = once((paths, base) => {
-    let from = git("hash-object", "-t", "tree", "--stdin").trim(); // An empty tree.
     let deleted = [];
-    let files = split(git("ls-tree", "-r", "-z", "--full-tree", "HEAD")).filter((entry) => entry.startsWith("100")).map((entry) => entry.slice(entry.indexOf("\t") + 1));
+    let files = [...treeAt(head)].filter(([, entry]) => entry.plain).map(([path]) => path);
     if (base !== null) {
       if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
       if (contains(base, head)) throw new InputError(`the base '${base}' already has everything on this branch, so there is no changeset; if it was merged, set base to the commit where the branch began`);
       const point = leftAt(base, head);
       if (point === "") throw new InputError(`the base '${base}' shares no history with the current commit; name another, or fetch the full history`);
       const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", point, "HEAD")));
-      const there = new Set(split(git("ls-tree", "-r", "-z", "--full-tree", "--name-only", "HEAD")));
-      deleted = [...changed].filter((path) => !there.has(path));
+      deleted = [...changed].filter((path) => !treeAt(head).has(path));
       files = files.filter((path) => changed.has(path));
-      from = point;
     }
     const wanted = (path) => paths.length === 0 || paths.some((entry) => within(path, entry));
     files = files.filter(wanted);
-    // The repository's attributes may call a text file binary, so its content decides.
-    const marked = new Set(split(git("diff", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", from, "HEAD")).filter((entry) => entry.startsWith("-\t-\t")).map((entry) => entry.slice(4)));
-    const isBinary = (path) => marked.has(path) && (textAt("HEAD", path) ?? "").includes("\0");
-    return { files: files.filter((path) => !isBinary(path)), binary: files.filter(isBinary), deleted: deleted.filter(wanted) };
+    // The repository's attributes may call a text file binary, or the reverse, so its content decides.
+    const binary = new Set();
+    eachFile(head, files, (path, bytes) => bytes.includes(0) && binary.add(path));
+    return { files: files.filter((path) => !binary.has(path)), binary: [...binary], deleted: deleted.filter(wanted) };
   });
   const view = {
     head,
@@ -175,15 +203,17 @@ function openGit(root) {
      */
     behind() {
       const others = remotes();
-      const [found] = ["origin", ...others.filter((name) => name !== "origin")].flatMap((remote) => {
+      const [found, ...rest] = ["origin", ...others.filter((name) => name !== "origin")].flatMap((remote) => {
         const named = attempt("", "symbolic-ref", "--quiet", "--short", `refs/remotes/${remote}/HEAD`).trim();
-        return [named, `${remote}/main`, `${remote}/master`].filter((name) => name !== "" && commitOf(`refs/remotes/${name}`) !== "").map((ref) => ({ remote, ref }));
+        return [named, `${remote}/main`, `${remote}/master`].filter((name) => name !== "" && commitOf(`refs/remotes/${name}`) !== "").slice(0, 1).map((ref) => ({ remote, ref }));
       });
-      if (found === undefined) return { ref: null, count: 0, unknown: others.length > 0 };
-      const { remote, ref } = found;
-      const local = commitOf(`refs/heads/${ref.slice(remote.length + 1)}`) || head;
-      const counts = [head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(`refs/remotes/${ref}`)}`)));
-      return { ref, count: Math.max(...counts), unknown: false };
+      if (found === undefined) return { ref: null, count: 0, unknown: others.length > 0, ahead: [] };
+      const countOf = ({ remote, ref }) => {
+        const local = commitOf(`refs/heads/${ref.slice(remote.length + 1)}`) || head;
+        return Math.max(...[head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(`refs/remotes/${ref}`)}`))));
+      };
+      const ahead = rest.map((other) => ({ ref: other.ref, count: countOf(other) })).filter((other) => other.count > 0);
+      return { ref: found.ref, count: countOf(found), unknown: false, ahead };
     },
     // Not the files inside a submodule: they are never in scope.
     clean: git("status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty").trim() === "",
@@ -197,9 +227,14 @@ function openGit(root) {
     binaries: (paths, base) => listed(paths, base).binary,
     /** Files that a changeset deleted. */
     deleted: (paths, base) => listed(paths, base).deleted,
-    blob: once((commit, path) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`).trim() || null),
-    /** A file's text at a commit, or null where it did not exist. */
-    textAt,
+    /** What stands for a file's content and mode at a commit, or null where it did not exist. */
+    blob: (commit, path) => treeAt(commit).get(path)?.id ?? null,
+    /** The text of the plain files among `paths` at a commit. */
+    textsAt(commit, paths) {
+      const texts = new Map();
+      eachFile(commit, paths, (path, bytes) => texts.set(path, bytes.toString("utf8")));
+      return texts;
+    },
     /** Whether a file at `path` would be seen as a change to this worktree. */
     holds(path) {
       const folder = dirname(resolve(path));
@@ -254,18 +289,19 @@ function init(options, io) {
   const repo = openGit(options.target);
   if (!repo.linked) throw new RefusedError(`'${options.target}' is the repository's own checkout; add a worktree and review that`);
   if (repo.holds(options.out)) throw new RefusedError(`'${options.out}' is inside the worktree, where each change to the record would undo the gate; keep it outside`);
-  const { ref, count, unknown } = repo.behind();
+  const { ref, count, unknown, ahead } = repo.behind();
   if (count > 0 && options["behind-ok"] !== true) {
     throw new RefusedError(`'${options.target}' is ${count} commit${count === 1 ? "" : "s"} behind ${ref}; ask the owner to sync it, or to review it as it is with --behind-ok`);
   }
   if (unknown) io.stderr.write("Warning: the remote has no default branch on this computer, so whether the repository is behind is not known; fetch it and look\n");
+  for (const other of ahead) io.stderr.write(`Warning: compared with ${ref}, but ${other.count} commit${other.count === 1 ? "" : "s"} behind ${other.ref}; ask the owner which of the two to review\n`);
   const base = options.base === undefined ? null : repo.baseOf(options.base);
   const named = options.path.map((path) => path.replace(/^(\.\/+)+/, "").replace(/(?<=.)\/+$/, ""));
   const paths = named.some((path) => path === "" || path === ".") ? [] : named;
-  const noText = "binary or not saved as UTF-8";
+  const noText = "binary, or text saved as UTF-16";
   for (const path of paths) {
-    if (repo.scope([path], null).length > 0) continue;
-    throw new InputError(repo.binaries([path], null).length > 0 ? `--path '${path}' holds only files with no text to review: they are ${noText}` : `no committed file matches --path '${path}'`);
+    if (repo.scope([path], null).length > 0 || (base !== null && repo.deleted([path], base).length > 0)) continue;
+    throw new InputError(repo.binaries([path], null).length > 0 ? `--path '${path}' holds only files with no text to review: ${noText}` : `no committed file matches --path '${path}'`);
   }
   const files = repo.scope(paths, base);
   const [binary, deleted] = [repo.binaries(paths, base), repo.deleted(paths, base)];
@@ -302,34 +338,37 @@ function coverage(options, io) {
   const slice = options.slice === SEAMS ? { files: record.seams } : record.slices.find((entry) => entry.name === options.slice);
   if (slice === undefined) throw new InputError(`the record has no slice '${options.slice}'; it has ${record.slices.map((entry) => entry.name).join(", ")}`);
   if (slice.files.length === 0) throw new InputError(`'${options.slice}' names no files, so there is nothing to compare`);
-  const logs = options.log.map(readText);
-  const shownBy = (counts) => new Set(logs.flatMap((log) => [...linesShown(log, counts)]));
+  const texts = options.log.map((path) => ({ path, log: readText(path) }));
+  const logs = texts.filter(({ log }) => hasOutput(log));
+  if (logs.length === 0) throw new InputError("the log holds no tool output; check that it is the log of the review pass");
+  for (const { path } of texts) if (!logs.some((entry) => entry.path === path)) io.stderr.write(`Warning: '${path}' holds no tool output, so it proves nothing\n`);
+  const shownBy = (counts) => new Set(logs.flatMap(({ log }) => [...linesShown(log, counts)]));
   const shown = shownBy();
   const at = options.commit === undefined ? null : openGit(options.repo);
   if (at !== null && at.commitOf(options.commit) === "") throw new InputError(`'${options.commit}' is not a commit in '${options.repo}'`);
   // A file that a later fix created was not there for the pass to read.
   const paths = at === null ? slice.files : slice.files.filter((path) => at.blob(options.commit, path) !== null);
   if (paths.length === 0) throw new InputError(`no file of '${options.slice}' existed at '${options.commit}'`);
+  const known = [...new Set([...paths, ...record.slices.flatMap((entry) => entry.files), ...record.seams])];
+  const then = at?.textsAt(options.commit, known);
   const sourceOf = (path) => {
-    if (at !== null) return at.textAt(options.commit, path);
+    if (then !== undefined) return then.get(path) ?? null;
     const full = join(options.repo, path);
     // A symbolic link may lead outside the repository, so it is never followed.
     return existsSync(full) && lstatSync(full).isFile() ? readText(full) : null;
   };
-  const sources = new Map([...new Set([...paths, ...record.slices.flatMap((entry) => entry.files), ...record.seams])].map((path) => [path, sourceOf(path)]));
+  const sources = new Map(known.map((path) => [path, sourceOf(path)]));
   const shared = linesShared([...sources.values()].filter((source) => source !== null));
-  /** Whether a tool call names a file, and not one whose path only ends or begins the same way. */
-  const names = (path) => {
-    const longer = [...sources.keys()].filter((other) => other.endsWith(`/${path}`));
-    const pattern = new RegExp(`(?<![\\w.-])${path.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}(?![\\w-]|\\.\\w)`);
-    return (input) => pattern.test(longer.reduce((rest, other) => rest.replaceAll(other, ""), input));
+  const roots = [resolve(options.repo), realpathSync(options.repo)];
+  /** The calls of the Read tool that opened a file or an exact copy, which shows the same text. */
+  const opened = (source) => {
+    const copies = new Set([...sources].filter(([, other]) => other === source).flatMap(([path]) => roots.map((root) => join(root, path))));
+    return ({ name, input }) => name === "Read" && copies.has(input?.file_path);
   };
-  /** An exact copy shows the same text, so naming either will do. */
-  const copies = (source) => [...sources].filter(([, other]) => other === source).map(([path]) => names(path));
   const files = paths.map((path) => {
     const source = sources.get(path);
     if (source === null) throw new InputError(`'${path}' is not a file ${at === null ? "in" : "at"} '${options.commit ?? options.repo}'`);
-    return { path, ...coverageOf(source, shown, shared, () => shownBy((input) => copies(source).some((counts) => counts(input)))) };
+    return { path, ...coverageOf(source, shown, shared, () => shownBy(opened(source))) };
   });
   const missing = files.filter((file) => !file.read);
   print(options, io, { read: files.filter((file) => file.read).map((file) => file.path), not_read: missing.map(({ path, share }) => ({ path, share })) }, () => [

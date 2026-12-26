@@ -2,13 +2,13 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 
 import { HELP, main } from "../skills/health-review/scripts/lib/cli.mjs";
-import { coverageOf, gaps, isSettled, linesShared, linesShown, nextStep, report, uncounted, validate } from "../skills/health-review/scripts/lib/record.mjs";
+import { coverageOf, gaps, hasOutput, isSettled, linesShared, linesShown, nextStep, report, uncounted, validate } from "../skills/health-review/scripts/lib/record.mjs";
 
 // Git sets these for its hooks, and they would turn every command below on the real repository.
 for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_PREFIX"]) delete process.env[name];
@@ -185,7 +185,7 @@ test("coverage counts numbered lines, and refuses a log with no tool output", ()
   assert.ok(coverageOf(source, linesShown(row([{ type: "text", text: "1\u2192const tide = 1;\n2:const pool = 2;" }]))).read);
   assert.equal(coverageOf(source, linesShown(row("const tide = 1;"))).share, 0.5);
   assert.ok(coverageOf("", new Set()).read);
-  assert.throws(() => linesShown('{"message":{"content":"I read every file."}}\n{half'), /no tool output/);
+  assert.equal(hasOutput('{"message":{"content":"I read every file."}}\n{half'), false);
 });
 
 test("init, coverage, status, and report work on a real repository", () => {
@@ -750,28 +750,33 @@ test("a near-copy of a file that was read does not count as read", () => {
   for (const more of [[], ["--commit", head]]) assert.equal(run("coverage", path, "--repo", root, "--slice", "core", "--log", log, ...more).code, 1);
 });
 
-test("a file with no line of its own counts as read only when a tool call that names it showed it", () => {
+test("a file with no line of its own counts as read only when the Read tool showed it", () => {
   const lines = Array.from({ length: 40 }, (_, index) => `const pool${index} = ${index};`);
   const [whole, less] = [lines.join("\n"), lines.toSpliced(20, 1).join("\n")];
-  const { root, head } = repository({ "src/new.ts": whole, "src/old.ts": less, "web/src/old.ts": less, "src/twin.ts": whole });
-  const call = (command, content) => [
-    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: command, name: "Bash", input: { command } }] } }),
-    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: command, content }] } }),
-  ].join("\n");
+  const { root, head } = repository({ "new.ts": whole, "old.ts": less, "v/old.ts": less, "twin.ts": whole });
+  const call = (name, input, content) => {
+    const id = `call-${(count += 1)}`;
+    return [
+      JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } }),
+      JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content }] } }),
+    ].join("\n");
+  };
+  const cat = (command, content) => call("Bash", { command }, content);
+  const opened = (path, content) => call("Read", { file_path: path }, content);
   const read = (files, ...calls) => {
     const log = join(work, `named-${(count += 1)}.jsonl`);
     writeFileSync(log, calls.join("\n"));
     const path = save(healthy({ slices: [{ name: "core", files }] }));
     return JSON.parse(run("coverage", path, "--repo", root, "--slice", "core", "--log", log, "--commit", head).stdout).read;
   };
-  const files = ["src/new.ts", "src/old.ts"];
-  const shown = call("cat src/new.ts", whole);
-  assert.deepEqual(read(files, shown), ["src/new.ts"]);
-  assert.deepEqual(read(files, shown, call("wc -l src/old.ts", "39")), ["src/new.ts"], "naming it is not reading it");
-  assert.deepEqual(read(files, shown, call(`sed -n 1,99p '${root}/src/old.ts'`, less)), files);
-  assert.deepEqual(read(["src/new.ts", "src/twin.ts"], shown), ["src/new.ts", "src/twin.ts"], "an exact copy was shown");
-  // Another file whose path ends the same way, or starts the same way, is not this one.
-  assert.deepEqual(read(["src/new.ts", "src/old.ts", "web/src/old.ts"], shown, call("cat web/src/old.ts.bak", less)), ["src/new.ts"]);
+  const files = ["new.ts", "old.ts"];
+  const shown = cat("cat new.ts", whole);
+  assert.deepEqual(read(files, shown), ["new.ts"]);
+  assert.deepEqual(read(files, cat("cat new.ts; wc -l old.ts", `${whole}\n39 old.ts`)), ["new.ts"], "naming it is not reading it");
+  assert.deepEqual(read(files, opened(join(root, "new.ts"), whole), opened(join(root, "v/old.ts"), less)), ["new.ts"], "another file with the same end of its path");
+  assert.deepEqual(read(files, opened(join(root, "new.ts"), whole), opened(join(root, "old.ts"), less)), files);
+  assert.deepEqual(read(files, opened(join(realpathSync(root), "old.ts"), less)), ["old.ts"], "a link in the path to the repository");
+  assert.deepEqual(read(["new.ts", "old.ts", "twin.ts"], opened(join(root, "new.ts"), whole)), ["new.ts", "twin.ts"], "an exact copy was shown");
 });
 
 test("what init leaves out is named", () => {
@@ -786,8 +791,10 @@ test("what init leaves out is named", () => {
   commit({ "a.ts": "two\n", "wide.ts": Buffer.from("\ufeffconst tide = 1;\n", "utf16le") });
   const shown = init("--base", head).stdout;
   assert.match(shown, /: 1 files in scope/);
-  assert.match(shown, /\nLeft out, .*UTF-8.*: wide\.ts\n/);
+  assert.match(shown, /\nLeft out, .*UTF-16.*: wide\.ts\n/);
   assert.match(shown, /\nDeleted by this changeset, .*: gone\.ts\n/);
+  assert.match(init("--base", head, "--path", "a.ts", "--path", "gone.ts").stdout, /: 1 files in scope[\s\S]*Deleted .*: gone\.ts\n/);
+  assert.match(init("--path", "gone.ts").stderr, /no committed file matches/);
   assert.doesNotMatch(init("--base", head, "--path", "a.ts").stdout, /gone\.ts|wide\.ts/);
 });
 
@@ -821,6 +828,108 @@ test("a binary file is left out and named, and a text file marked as binary stay
   commit({ "b.ts": "three\n", "icon.png": "\u0089PNG\0\n", "logo.png": "\u0089PNG\0\n" });
   const range = join(work, "binary-range.json");
   assert.match(run("init", root, "--behind-ok", "--base", head, "--out", range).stdout, /: 1 files in scope at \w+\nLeft out, .*: icon\.png, logo\.png\n$/);
+});
+
+test("a deleted file that a pass had read needs a recorded fix, or another look at the part", () => {
+  const { root, git, commit, head } = repository({ "a.ts": "one\n", "guard.ts": "check\n" });
+  const passes = climbed().map((entry) => ({ ...entry, commit: head, read: ["a.ts", "guard.ts"] }));
+  const record = healthy({ slices: [{ name: "core", files: ["a.ts"] }], passes });
+  git("rm", "-q", "guard.ts");
+  const gone = commit({});
+  record.bar.gate.passed_at = gone;
+  const status = (more = {}) => JSON.parse(run("status", save({ ...record, ...more }), "--repo", root).stdout);
+  assert.equal(status().next, "run a review of 'core' at medium");
+  assert.match(status().missing[0].message, /no longer holds guard\.ts, which no fix explains/);
+  assert.equal(status({ findings: [finding({ pass: "medium", severity: "minor", fixed_in: gone })] }).healthy, true);
+  assert.equal(status({ passes: [...passes, pass("medium", { id: "look", commit: gone, read: ["a.ts"] })] }).healthy, true);
+});
+
+test("a file whose name is not UTF-8 has to be read like any other", () => {
+  const { root, git } = repository({ "a.ts": "one\n" });
+  const entry = Buffer.concat([Buffer.from(`100644 ${git("rev-parse", "HEAD:a.ts")}\tcaf`), Buffer.from([0xe9]), Buffer.from(".ts\0")]);
+  execFileSync("git", ["-C", root, "update-index", "-z", "--index-info"], { input: entry });
+  git("commit", "-q", "-m", "name");
+  const at = git("rev-parse", "HEAD");
+  const name = "caf\ufffd.ts";
+  const record = healthy({ slices: [{ name: "core", files: ["a.ts", name] }], passes: climbed().map((item) => ({ ...item, commit: at, read: ["a.ts"] })) });
+  const about = (more) => JSON.parse(run("status", save({ ...record, ...more }), "--repo", root).stdout).missing.map((gap) => `${gap.about}: ${gap.message}`).join("\n");
+  assert.match(about(), /was not read in full at low: caf.\.ts/);
+  assert.doesNotMatch(about({ slices: [{ name: "core", files: ["a.ts"] }], excluded: [{ path: name, reason: "old" }] }), /caf/);
+});
+
+test("content decides what is binary, and a change of mode is a change", () => {
+  const { root, git, commit, head } = repository({ "a.ts": "one\n", ".gitattributes": "*.dat diff\n", "p.dat": "x\0y\n", "latin.ts": Buffer.from([0x63, 0xe9, 0x0a]) });
+  const out = join(work, "content.json");
+  assert.match(run("init", root, "--behind-ok", "--out", out).stdout, /Left out, .*: p\.dat\n/);
+  assert.deepEqual(JSON.parse(readFileSync(out, "utf8")).slices[0].files, [".gitattributes", "a.ts", "latin.ts"]);
+  git("update-index", "--chmod=+x", "a.ts");
+  git("commit", "-q", "-m", "mode");
+  git("reset", "-q", "--hard");
+  const at = git("rev-parse", "HEAD");
+  const passes = climbed().map((entry) => ({ ...entry, commit: at, read: [] }));
+  const shown = JSON.parse(run("status", save(healthy({ base: head, slices: [{ name: "core", files: ["a.ts"] }], passes })), "--repo", root).stdout);
+  assert.ok(shown.missing.some((gap) => gap.message === "was not read in full at low: a.ts"), JSON.stringify(shown.missing));
+});
+
+test("agreed is a date or null", () => {
+  for (const agreed of ["not yet", "2026-13-01", 5, ""]) assert.throws(() => validate(healthy({ bar: { ...healthy().bar, agreed } })), /bar\.agreed/);
+});
+
+test("init warns when another remote is ahead of the one it compared with", () => {
+  const { root, git, commit, head } = repository({ "a.ts": "one\n" });
+  const newer = commit({ "a.ts": "two\n" });
+  git("reset", "-q", "--hard", head);
+  for (const [remote, at] of [["origin", head], ["upstream", newer]]) {
+    git("remote", "add", remote, `https://example.invalid/${remote}.git`);
+    git("update-ref", `refs/remotes/${remote}/main`, at);
+  }
+  git("update-ref", "refs/heads/main", head);
+  const shown = run("init", root, "--out", join(work, "fork.json"));
+  assert.equal(shown.code, 0);
+  assert.match(shown.stderr, /^Warning: compared with origin\/main, but 1 commit behind upstream\/main/);
+});
+
+test("a log with no tool output is named, and does not hide what the others prove", () => {
+  const { root } = repository({ "a.ts": "one\n" });
+  const [full, empty] = ["full.jsonl", "empty.jsonl"].map((name) => join(work, name));
+  writeFileSync(full, row("one"));
+  writeFileSync(empty, JSON.stringify({ message: { content: "No tool was needed." } }));
+  const path = save(healthy({ slices: [{ name: "core", files: ["a.ts"] }] }));
+  const at = (...logs) => run("coverage", path, "--repo", root, "--slice", "core", ...logs.flatMap((log) => ["--log", log]));
+  const shown = at(full, empty);
+  assert.equal(shown.code, 0);
+  assert.match(shown.stderr, /^Warning: '.*empty\.jsonl' holds no tool output/);
+  assert.equal(at(empty).code, 4);
+});
+
+test("the report says which levels ran, and what no pass has read", () => {
+  const slices = [{ name: "core", files: ["src/a.ts", "src/b.ts"] }, { name: "web", files: ["src/c.ts"] }];
+  const shown = report(healthy({ slices, seams: ["src/a.ts"], passes: [pass("low", { id: "P0", prior: true }), ...climbed()] }));
+  assert.match(shown, /## Passes \(2 of 20\)\n\n- \*\*core:\*\* low \(low\), medium \(medium\)\. No pass has read: `src\/b\.ts`\n- \*\*web:\*\* no pass\. No pass has read: `src\/c\.ts`\n- \*\*\(seams\):\*\* no pass\. No pass has read: `src\/a\.ts`\n/);
+});
+
+test("the number of Git commands does not grow with the number of files", () => {
+  const files = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`f${index}.ts`, `line ${index}\n`]));
+  const { root, head } = repository(files);
+  const [calls, bin] = [join(work, "many-calls"), join(work, "many-bin")];
+  mkdirSync(bin);
+  const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+  writeFileSync(join(bin, "git"), `#!/bin/sh\necho x >> "${calls}"\nexec "${real}" "$@"\n`, { mode: 0o755 });
+  const names = Object.keys(files);
+  const record = save(healthy({ slices: [{ name: "core", files: names }], passes: climbed().map((entry) => ({ ...entry, commit: head, read: names })) }));
+  const log = join(work, "many.jsonl");
+  writeFileSync(log, row(Object.values(files).join("")));
+  const path = process.env.PATH;
+  process.env.PATH = `${bin}:${path}`;
+  try {
+    for (const args of [["status", record, "--repo", root], ["coverage", record, "--repo", root, "--slice", "core", "--log", log, "--commit", head]]) {
+      writeFileSync(calls, "");
+      assert.ok([0, 1].includes(run(...args).code));
+      assert.ok(readFileSync(calls, "utf8").length / 2 < 30, `${args[0]}: ${readFileSync(calls, "utf8").length / 2}`);
+    }
+  } finally {
+    process.env.PATH = path;
+  }
 });
 
 const many = (count, more = {}) => Array.from({ length: count }, (_, index) => finding({ id: `${more.pass ?? "low"}-${index}`, ...more }));

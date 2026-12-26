@@ -37,6 +37,8 @@ export function validate(record) {
   if (typeof record.bar?.gate !== "object" || record.bar.gate === null) throw new InputError("bar.gate is missing");
   const limit = record.bar.max_passes ?? null;
   if (limit !== null && !(Number.isInteger(limit) && limit > 0)) throw new InputError(`bar.max_passes is '${limit}'; use a whole number above 0`);
+  const agreed = record.bar.agreed ?? null;
+  if (agreed !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(agreed) && !Number.isNaN(Date.parse(agreed)))) throw new InputError(`bar.agreed is '${agreed}'; use the date of the agreement, such as 2026-01-15, or null`);
   oneOf(record.bar.by ?? "owner", ["owner", "auto"], "bar.by");
   oneOf(record.bar.stage ?? "finished", ["finished", "building"], "bar.stage");
   for (const part of listOf(record.unfinished ?? [], "unfinished")) if (!text(part)) throw new InputError("unfinished holds an empty entry");
@@ -337,15 +339,18 @@ function progress(record, repo, name, count = record.passes.length) {
     if (level !== null) return { level, message: last.important === 0 ? `goes up to ${level}: a clean ${last.level} is not enough` : `goes up to ${level}: ${last.level} confirmed ${last.important} important finding${last.important === 1 ? "" : "s"}` };
     // The climb is over, so only a recorded fix may differ from what was read.
     const fixes = new Set(record.findings.filter((finding) => finding.check === "confirmed" && finding.decision === "fix").map((finding) => finding.fixed_in));
-    const strange = files.filter((path) => {
-      const since = readAt.get(path) ?? last.commits[0];
+    const isStrange = (path, since) => {
       if (repo.blob(since, path) === repo.blob(repo.head, path)) return false;
       // Where the branch has lost that commit, the commits since do not show what was lost.
       if (!repo.contains(repo.head, since)) return true;
       const commits = repo.commitsTo(since, path);
       return commits.length === 0 || commits.some((commit) => !fixes.has(commit));
-    });
-    return strange.length === 0 ? null : { level: last.level, message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
+    };
+    const strange = files.filter((path) => isStrange(path, readAt.get(path) ?? last.commits[0]));
+    if (strange.length > 0) return { level: last.level, message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
+    // A file that is gone cannot be read, so a look at the part without it is enough.
+    const gone = [...readAt.keys()].filter((path) => !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, last.commits.at(-1)));
+    return gone.length === 0 ? null : { level: last.level, message: `no longer holds ${gone.join(", ")}, which no fix explains: look at what used it` };
   }
 
   /** Repeats in a row at one level, since the last redesign. */
@@ -368,14 +373,30 @@ function linesOf(source) {
   return new Set(long.length > 0 ? long : lines);
 }
 
-/**
- * Every line that a reviewer's tools returned, from its JSON Lines log. `counts` may
- * choose the calls by the text of their input, such as a command or a path.
- */
+/** What each tool returned, with the call that asked for it, from a JSON Lines log. */
+function* resultsOf(log) {
+  const calls = new Map();
+  for (const row of log.split("\n")) {
+    let entry;
+    try {
+      entry = JSON.parse(row);
+    } catch {
+      continue; // The last row may be half written.
+    }
+    const content = entry?.message?.content;
+    for (const block of Array.isArray(content) ? content : []) {
+      if (block?.type === "tool_use") calls.set(block.id, block);
+      if (block?.type === "tool_result") yield { call: calls.get(block.tool_use_id) ?? {}, content: block.content };
+    }
+  }
+}
+
+/** Whether a log shows any tool output, without which it proves nothing. */
+export const hasOutput = (log) => !resultsOf(log).next().done;
+
+/** Every line that a reviewer's tools returned. `counts` may choose the calls. */
 export function linesShown(log, counts = () => true) {
   const shown = new Set();
-  const calls = new Map();
-  let results = 0;
   const take = (value) => {
     if (typeof value === "string") {
       for (const line of value.split(/\r?\n/)) {
@@ -386,22 +407,7 @@ export function linesShown(log, counts = () => true) {
     } else if (Array.isArray(value)) value.forEach(take);
     else if (value !== null && typeof value === "object") take(value.text ?? null);
   };
-  for (const row of log.split("\n")) {
-    let entry;
-    try {
-      entry = JSON.parse(row);
-    } catch {
-      continue; // The last row may be half written.
-    }
-    const content = entry?.message?.content;
-    for (const block of Array.isArray(content) ? content : []) {
-      if (block?.type === "tool_use") calls.set(block.id, Object.values(block.input ?? {}).filter((value) => typeof value === "string").join("\n"));
-      if (block?.type !== "tool_result") continue;
-      results += 1;
-      if (counts(calls.get(block.tool_use_id) ?? "")) take(block.content);
-    }
-  }
-  if (results === 0) throw new InputError("the log holds no tool output; check that it is the log of the review pass");
+  for (const { call, content } of resultsOf(log)) if (counts(call)) take(content);
   return shown;
 }
 
@@ -416,13 +422,13 @@ export function linesShared(sources) {
 /**
  * The share of a file's lines that were shown, and whether that is a read. The lines that
  * only this file holds must have been shown as well, or a near-copy would pass for it.
- * Where it holds no such line, only what the calls that name it showed counts: `named`.
+ * Where it holds no such line, only `opened` counts: what opening that very file showed.
  */
-export function coverageOf(source, shown, shared = new Set(), named = () => shown) {
+export function coverageOf(source, shown, shared = new Set(), opened = () => shown) {
   const lines = [...linesOf(source)];
   const own = lines.filter((line) => !shared.has(line));
   const shareOf = (list, seen) => (list.length === 0 ? 1 : list.filter((line) => seen.has(line)).length / list.length);
-  const share = own.length === 0 ? shareOf(lines, named()) : Math.min(shareOf(lines, shown), shareOf(own, shown));
+  const share = own.length === 0 ? shareOf(lines, opened()) : Math.min(shareOf(lines, shown), shareOf(own, shown));
   return { share, read: share >= READ_SHARE };
 }
 
@@ -456,6 +462,14 @@ export function report(record) {
       out.push("");
     }
   }
+  const parts = partsOf(record);
+  out.push(`## Passes (${passesUsed(record)} of ${record.bar.max_passes ?? "no agreed number"})`, "");
+  for (const { name, files } of parts) {
+    const ran = record.passes.filter((pass) => pass.slice === name && pass.prior !== true);
+    const unread = files.filter((path) => !isExcluded(record, path) && !ran.some((pass) => pass.read.includes(path)));
+    out.push(`- **${name}:** ${ran.length === 0 ? "no pass" : ran.map((pass) => `${pass.level} (${pass.id})`).join(", ")}.${unread.length === 0 ? "" : ` No pass has read: ${unread.map((path) => `\`${path}\``).join(", ")}`}`);
+  }
+  out.push("");
   out.push(`## Excluded (${record.excluded.length})`, "", ...record.excluded.map((entry) => `- \`${entry.path}\`: ${entry.reason}`));
   return `${out.join("\n").trimEnd()}\n`;
 }

@@ -45,7 +45,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 |---|---|
 | `paths` | Folders or files in scope; empty means the whole repository |
 | `base` | Set for a changeset: only files changed since it left this branch or commit are in scope. `init` keeps a branch by name, so merging that branch in later adds nothing to the scope. Where it is a commit, update it after such a merge. A file that a later fix changes for the first time joins the scope then; add it to a slice, and only later passes have to read it |
-| `bar.agreed` | The date the owner agreed the plan, or that an `auto` review showed it and started; else `null` |
+| `bar.agreed` | The date, as YYYY-MM-DD, on which the owner agreed the plan, or that an `auto` review showed it and started; else `null` |
 | `bar.stage` | `finished`, or `building` for a project that is not; see [stages.md](stages.md) |
 | `bar.by` | `owner` where the owner agrees the plan and answers questions, `auto` where they started it with `--auto` |
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
@@ -53,7 +53,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
 | `fixed_in` | The one commit that holds the whole fix. If more turns out to be needed later, the fix had a defect: record that as a finding of its own, under the last pass that read the file |
 | `excluded[].path` | A file, or a folder ending in `/` |
-| `slices[].files` | Files in scope, each in one slice. Links, submodules, and files that are binary or not saved as UTF-8 are never in scope, and neither are files that a changeset deletes. `init` names the last three kinds: save a source file as UTF-8, and look for what still needs a deleted one. `status` names an entry that is not in scope, such as a deleted file; remove it |
+| `slices[].files` | Files in scope, each in one slice. Links, submodules, and files that are binary or saved as UTF-16 (any file with a NUL byte) are never in scope, and neither are files that a changeset deletes. `init` names the last three kinds: save a source file as UTF-8, and look for what still needs a deleted one. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences. They stay if the owner later wants to be asked again |
@@ -78,7 +78,7 @@ same level again. One or two: one level up, or `xhigh` again. None: `medium` aft
 and otherwise the part is done. Minor fixes made after that need no further look. A file
 that changed in any commit other than a recorded fix does, and so does one whose reviewed
 commit has left the branch, after a reset for example. It is enough to read that file at
-the same level.
+the same level. Where such a commit deleted a file, read what used it, at that level.
 
 **A pass that was not the next step does not count**, and `status` lists it with the reason.
 The reasons are a skipped level, an earlier defect that was still unfixed, a round that had
@@ -99,12 +99,13 @@ the reviewer's tools returned, as recorded in the log. A file counts as read whe
 least 95% of its distinct lines are there, and of the lines that no other file in the
 slices holds. So a near-copy of a file that was read does not count, and an exact copy
 does. A file with no line of its own, such as a copy with one line removed, counts only
-when a tool call that names its path from the root of the repository showed its lines. If
-it is reported as not read, review it again by that path. Coverage proves that the
+when the Read tool opened it, or an exact copy of it. If it is reported as not read,
+review it again and say to open it with that tool. Coverage proves that the
 reviewer was shown the text, not that it thought about it.
 
-The log is Claude Code's own and its format may change. If `coverage` finds no
-tool output in it, it fails rather than report that nothing was read.
+The logs are Claude Code's own and their format may change. If `coverage` finds no
+tool output in any of them, it fails rather than report that nothing was read. One log
+without any gets a warning.
 
 ## Exit codes and errors
 
@@ -127,7 +128,9 @@ Exit 3. `init` never overwrites a record: resume that one, or name another file.
 also refuses a checkout that is not a linked worktree: add one with `git worktree
 add`. It refuses a record inside the worktree, unless Git ignores it. And it refuses a
 repository that is behind its remote's default branch, as last fetched. Ask the owner to
-sync it, or give `--behind-ok` if they chose not to. It only warns when a remote has no default branch to compare with; fetch it and look.
+sync it, or give `--behind-ok` if they chose not to. It only warns when a
+remote has no default branch to compare with; fetch it and look. It compares with `origin`
+where there is one, and warns when another remote, such as the source of a fork, is ahead.
 
 ### input-unreadable
 

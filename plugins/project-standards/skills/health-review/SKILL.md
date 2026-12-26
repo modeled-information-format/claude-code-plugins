@@ -19,9 +19,9 @@ findings call for it, until the subject is healthy.** These are the owner's rule
   a result to report. The only wait is for a pass that is running in the background.
 
 Only the owner starts this, as it can use much of their plan. With `resume`, run `status` on
-that record and go on; the record's `subject` is the name of its worktree's folder. With `status`, run it, report, and change nothing. `--passes N` sets
-the budget. With `--auto`, read [references/auto.md](references/auto.md) first: you answer
-every question yourself.
+that record and go on; its `subject` is the name of its worktree's folder. With `status`, run
+it, report, and change nothing. `--passes N` sets the budget, used passes included; an N not
+above those means N more. With `--auto`, read [references/auto.md](references/auto.md) first.
 
 ## The record
 
@@ -62,7 +62,7 @@ looks for weak design, and pauses once `low` settles.
      if it has one; otherwise add one on a new branch from it. Commit loose work first,
      with the owner's yes. Give `init` the default branch as `--base`.
    - **An existing codebase to improve:** a new branch from the synced default branch,
-     with no `--base`.
+     with no `--base`. For a range `A..B`, a new branch from `B`, with `A` as `--base`.
 3. Do the setup steps that CI does, since a new worktree lacks fetched files. Then run
    the project's own gate, and fix it first if it fails. If there is none, propose one.
 4. Run `init`, then put each file in a slice, by component. Keep a slice to about
