@@ -45,7 +45,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | Field | Values |
 |---|---|
 | `paths` | Folders or files in scope; empty means the whole repository |
-| `base` | Set for a changeset: only files changed since it left this branch or commit are in scope. `init` keeps a branch by name, so merging that branch in later adds nothing to the scope. Where it is a commit, update it after such a merge |
+| `base` | Set for a changeset: only files changed since it left this branch or commit are in scope. `init` keeps a branch by name, so merging that branch in later adds nothing to the scope. Where it is a commit, update it after such a merge. A file that a later fix changes for the first time joins the scope then; add it to a slice, and only later passes have to read it |
 | `bar.agreed` | The date the owner agreed the plan, or that an `auto` review showed it and started; else `null` |
 | `bar.stage` | `finished`, or `building` for a project that is not; see [stages.md](stages.md) |
 | `bar.by` | `owner` where the owner agrees the plan and answers questions, `auto` where they started it with `--auto` |
@@ -100,13 +100,15 @@ tool output in it, it fails rather than report that nothing was read.
 ## Exit codes and errors
 
 `status` exits 0 when healthy and 1 when not. `next` is the one thing to do now, and
-`may_stop` says whether the review may end here: never with a finding unchecked or a
-confirmed defect unfixed, even when the passes are used. A defect whose `fixed_in` names a
-wrong commit counts as unfixed, and so does one left without the owner's words. Where a
-step was taken out of turn, no later pass makes up for it: `next` finishes the climb, then
-says that the record cannot become healthy. A project still being built is never
-healthy: `settled` says when to pause, and `later` marks what waits until then. `coverage` exits 0 when each file of
-the slice was read and 1 when one was not. The rest are errors.
+`may_stop` says whether the turn may end here. It may where the owner has to answer
+first, about the plan or how to fix an important defect. Otherwise it never does with a
+finding unchecked or a confirmed defect unfixed, even when the passes are used. A defect
+whose `fixed_in` names a wrong commit counts as unfixed, and so does one left without
+the owner's words. Where a step was taken out of turn, no later pass makes up for it:
+`next` finishes the climb, then says that the record cannot become healthy. A project
+still being built is never healthy: `settled` says when to pause, and `later` marks what
+waits until then. `coverage` exits 0 when each file of the slice was read and 1 when one
+was not. The rest are errors.
 
 ### usage
 

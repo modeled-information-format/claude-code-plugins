@@ -110,6 +110,7 @@ const isImportant = (finding) => finding.severity === "important";
  * merge; and `past` for a step that was wrong when it was taken, which nothing settles.
  *
  * `repo` answers: `head`, `clean`, `files` in scope, `blob(commit, path)`,
+ * `wasInScope(commit, path)`, whether a file was there to review at a commit,
  * `known(commit)`, whether it is the full hash of a commit that exists,
  * `contains(commit, older)`, whether a commit has another in its history,
  * `changedIn(commit)`, the files that a commit changed, and
@@ -149,7 +150,8 @@ export function gaps(record, git) {
   };
   // A short hash or a name can be corrected. A full one that Git no longer has cannot.
   const wrong = (commit) => (FULL_HASH.test(commit) ? "past" : "record");
-  for (const pass of record.passes) vague(wrong(pass.commit), pass.id, pass.commit);
+  // A pass from before the plan proves nothing, so nothing is lost with its commit.
+  for (const pass of record.passes) if (pass.prior !== true || !FULL_HASH.test(pass.commit)) vague(wrong(pass.commit), pass.id, pass.commit);
   for (const merge of merges) {
     vague(wrong(merge.head), merge.slice, merge.head);
     // The default branch keeps this one, so a commit that is missing has not been fetched.
@@ -171,6 +173,7 @@ export function gaps(record, git) {
       else if (vague("fix", finding.id, finding.fixed_in)) continue;
       else if (!repo.contains(repo.head, finding.fixed_in)) add("fix", finding.id, `is fixed in ${finding.fixed_in}, which this branch does not contain`);
       else if (repo.contains(seen, finding.fixed_in)) add("fix", finding.id, `names ${finding.fixed_in} as its fix, but the pass that found it already had that commit`);
+      else if (repo.changedIn(finding.fixed_in).length === 0) add("fix", finding.id, `names ${finding.fixed_in} as its fix, which changed no file`);
     }
   }
 
@@ -238,12 +241,12 @@ export function nextStep(record, git) {
   // First, because a file that is not committed yet looks like one that is not in scope.
   if (of("tree").length > 0) return go("commit the changes, once the gate passes");
   if (of("record").length > 0) return go(correct());
-  if (!text(record.bar.gate.command)) return stop(`put the project's gate command in bar.gate and go on; if it has none, ${auto ? "end here and say so" : "propose one to the owner"}`);
+  if (!text(record.bar.gate.command)) return auto ? go("put the project's gate command in bar.gate and go on; only a project that has none ends here") : stop("put the project's gate command in bar.gate and go on; if it has none, propose one to the owner");
   if (of("gate").length > 0) return go("run the gate at this commit, and fix what fails");
   if (isSettled(record, found)) return stop("report that it is settled");
   const limit = record.bar.max_passes ?? null;
   if (limit === null) return stop("ask the owner for the number of passes");
-  if (found.every((gap) => gap.kind === "budget")) return stop("report that nothing is open but the budget: more passes ran than were agreed, and only the owner can raise the number");
+  if (found.every((gap) => gap.kind === "budget" || gap.later)) return stop("report that nothing is open but the budget: more passes ran than were agreed, and only the owner can raise the number");
   if (passesUsed(record) >= limit) return stop("report that everything found is fixed, that the passes are used, and that the review is not finished: name the levels and fixes that no pass has looked at");
   const [design] = of("design");
   if (design !== undefined) {
@@ -330,16 +333,16 @@ function replay(record, repo, parts) {
     if (!state.out.some((gap) => gap.message === message)) state.out.push({ kind, label, message, items, later, ...more });
   }
   function complete(state, round) {
-    return state.files.every((path) => round.read.has(path) || repo.blob(round.commit, path) === null);
+    return state.files.every((path) => round.read.has(path) || !repo.wasInScope(round.commit, path));
   }
   /** Important findings since the part was last read in full: a partial repeat replaces nothing. */
   function weight(state) {
     return state.round.important + (complete(state, state.round) ? 0 : state.round.carried);
   }
-  /** Files no round at a level read, though they existed. One that a later fix created did not. */
+  /** Files no round at a level read, though they were in scope. One that a later fix created or brought in was not. */
   function unread(state, level) {
     const { read, commits } = state.levels.get(level);
-    return state.files.filter((path) => !read.has(path) && commits.some((commit) => repo.blob(commit, path) !== null));
+    return state.files.filter((path) => !read.has(path) && commits.some((commit) => repo.wasInScope(commit, path)));
   }
 
   function reachedTop(state) {
@@ -407,7 +410,7 @@ function replay(record, repo, parts) {
     let looked = pass.commit;
     if (pass.kind === "review") {
       const { round } = state;
-      const joins = round !== null && round.level === pass.level && (round.commit === pass.commit || (!pass.read.some((path) => round.read.has(path)) && pass.read.some((path) => repo.blob(round.commit, path) !== null)));
+      const joins = round !== null && round.level === pass.level && (round.commit === pass.commit || (!pass.read.some((path) => round.read.has(path)) && pass.read.some((path) => repo.wasInScope(round.commit, path))));
       if (!joins) begin(state, pass);
       const level = state.levels.get(pass.level) ?? { read: new Set(), commits: [] };
       state.levels.set(pass.level, level);
@@ -418,7 +421,9 @@ function replay(record, repo, parts) {
       state.round.step.important += important;
       state.round.step.ids.push(pass.id);
       // A round looks at a fix only when it read everything, and had the fix from its start.
-      looked = complete(state, state.round) ? state.round.first : null;
+      // A pass that read everything by itself is judged alone, whatever came before it.
+      const alone = complete(state, { commit: pass.commit, read: new Set(pass.read) });
+      looked = alone ? pass.commit : complete(state, state.round) ? state.round.first : null;
     } else {
       // At the top level a look at the fixes is a round too: patch after patch shows there.
       const last = state.steps.at(-1);
@@ -443,7 +448,7 @@ function replay(record, repo, parts) {
   function saw({ round, steps }, kind, finding) {
     const changed = repo.changedIn(finding.fixed_in);
     if (kind === "fixes") return changed.every((path) => steps.at(-1).read.has(path));
-    return changed.length === 0 || changed.some((path) => round.read.has(path));
+    return changed.some((path) => round.read.has(path));
   }
 
   function begin(state, pass) {
@@ -453,6 +458,7 @@ function replay(record, repo, parts) {
     const counted = { kind: "review", level, important: 0, ids: [] };
     state.steps.push(counted);
     state.round = { level, first: pass.commit, commit: pass.commit, read: new Set(), important: 0, carried: before?.level === level ? weight(state) : 0, step: counted };
+    counted.round = state.round;
   }
 
   function missed(state) {
@@ -498,7 +504,9 @@ function replay(record, repo, parts) {
 
     // A redesign starts the count again: the rounds before it judged the old design.
     const redesigned = state.steps.findLastIndex((entry) => (record.redesigns ?? []).some(({ after }) => entry.ids.includes(after)));
-    const recent = state.steps.slice(redesigned + 1).slice(-SAME_LEVEL_ROUNDS);
+    // A round that was cut off and found nothing says nothing about the design.
+    const counts = (entry) => entry.kind === "fixes" || entry.important > 0 || complete(state, entry.round);
+    const recent = state.steps.slice(redesigned + 1).filter(counts).slice(-SAME_LEVEL_ROUNDS);
     if (files.length > 0 && recent.length === SAME_LEVEL_ROUNDS && recent.every((entry) => entry.level === recent[0].level && entry.important > 0)) {
       push(state, "design", `${SAME_LEVEL_ROUNDS} rounds in a row at ${recent[0].level} each confirmed an important finding; ${record.bar.by === "auto" ? "look for the shared cause, take the redesign you recommend, log it in choices and redesigns, and go on" : "take the design to the owner, and log the answer in redesigns"}`, { later: true, after: state.last.id });
     }

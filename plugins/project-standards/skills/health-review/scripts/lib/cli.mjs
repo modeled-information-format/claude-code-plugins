@@ -73,7 +73,7 @@ function parse(args) {
     if (MANY.includes(name)) options[name].push(value);
     else options[name] = value;
   }
-  if (options.target === undefined) throw new UsageError(`${command} needs a ${command === "init" ? "repository" : "record"}`);
+  if (options.target === undefined || options.target.trim() === "") throw new UsageError(`${command} needs a ${command === "init" ? "repository" : "record"}`);
   for (const name of NEEDS[command]) if (options[name] === undefined || options[name].length === 0) throw new UsageError(`${command} needs --${name}`);
   if (options.passes !== undefined && !/^[1-9]\d{0,3}$/.test(options.passes)) throw new UsageError(`--passes is '${options.passes}'; use a whole number above 0`);
   if (options.stage !== undefined && !["finished", "building"].includes(options.stage)) throw new UsageError(`unknown stage '${options.stage}'; use finished or building`);
@@ -128,16 +128,17 @@ function openGit(root) {
   const remotes = () => attempt("", "remote").split("\n").filter((name) => name !== "");
   const contains = once((commit, older) => commitOf(commit) !== "" && commitOf(older) !== "" && attempt(null, "merge-base", "--is-ancestor", commitOf(older), commitOf(commit)) !== null);
   /**
-   * Where HEAD left its base. The local copy of a branch may be older than the remote's,
-   * which was merged in, so the later point of the two counts.
+   * Where a commit left its base, or nothing where the base already has it. The local copy
+   * of a branch may be older than the remote's, which was merged in, so the later point of
+   * the two counts. A copy that the branch was merged into shows no point any more.
    */
-  const leftAt = (base) => {
+  const leftAt = once((base, commit) => {
     const name = /^refs\/heads\/(.+)$/.exec(base)?.[1];
     const copies = name === undefined ? [] : remotes().map((remote) => `refs/remotes/${remote}/${name}`).filter((ref) => commitOf(ref) !== "");
-    return [base, ...copies].map((ref) => attempt("", "merge-base", commitOf(ref), "HEAD").trim()).filter((point) => point !== "").reduce((best, point) => (best === "" || contains(point, best) ? point : best), "");
-  };
+    return [base, ...copies].filter((ref) => !contains(ref, commit)).map((ref) => attempt("", "merge-base", commitOf(ref), commit).trim()).filter((point) => point !== "").reduce((best, point) => (best === "" || contains(point, best) ? point : best), "");
+  });
   const split = (listed) => listed.split("\0").filter((path) => path !== "");
-  return {
+  const view = {
     head,
     commitOf,
     /** Whether this is a linked worktree, and not the repository's own checkout. */
@@ -171,7 +172,8 @@ function openGit(root) {
       let files = split(git("ls-tree", "-r", "-z", "--full-tree", "HEAD")).filter((entry) => entry.startsWith("100")).map((entry) => entry.slice(entry.indexOf("\t") + 1));
       if (base !== null) {
         if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
-        const point = leftAt(base);
+        if (contains(base, head)) throw new InputError(`the base '${base}' already has everything on this branch, so there is no changeset; if it was merged, set base to the commit where the branch began`);
+        const point = leftAt(base, head);
         if (point === "") throw new InputError(`the base '${base}' shares no history with the current commit; name another, or fetch the full history`);
         const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", point, "HEAD")));
         files = files.filter((path) => changed.has(path));
@@ -188,11 +190,22 @@ function openGit(root) {
       const full = join(realpathSync(folder), basename(path));
       return within(full, realpathSync(root)) && attempt(null, "check-ignore", "--quiet", "--", full) === null;
     },
+    /** In a changeset, a file counts from the commit that first changed it. */
+    wasInScope: (commit, path, base) => {
+      const point = base === null ? "" : leftAt(base, commit);
+      return view.blob(commit, path) !== null && (point === "" || view.blob(commit, path) !== view.blob(point, path));
+    },
     known: (commit) => /^[0-9a-f]{40,64}$/.test(commit) && commitOf(commit) === commit,
-    changedIn: once((commit) => split(attempt("", "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent", commit))),
+    changedIn: once((commit) => {
+      const listed = attempt(null, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent", commit);
+      // An empty list would read as proof that every changed file was looked at.
+      if (listed === null) throw new InputError(`Git cannot list the files that '${commit}' changed; this needs Git 2.31 or later`);
+      return split(listed);
+    }),
     commitsTo: once((since, path, until = "HEAD") => attempt("", "rev-list", `${since}..${until}`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== "")),
     contains,
   };
+  return view;
 }
 
 function readText(path) {
@@ -267,7 +280,11 @@ function coverage(options, io) {
   const paths = at === null ? slice.files : slice.files.filter((path) => at.blob(options.commit, path) !== null);
   if (paths.length === 0) throw new InputError(`no file of '${options.slice}' existed at '${options.commit}'`);
   const files = paths.map((path) => {
-    if (at !== null) return { path, ...coverageOf(at.textAt(options.commit, path), shown) };
+    if (at !== null) {
+      const source = at.textAt(options.commit, path);
+      if (source === null) throw new InputError(`'${path}' is not a file at '${options.commit}'`);
+      return { path, ...coverageOf(source, shown) };
+    }
     const full = join(options.repo, path);
     // A symbolic link may lead outside the repository, so it is never followed.
     if (!existsSync(full) || !lstatSync(full).isFile()) throw new InputError(`'${path}' is not a file in '${options.repo}'`);
@@ -284,7 +301,7 @@ function coverage(options, io) {
 function status(options, io) {
   const record = readRecord(options.target);
   const repo = openGit(options.repo);
-  const view = { ...repo, files: repo.scope(record.paths, record.base) };
+  const view = { ...repo, files: repo.scope(record.paths, record.base), wasInScope: (commit, path) => repo.wasInScope(commit, path, record.base) };
   const missing = gaps(record, view);
   const step = nextStep(record, view);
   const passes = { used: passesUsed(record), max: record.bar.max_passes ?? null };
