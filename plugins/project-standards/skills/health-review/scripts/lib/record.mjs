@@ -368,9 +368,13 @@ function linesOf(source) {
   return new Set(long.length > 0 ? long : lines);
 }
 
-/** Every line that a reviewer's tools returned, from its JSON Lines log. */
-export function linesShown(log) {
+/**
+ * Every line that a reviewer's tools returned, from its JSON Lines log. `counts` may
+ * choose the calls by the text of their input, such as a command or a path.
+ */
+export function linesShown(log, counts = () => true) {
   const shown = new Set();
+  const calls = new Map();
   let results = 0;
   const take = (value) => {
     if (typeof value === "string") {
@@ -391,9 +395,10 @@ export function linesShown(log) {
     }
     const content = entry?.message?.content;
     for (const block of Array.isArray(content) ? content : []) {
+      if (block?.type === "tool_use") calls.set(block.id, Object.values(block.input ?? {}).filter((value) => typeof value === "string").join("\n"));
       if (block?.type !== "tool_result") continue;
       results += 1;
-      take(block.content);
+      if (counts(calls.get(block.tool_use_id) ?? "")) take(block.content);
     }
   }
   if (results === 0) throw new InputError("the log holds no tool output; check that it is the log of the review pass");
@@ -411,11 +416,13 @@ export function linesShared(sources) {
 /**
  * The share of a file's lines that were shown, and whether that is a read. The lines that
  * only this file holds must have been shown as well, or a near-copy would pass for it.
+ * Where it holds no such line, only what the calls that name it showed counts: `named`.
  */
-export function coverageOf(source, shown, shared = new Set()) {
+export function coverageOf(source, shown, shared = new Set(), named = () => shown) {
   const lines = [...linesOf(source)];
   const own = lines.filter((line) => !shared.has(line));
-  const share = Math.min(...[lines, own].map((list) => (list.length === 0 ? 1 : list.filter((line) => shown.has(line)).length / list.length)));
+  const shareOf = (list, seen) => (list.length === 0 ? 1 : list.filter((line) => seen.has(line)).length / list.length);
+  const share = own.length === 0 ? shareOf(lines, named()) : Math.min(shareOf(lines, shown), shareOf(own, shown));
   return { share, read: share >= READ_SHARE };
 }
 

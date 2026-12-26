@@ -92,8 +92,8 @@ function parse(args) {
  */
 const SAFE_GIT = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
 
-/** Set by Git for its hooks. They would name another repository than the one asked for. */
-const ELSEWHERE = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_PREFIX"];
+/** Set by Git for its hooks, or by a user. They would name another repository, or other files, than the ones asked for. */
+const ELSEWHERE = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_PREFIX", ...["LITERAL", "GLOB", "NOGLOB", "ICASE"].map((kind) => `GIT_${kind}_PATHSPECS`)];
 
 function openGit(root) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.includes(name)));
@@ -143,6 +143,7 @@ function openGit(root) {
   /** Plain files with text only: a link, a submodule, or an image has none to review. */
   const listed = once((paths, base) => {
     let from = git("hash-object", "-t", "tree", "--stdin").trim(); // An empty tree.
+    let deleted = [];
     let files = split(git("ls-tree", "-r", "-z", "--full-tree", "HEAD")).filter((entry) => entry.startsWith("100")).map((entry) => entry.slice(entry.indexOf("\t") + 1));
     if (base !== null) {
       if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
@@ -150,14 +151,17 @@ function openGit(root) {
       const point = leftAt(base, head);
       if (point === "") throw new InputError(`the base '${base}' shares no history with the current commit; name another, or fetch the full history`);
       const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", point, "HEAD")));
+      const there = new Set(split(git("ls-tree", "-r", "-z", "--full-tree", "--name-only", "HEAD")));
+      deleted = [...changed].filter((path) => !there.has(path));
       files = files.filter((path) => changed.has(path));
       from = point;
     }
-    if (paths.length > 0) files = files.filter((path) => paths.some((entry) => within(path, entry)));
+    const wanted = (path) => paths.length === 0 || paths.some((entry) => within(path, entry));
+    files = files.filter(wanted);
     // The repository's attributes may call a text file binary, so its content decides.
     const marked = new Set(split(git("diff", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", from, "HEAD")).filter((entry) => entry.startsWith("-\t-\t")).map((entry) => entry.slice(4)));
     const isBinary = (path) => marked.has(path) && (textAt("HEAD", path) ?? "").includes("\0");
-    return { files: files.filter((path) => !isBinary(path)), binary: files.filter(isBinary) };
+    return { files: files.filter((path) => !isBinary(path)), binary: files.filter(isBinary), deleted: deleted.filter(wanted) };
   });
   const view = {
     head,
@@ -191,6 +195,8 @@ function openGit(root) {
     scope: (paths, base) => listed(paths, base).files,
     /** Binary files that would be in scope, if they had any text. */
     binaries: (paths, base) => listed(paths, base).binary,
+    /** Files that a changeset deleted. */
+    deleted: (paths, base) => listed(paths, base).deleted,
     blob: once((commit, path) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`).trim() || null),
     /** A file's text at a commit, or null where it did not exist. */
     textAt,
@@ -198,8 +204,9 @@ function openGit(root) {
     holds(path) {
       const folder = dirname(resolve(path));
       if (!existsSync(folder)) return false;
-      const full = join(realpathSync(folder), basename(path));
-      return within(full, realpathSync(root)) && attempt(null, "check-ignore", "--quiet", "--", full) === null;
+      // The native call gives the letter case on the disk, which may differ from the one typed.
+      const full = join(realpathSync.native(folder), basename(path));
+      return within(full, realpathSync.native(root)) && attempt(null, "check-ignore", "--quiet", "--", full) === null;
     },
     /** In a changeset, a file counts from the commit that first changed it. */
     wasInScope: (commit, path, base) => {
@@ -255,10 +262,14 @@ function init(options, io) {
   const base = options.base === undefined ? null : repo.baseOf(options.base);
   const named = options.path.map((path) => path.replace(/^(\.\/+)+/, "").replace(/(?<=.)\/+$/, ""));
   const paths = named.some((path) => path === "" || path === ".") ? [] : named;
-  for (const path of paths) if (repo.scope([path], null).length === 0) throw new InputError(`no committed file matches --path '${path}'`);
+  const noText = "binary or not saved as UTF-8";
+  for (const path of paths) {
+    if (repo.scope([path], null).length > 0) continue;
+    throw new InputError(repo.binaries([path], null).length > 0 ? `--path '${path}' holds only files with no text to review: they are ${noText}` : `no committed file matches --path '${path}'`);
+  }
   const files = repo.scope(paths, base);
-  if (files.length === 0) throw new InputError("no committed file is in that scope");
-  const binary = repo.binaries(paths, base).length;
+  const [binary, deleted] = [repo.binaries(paths, base), repo.deleted(paths, base)];
+  if (files.length === 0) throw new InputError(`no committed file is in that scope${binary.length > 0 ? `; ${noText}: ${binary.join(", ")}` : ""}${deleted.length > 0 ? `; the changeset ${binary.length > 0 ? "also" : "only"} deletes files: ${deleted.join(", ")}` : ""}`);
   const record = {
     version: 1,
     subject: basename(resolve(options.target)),
@@ -280,7 +291,9 @@ function init(options, io) {
     if (error.code === "EEXIST") throw new RefusedError(`'${options.out}' exists; init never overwrites a record`);
     throw new InputError(`cannot write '${options.out}' (${error.code})`);
   }
-  io.stdout.write(`${options.out}: ${files.length} files in scope at ${repo.head}${binary === 0 ? "" : `; ${binary} binary file${binary === 1 ? "" : "s"} left out, with no text to review`}\n`);
+  io.stdout.write(`${options.out}: ${files.length} files in scope at ${repo.head}\n`);
+  if (binary.length > 0) io.stdout.write(`Left out, as ${noText}: ${binary.join(", ")}\n`);
+  if (deleted.length > 0) io.stdout.write(`Deleted by this changeset, so in no slice; check what still needs them: ${deleted.join(", ")}\n`);
   return 0;
 }
 
@@ -289,7 +302,9 @@ function coverage(options, io) {
   const slice = options.slice === SEAMS ? { files: record.seams } : record.slices.find((entry) => entry.name === options.slice);
   if (slice === undefined) throw new InputError(`the record has no slice '${options.slice}'; it has ${record.slices.map((entry) => entry.name).join(", ")}`);
   if (slice.files.length === 0) throw new InputError(`'${options.slice}' names no files, so there is nothing to compare`);
-  const shown = new Set(options.log.flatMap((path) => [...linesShown(readText(path))]));
+  const logs = options.log.map(readText);
+  const shownBy = (counts) => new Set(logs.flatMap((log) => [...linesShown(log, counts)]));
+  const shown = shownBy();
   const at = options.commit === undefined ? null : openGit(options.repo);
   if (at !== null && at.commitOf(options.commit) === "") throw new InputError(`'${options.commit}' is not a commit in '${options.repo}'`);
   // A file that a later fix created was not there for the pass to read.
@@ -303,10 +318,18 @@ function coverage(options, io) {
   };
   const sources = new Map([...new Set([...paths, ...record.slices.flatMap((entry) => entry.files), ...record.seams])].map((path) => [path, sourceOf(path)]));
   const shared = linesShared([...sources.values()].filter((source) => source !== null));
+  /** Whether a tool call names a file, and not one whose path only ends or begins the same way. */
+  const names = (path) => {
+    const longer = [...sources.keys()].filter((other) => other.endsWith(`/${path}`));
+    const pattern = new RegExp(`(?<![\\w.-])${path.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}(?![\\w-]|\\.\\w)`);
+    return (input) => pattern.test(longer.reduce((rest, other) => rest.replaceAll(other, ""), input));
+  };
+  /** An exact copy shows the same text, so naming either will do. */
+  const copies = (source) => [...sources].filter(([, other]) => other === source).map(([path]) => names(path));
   const files = paths.map((path) => {
     const source = sources.get(path);
     if (source === null) throw new InputError(`'${path}' is not a file ${at === null ? "in" : "at"} '${options.commit ?? options.repo}'`);
-    return { path, ...coverageOf(source, shown, shared) };
+    return { path, ...coverageOf(source, shown, shared, () => shownBy((input) => copies(source).some((counts) => counts(input)))) };
   });
   const missing = files.filter((file) => !file.read);
   print(options, io, { read: files.filter((file) => file.read).map((file) => file.path), not_read: missing.map(({ path, share }) => ({ path, share })) }, () => [

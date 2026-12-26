@@ -750,14 +750,77 @@ test("a near-copy of a file that was read does not count as read", () => {
   for (const more of [[], ["--commit", head]]) assert.equal(run("coverage", path, "--repo", root, "--slice", "core", "--log", log, ...more).code, 1);
 });
 
-test("a binary file is left out and counted, and a text file marked as binary stays", () => {
+test("a file with no line of its own counts as read only when a tool call that names it showed it", () => {
+  const lines = Array.from({ length: 40 }, (_, index) => `const pool${index} = ${index};`);
+  const [whole, less] = [lines.join("\n"), lines.toSpliced(20, 1).join("\n")];
+  const { root, head } = repository({ "src/new.ts": whole, "src/old.ts": less, "web/src/old.ts": less, "src/twin.ts": whole });
+  const call = (command, content) => [
+    JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: command, name: "Bash", input: { command } }] } }),
+    JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: command, content }] } }),
+  ].join("\n");
+  const read = (files, ...calls) => {
+    const log = join(work, `named-${(count += 1)}.jsonl`);
+    writeFileSync(log, calls.join("\n"));
+    const path = save(healthy({ slices: [{ name: "core", files }] }));
+    return JSON.parse(run("coverage", path, "--repo", root, "--slice", "core", "--log", log, "--commit", head).stdout).read;
+  };
+  const files = ["src/new.ts", "src/old.ts"];
+  const shown = call("cat src/new.ts", whole);
+  assert.deepEqual(read(files, shown), ["src/new.ts"]);
+  assert.deepEqual(read(files, shown, call("wc -l src/old.ts", "39")), ["src/new.ts"], "naming it is not reading it");
+  assert.deepEqual(read(files, shown, call(`sed -n 1,99p '${root}/src/old.ts'`, less)), files);
+  assert.deepEqual(read(["src/new.ts", "src/twin.ts"], shown), ["src/new.ts", "src/twin.ts"], "an exact copy was shown");
+  // Another file whose path ends the same way, or starts the same way, is not this one.
+  assert.deepEqual(read(["src/new.ts", "src/old.ts", "web/src/old.ts"], shown, call("cat web/src/old.ts.bak", less)), ["src/new.ts"]);
+});
+
+test("what init leaves out is named", () => {
+  const { root, git, commit, head } = repository({ "a.ts": "one\n", "gone.ts": "check\n", "images/card.png": "\u0089PNG\0\0\n" });
+  const init = (...more) => run("init", root, "--behind-ok", "--out", join(work, `left-${(count += 1)}.json`), ...more);
+  assert.match(init("--path", "a.ts", "--path", "images").stderr, /--path 'images' holds only files with no text to review/);
+  git("rm", "-q", "gone.ts");
+  commit({});
+  const alone = init("--base", head);
+  assert.equal(alone.code, 4);
+  assert.match(alone.stderr, /only deletes files: gone\.ts/);
+  commit({ "a.ts": "two\n", "wide.ts": Buffer.from("\ufeffconst tide = 1;\n", "utf16le") });
+  const shown = init("--base", head).stdout;
+  assert.match(shown, /: 1 files in scope/);
+  assert.match(shown, /\nLeft out, .*UTF-8.*: wide\.ts\n/);
+  assert.match(shown, /\nDeleted by this changeset, .*: gone\.ts\n/);
+  assert.doesNotMatch(init("--base", head, "--path", "a.ts").stdout, /gone\.ts|wide\.ts/);
+});
+
+test("a record inside the worktree is refused, however the path is spelled", (t) => {
+  const { root } = repository({ "a.ts": "one\n" });
+  const other = join(dirname(root), root.slice(dirname(root).length + 1).toUpperCase());
+  if (!existsSync(other)) return t.skip("this file system tells upper case from lower case");
+  assert.equal(run("init", root, "--out", join(other, "review.json")).code, 3);
+});
+
+test("a setting for path patterns in the environment changes nothing", () => {
+  const { root, commit, head } = repository({ "a.ts": "one\n" });
+  const fix = commit({ "a.ts": "two\n" });
+  const record = healthy({ slices: [{ name: "core", files: ["a.ts"] }], passes: climbed().map((entry) => ({ ...entry, commit: head, read: ["a.ts"] })), findings: [finding({ pass: "medium", severity: "minor", fixed_in: fix })] });
+  record.bar.gate.passed_at = fix;
+  for (const name of ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_NOGLOB_PATHSPECS", "GIT_ICASE_PATHSPECS"]) {
+    process.env[name] = "1";
+    try {
+      assert.equal(run("status", save(record), "--repo", root).code, 0, name);
+    } finally {
+      delete process.env[name];
+    }
+  }
+});
+
+test("a binary file is left out and named, and a text file marked as binary stays", () => {
   const { root, commit, head } = repository({ "a.ts": "one\n", ".gitattributes": "lock.txt binary\n", "lock.txt": "two\n", "card.png": "\u0089PNG\0\0\n" });
   const out = join(work, "binary.json");
-  assert.match(run("init", root, "--behind-ok", "--out", out).stdout, /: 3 files in scope at \w+; 1 binary file left out/);
+  assert.match(run("init", root, "--behind-ok", "--out", out).stdout, /: 3 files in scope at \w+\nLeft out, .*: card\.png\n$/);
   assert.deepEqual(JSON.parse(readFileSync(out, "utf8")).slices[0].files, [".gitattributes", "a.ts", "lock.txt"]);
   commit({ "b.ts": "three\n", "icon.png": "\u0089PNG\0\n", "logo.png": "\u0089PNG\0\n" });
   const range = join(work, "binary-range.json");
-  assert.match(run("init", root, "--behind-ok", "--base", head, "--out", range).stdout, /: 1 files in scope at \w+; 2 binary files left out/);
+  assert.match(run("init", root, "--behind-ok", "--base", head, "--out", range).stdout, /: 1 files in scope at \w+\nLeft out, .*: icon\.png, logo\.png\n$/);
 });
 
 const many = (count, more = {}) => Array.from({ length: count }, (_, index) => finding({ id: `${more.pass ?? "low"}-${index}`, ...more }));

@@ -53,7 +53,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
 | `fixed_in` | The one commit that holds the whole fix. If more turns out to be needed later, the fix had a defect: record that as a finding of its own, under the last pass that read the file |
 | `excluded[].path` | A file, or a folder ending in `/` |
-| `slices[].files` | Files in scope, each in one slice. Links, submodules, and binary files are never in scope. `status` names an entry that is not in scope, such as a deleted file; remove it |
+| `slices[].files` | Files in scope, each in one slice. Links, submodules, and files that are binary or not saved as UTF-8 are never in scope, and neither are files that a changeset deletes. `init` names the last three kinds: save a source file as UTF-8, and look for what still needs a deleted one. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences. They stay if the owner later wants to be asked again |
@@ -98,7 +98,10 @@ on to the next pass.
 the reviewer's tools returned, as recorded in the log. A file counts as read when at
 least 95% of its distinct lines are there, and of the lines that no other file in the
 slices holds. So a near-copy of a file that was read does not count, and an exact copy
-does. It proves that the reviewer was shown the text, not that it thought about it.
+does. A file with no line of its own, such as a copy with one line removed, counts only
+when a tool call that names its path from the root of the repository showed its lines. If
+it is reported as not read, review it again by that path. Coverage proves that the
+reviewer was shown the text, not that it thought about it.
 
 The log is Claude Code's own and its format may change. If `coverage` finds no
 tool output in it, it fails rather than report that nothing was read.
