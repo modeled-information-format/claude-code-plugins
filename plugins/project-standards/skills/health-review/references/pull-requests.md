@@ -7,9 +7,10 @@ whole keeps one history. One for every single defect would be too many.
 ## While the review runs
 
 Work on one branch, and commit each group by itself. A later part goes on from the one
-before it, so nothing waits for a merge. Do not rebase, squash, or merge until the review
-has finished: those replace the commits that the record names, and the passes that read
-them stop counting.
+before it, so nothing waits for a merge. Until the review has finished, do not rebase or
+squash, and do not merge the fixes into the default branch: a rebase or a squash replaces
+the commits that the record names, and the passes that read them stop counting. Merging
+the default branch into this one is allowed, because it keeps every commit.
 
 ## When it has finished
 

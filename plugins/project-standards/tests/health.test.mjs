@@ -12,6 +12,8 @@ import { coverageOf, gaps, isSettled, linesShared, linesShown, nextStep, report,
 
 // Git sets these for its hooks, and they would turn every command below on the real repository.
 for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_PREFIX"]) delete process.env[name];
+// The settings of whoever runs the tests, such as merge.ff, must not change what they do.
+Object.assign(process.env, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });
 
 const work = mkdtempSync(join(tmpdir(), "health-review-"));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -888,6 +890,42 @@ test("parts are taken one at a time, on top of each other, and the seams come la
   assert.match(messages(record([...climbed(), ...web], { seams: [] }), view)[0], /no files are named/);
   slices[1].files.push("src/a.ts");
   assert.match(messages(record(climbed()), view)[0], /is in 2 slices: core, web/);
+});
+
+test("the seams wait for every slice, also when a pass over them was run too early", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  const view = repo({ files });
+  const slices = [{ name: "core", files: ["src/a.ts"] }, { name: "web", files: ["src/b.ts"] }];
+  const [web, seams] = [of("web", "src/b.ts"), of("(seams)", "src/a.ts")];
+  const step = (passes) => next(healthy({ slices, seams: ["src/a.ts"], passes }), view);
+  assert.deepEqual(step([...climbed(), seams[0]]), goes("low", "web"));
+  // A slice that was added once the seams were done.
+  const old = seams.map((entry) => ({ ...entry, id: `old-${entry.id}` }));
+  assert.deepEqual(step([...climbed(), ...old]), goes("low", "web"));
+  // A pass that does not count begins no part.
+  assert.deepEqual(step([{ ...web[1], id: "early" }]), goes("low", "core"));
+});
+
+test("code is unread when the commit that a pass read has left the branch", () => {
+  const { root, git, commit, head } = repository({ "a.ts": "one\n" });
+  const read = commit({ "a.ts": "guarded\n" });
+  git("reset", "-q", "--hard", head);
+  const fix = commit({ "a.ts": "one\ntwo\n" });
+  const record = healthy({ slices: [{ name: "core", files: ["a.ts"] }], passes: climbed().map((entry) => ({ ...entry, commit: read, read: ["a.ts"] })), findings: [finding({ pass: "medium", severity: "minor", fixed_in: fix })] });
+  record.bar.gate.passed_at = fix;
+  const shown = JSON.parse(run("status", save(record), "--repo", root).stdout);
+  assert.deepEqual([shown.healthy, shown.next], [false, "run a review of 'core' at medium"]);
+});
+
+test("a pass above the climb does not stand in for one in it", () => {
+  const passes = [pass("low", { commit: "c1" }), pass("medium", { commit: "c2" }), pass("max")];
+  assert.deepEqual(next(healthy({ passes }), repo({ commitsTo: () => ["c5"] })), goes("medium"));
+});
+
+test("a record says what it is compared with, or null", () => {
+  const { base, ...none } = healthy();
+  assert.equal(base, null);
+  for (const record of [none, { ...none, base: "" }, { ...none, base: 3 }]) assert.match(run("report", save(record)).stderr, /base is missing or empty; use null/);
 });
 
 test("three repeats in a row at one level put the design in question, once", () => {

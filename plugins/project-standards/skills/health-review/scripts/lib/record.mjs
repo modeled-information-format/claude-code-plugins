@@ -43,6 +43,7 @@ export function validate(record) {
   for (const choice of objectsOf(record.choices ?? [], "choices")) {
     if (!text(choice.about) || !text(choice.chosen) || !text(choice.passed_over)) throw new InputError("each choice needs about, chosen, and passed_over");
   }
+  if (record.base !== null && !text(record.base)) throw new InputError("base is missing or empty; use null where the review is not of a changeset");
   for (const path of listOf(record.paths, "paths")) if (!text(path)) throw new InputError("paths holds an empty path");
   for (const entry of objectsOf(record.excluded, "excluded")) {
     if (!text(entry.path) || !text(entry.reason)) throw new InputError("each excluded entry needs a path and a reason");
@@ -230,9 +231,12 @@ export function nextStep(record, git) {
     const log = `log it in redesigns, with '${design.after}' as after`;
     return auto ? go(`look for the shared cause in '${design.about}', make the redesign you recommend, and ${log}`) : stop(`ask the owner to choose a redesign of '${design.about}', with a recommendation, and ${log}`);
   }
-  // One part at a time: first the one that was begun, and the points where slices meet last.
-  const passes = of("pass");
-  const { about, level } = passes.find((gap) => record.passes.some((pass) => pass.slice === gap.about && pass.prior !== true)) ?? passes[0];
+  // One part at a time: first the one that was begun, and the points where slices meet last,
+  // because a pass over them does not count before every slice is done.
+  const ignored = uncounted(record, git).map((entry) => entry.about);
+  const begun = (gap) => record.passes.some((pass) => pass.slice === gap.about && pass.prior !== true && !ignored.includes(pass.id));
+  const slices = of("pass").filter((gap) => gap.about !== SEAMS);
+  const { about, level } = slices.find(begun) ?? slices[0] ?? of("pass")[0];
   return go(`run a review of '${about}' at ${level}`);
 }
 
@@ -304,8 +308,9 @@ function progress(record, repo, name, count = record.passes.length) {
       const why = joins || !CLIMB.includes(pass.level) ? null : refused(pass, round);
       if (why !== null) ignored.push({ about: pass.id, message: why });
       else {
-        for (const path of pass.read) readAt.set(path, pass.commit);
+        // What a level above the climb finds is not counted, so what it read is not either.
         if (CLIMB.includes(pass.level)) {
+          for (const path of pass.read) readAt.set(path, pass.commit);
           if (!joins) rounds.push({ level: pass.level, commits: [], read: new Set(), important: 0, ids: [] });
           const current = rounds.at(-1);
           current.commits.push(pass.commit);
@@ -335,6 +340,8 @@ function progress(record, repo, name, count = record.passes.length) {
     const strange = files.filter((path) => {
       const since = readAt.get(path) ?? last.commits[0];
       if (repo.blob(since, path) === repo.blob(repo.head, path)) return false;
+      // Where the branch has lost that commit, the commits since do not show what was lost.
+      if (!repo.contains(repo.head, since)) return true;
       const commits = repo.commitsTo(since, path);
       return commits.length === 0 || commits.some((commit) => !fixes.has(commit));
     });

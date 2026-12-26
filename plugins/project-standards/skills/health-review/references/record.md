@@ -51,6 +51,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
 | `bar.gate.passed_at` | The commit at which the gate last passed |
 | `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
+| `fixed_in` | The one commit that holds the whole fix. If more turns out to be needed later, the fix had a defect: record that as a finding of its own, under the last pass that read the file |
 | `excluded[].path` | A file, or a folder ending in `/` |
 | `slices[].files` | Files in scope, each in one slice. Links, submodules, and binary files are never in scope. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `seams` | The files where slices meet; needed when there is more than one slice |
@@ -75,8 +76,9 @@ was incomplete. A pass that read the whole part after fixes is a new round.
 **What follows a round** depends on the important defects it confirmed. Three or more: the
 same level again. One or two: one level up, or `xhigh` again. None: `medium` after `low`,
 and otherwise the part is done. Minor fixes made after that need no further look. A file
-that changed in any commit other than a recorded fix does, and it is enough to read that
-file at the same level.
+that changed in any commit other than a recorded fix does, and so does one whose reviewed
+commit has left the branch, after a reset for example. It is enough to read that file at
+the same level.
 
 **A pass that was not the next step does not count**, and `status` lists it with the reason.
 The reasons are a skipped level, an earlier defect that was still unfixed, a round that had
