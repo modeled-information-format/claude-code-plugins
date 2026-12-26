@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { HELP, main } from "../skills/health-review/scripts/lib/cli.mjs";
-import { coverageOf, gaps, isSettled, linesShown, nextStep, validate } from "../skills/health-review/scripts/lib/record.mjs";
+import { coverageOf, gaps, isSettled, linesShown, nextStep, report, validate } from "../skills/health-review/scripts/lib/record.mjs";
 
 const work = mkdtempSync(join(tmpdir(), "health-review-"));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -973,4 +973,39 @@ test("doing what next says, whatever the passes find, ends healthy and breaks no
     } while (steps < 200);
     assert.equal(step.next, "report that it is healthy", `${turn}: ${messages(record).join(" | ")}`);
   }
+});
+
+test("a round above the climb can be completed, and so can one from before the project was being built", () => {
+  const partial = pass("xhigh", { read: [] });
+  assert.deepEqual(next(healthy({ passes: [...climbed(), partial] })), { may_stop: false, next: "run a review of 'core' at xhigh" });
+  assert.equal(next(healthy({ passes: [...climbed(), partial, pass("xhigh", { id: "rest" })] })).next, "report that it is healthy");
+  const passes = [pass("low", { commit: "c1" }), pass("medium", { commit: "c2" })];
+  const findings = ["F1", "F2", "F3"].map((id) => finding({ id, pass: "medium", fixed_in: "c4" }));
+  assert.deepEqual(next(healthy({ bar: { ...healthy().bar, stage: "building" }, passes, findings })), { may_stop: false, next: "run a review of 'core' at medium" });
+});
+
+test("a part that a fix emptied is finished once its findings are fixed", () => {
+  const slices = [{ name: "core", risk: "normal", files: [] }, { name: "web", risk: "normal", files: ["src/b.ts"] }];
+  const view = repo({ files: ["src/b.ts"] });
+  const record = (more) => healthy({ base: "c0", slices, seams: ["src/b.ts"], ...more });
+  const web = { may_stop: false, next: "run a review of 'web' at low" };
+  for (const count of [1, 3]) {
+    const findings = Array.from({ length: count }, (_, index) => finding({ id: `F${index}` }));
+    assert.deepEqual(next(record({ passes: climbed().slice(0, 1), findings }), view), web);
+  }
+  const rounds = ["c1", "c3", "c5"].map((commit) => pass("low", { id: commit, commit }));
+  const each = rounds.map((entry, index) => finding({ id: `F${index}`, pass: entry.id, fixed_in: `c${index * 2 + 2}` }));
+  assert.deepEqual(next(record({ passes: rounds, findings: each }), view), web, "there is no design left to question");
+  const late = { ...pass("low"), id: "w", slice: "web", commit: "c1", read: ["src/b.ts"] };
+  assert.ok(messages(record({ passes: [...climbed().slice(0, 1), late], findings: [finding()] }), view).some((line) => /pass w ran before 'core' had finished/.test(line)));
+  // After the top level, the fix that emptied it still needs its look.
+  const top = climbed().map((entry, index) => ({ ...entry, commit: `c${index + 1}` }));
+  const findings = [finding({ pass: "high", fixed_in: "c5" })];
+  assert.deepEqual(next(record({ passes: top, findings }), view), { may_stop: false, next: "run a look at the fixes of 'core' at high" });
+  assert.deepEqual(next(record({ passes: [...top, pass("high", { id: "look", kind: "fixes" })], findings }), view), web);
+});
+
+test("a report names a limit only when there is one", () => {
+  assert.match(report(healthy(auto())), /and a limit of 20 passes\./);
+  assert.match(report(healthy(auto({ max_passes: null }))), /and no agreed number of passes\./);
 });

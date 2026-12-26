@@ -256,7 +256,10 @@ function nextPass(record, git, found) {
     // A look at the fixes reads what they changed, inside the part or not.
     const passes = record.passes.filter((pass) => pass.slice === part.name);
     const changed = confirmedIn(record, passes).flatMap((finding) => git.changedIn(finding.fixed_in));
-    const levels = record.bar.stage === "building" ? ["low"] : LEVELS.slice(0, LEVELS.indexOf(topOf(part)) + 1).reverse();
+    const climb = record.bar.stage === "building" ? ["low"] : LEVELS.slice(0, LEVELS.indexOf(topOf(part)) + 1).reverse();
+    // The last round may be above those, where the owner started it, and still be open.
+    const current = passes.findLast((pass) => pass.kind === "review" && pass.prior !== true)?.level;
+    const levels = [...new Set([...climb, ...(current === undefined ? [] : [current])])];
     const tries = [{ kind: "fixes", level: topOf(part), read: [...new Set([...files, ...changed])] }, ...levels.map((level) => ({ kind: "review", level, read: files }))];
     for (const { kind, level, read } of tries) {
       const trial = { id: "(next)", slice: part.name, kind, level, commit: git.head, read };
@@ -321,8 +324,14 @@ function replay(record, repo, parts) {
     return state.files.filter((path) => !read.has(path) && commits.some((commit) => repo.blob(commit, path) !== null));
   }
 
+  function reachedTop(state) {
+    return state.steps.some((entry) => atLeast(entry.level, state.top));
+  }
+
   /** Whether a part has gone as far as it must before another may begin. */
   function isFinished(state, commit) {
+    // A fix may have deleted or moved every file, and then no level is left to run.
+    if (state.files.length === 0) return state.confirmed.every((finding) => isFixed(finding, commit)) && (!reachedTop(state) || state.owed.length === 0);
     const goal = building ? "low" : state.top;
     if (!state.levels.has(goal) || unread(state, goal).length > 0) return false;
     if (!building) return state.owed.length === 0;
@@ -439,7 +448,7 @@ function replay(record, repo, parts) {
     if (files.length > 0) for (const level of LEVELS.slice(0, LEVELS.indexOf(top) + 1)) if (!state.levels.has(level)) push(state, "pass", `has had no pass at ${level}`, { later: level !== "low" });
 
     const now = (path) => repo.blob(repo.head, path);
-    if (state.steps.some((entry) => atLeast(entry.level, top))) {
+    if (reachedTop(state)) {
       const changed = files.filter((path) => !known.includes(path) && !(state.reads.get(path) ?? []).some((read) => read.high && repo.blob(read.commit, path) === now(path)));
       if (changed.length > 0) push(state, "pass", `has changed since its last pass at ${top}`, { items: changed, later: true });
       // A fix can be outside the part's files, so its own look is asked for.
@@ -458,14 +467,14 @@ function replay(record, repo, parts) {
       });
       if (strange.length > 0) push(state, "pass", "holds code that no pass has read and no fix explains", { items: strange });
     }
-    if (state.round !== null && weight(state) >= CLIMB_BELOW && (building || !atLeast(state.round.level, top))) {
+    if (files.length > 0 && state.round !== null && weight(state) >= CLIMB_BELOW && (building || !atLeast(state.round.level, top))) {
       const { level } = state.round;
       push(state, "pass", `its last round, at ${level}, confirmed ${weight(state)} important findings; look for a shared cause, then repeat ${level}`);
     }
 
     const recent = state.steps.slice(-SAME_LEVEL_ROUNDS);
     const chosen = (record.redesigns ?? []).some((entry) => entry.after === state.last?.id);
-    if (!chosen && recent.length === SAME_LEVEL_ROUNDS && recent.every((entry) => entry.level === recent[0].level && entry.important > 0)) {
+    if (files.length > 0 && !chosen && recent.length === SAME_LEVEL_ROUNDS && recent.every((entry) => entry.level === recent[0].level && entry.important > 0)) {
       push(state, "design", `${SAME_LEVEL_ROUNDS} rounds in a row at ${recent[0].level} each confirmed an important finding; ${record.bar.by === "auto" ? "look for the shared cause, take the redesign you recommend, log it in choices and redesigns, and go on" : "take the design to the owner, and log the answer in redesigns"}`, { later: true, after: state.last.id });
     }
   }
@@ -526,7 +535,7 @@ export function report(record) {
   }
   if (record.bar.by === "auto") {
     const choices = record.choices ?? [];
-    out.push(`## Chosen without asking the owner (${choices.length})`, "", `The owner started this review with \`--auto\` and a limit of ${record.bar.max_passes} passes.`, "");
+    out.push(`## Chosen without asking the owner (${choices.length})`, "", `The owner started this review with \`--auto\` and ${(record.bar.max_passes ?? null) === null ? "no agreed number of passes" : `a limit of ${record.bar.max_passes} passes`}.`, "");
     for (const choice of choices) out.push(`- **${choice.about}:** ${choice.chosen} Passed over: ${choice.passed_over}`);
     if (choices.length > 0) out.push("");
   }
