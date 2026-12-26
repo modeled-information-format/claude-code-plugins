@@ -809,7 +809,7 @@ test("three rounds in a row stop a review that asks, and redirect one that does 
   const findings = passes.map((entry, index) => finding({ id: `F${index}`, pass: entry.id, fixed_in: `c${index * 2 + 2}` }));
   const line = (by) => messages(healthy({ passes, findings, bar: { ...healthy().bar, by } })).find((entry) => /3 rounds in a row/.test(entry));
   assert.match(line("owner"), /take the design to the owner/);
-  assert.match(line("auto"), /look for the shared cause, take the redesign you recommend, log it in choices, and go on/);
+  assert.match(line("auto"), /look for the shared cause, take the redesign you recommend, log it in choices and redesigns, and go on/);
 });
 
 test("the files that a commit changed come from Git", () => {
@@ -870,4 +870,107 @@ test("a finished part waits for its merge, and only then the next one begins", (
   assert.match(next(healthy(record), repo({ files })).next, /pull request.*merged/);
   assert.equal(next(healthy(record), repo({ files })).may_stop, true);
   assert.deepEqual(next(healthy({ ...record, merges: [{ slice: "core", head: "c9", commit: "c9" }] }), repo({ files })), { may_stop: false, next: "run a review of 'web' at low" });
+});
+
+test("a defect is not fixed because fixed_in says something", () => {
+  const spent = { bar: { ...healthy().bar, max_passes: 3 } };
+  for (const fixed_in of ["abc", "c1", "c8"]) {
+    const step = next(healthy({ ...spent, findings: [finding({ fixed_in })] }), repo({ contains: (commit, older) => older <= commit && older !== "c8" }));
+    assert.equal(step.may_stop, false, fixed_in);
+    assert.match(step.next, /^correct fixed_in of F1, or fix it now/);
+  }
+  assert.deepEqual(next(healthy({ ...spent, findings: [finding({ decision: "accept", fixed_in: null })] })), { may_stop: false, next: "fix F1 now; a fix uses no pass" });
+  assert.match(next(healthy({ ...spent, findings: [finding({ check: "rejected", evidence: "" })] })).next, /^check F1 against the code, and record the evidence/);
+});
+
+test("a mistake in the record is corrected, and uses no pass", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  assert.deepEqual(next(healthy({ slices: [{ name: "core", risk: "normal", files: ["src/a.ts", "src/gone.ts"] }] })), { may_stop: false, next: "correct the record for core: status says what is wrong" });
+  const slices = files.map((path) => ({ name: path, risk: "normal", files: [path] }));
+  const passes = files.flatMap((path) => climbed().map((entry) => ({ ...entry, id: `${path}-${entry.id}`, slice: path, read: [path] })));
+  assert.match(next(healthy({ slices, passes }), repo({ files })).next, /^correct the record for \(seams\)/);
+  const short = climbed();
+  short[0].commit = "abc";
+  assert.match(next(healthy({ passes: short })).next, /^correct the record for low/);
+});
+
+test("what cannot be made up ends the review once nothing else is left to do", () => {
+  const cannot = /^report that this record cannot become healthy/;
+  const passes = climbed();
+  passes[1].commit = "c3";
+  const findings = [finding({ fixed_in: "c5" })];
+  assert.match(next(healthy({ passes, findings })).next, cannot);
+  assert.equal(next(healthy({ passes, findings })).may_stop, true);
+  assert.deepEqual(next(healthy({ passes: passes.slice(0, 2), findings })), { may_stop: false, next: "run a review of 'core' at high" });
+  const lost = climbed();
+  lost[0].commit = "a".repeat(40);
+  assert.match(next(healthy({ passes: lost })).next, cannot);
+});
+
+test("a fix outside the part does not hide the next pass", () => {
+  const view = repo({ changedIn: (commit) => (commit === "c5" ? ["lib/b.ts"] : ["src/a.ts"]) });
+  const [low, medium, high] = climbed().map((entry, index) => ({ ...entry, commit: ["c1", "c6", "c7"][index] }));
+  assert.deepEqual(next(healthy({ passes: [low, medium], findings: [finding({ fixed_in: "c5" })] }), view), { may_stop: false, next: "run a review of 'core' at high" });
+  high.commit = "c3";
+  medium.commit = "c2";
+  const findings = [finding({ pass: "high", fixed_in: "c4" }), finding({ id: "F2", pass: "high", fixed_in: "c5" })];
+  assert.deepEqual(next(healthy({ passes: [low, medium, high], findings }), view), { may_stop: false, next: "run a look at the fixes of 'core' at high" });
+});
+
+test("a redesign is asked for once, and its answer lets the review go on", () => {
+  const passes = ["c1", "c3", "c5"].map((commit) => pass("low", { id: commit, commit }));
+  const findings = passes.map((entry, index) => finding({ id: `F${index}`, pass: entry.id, fixed_in: `c${index * 2 + 2}` }));
+  const open = { passes, findings };
+  assert.deepEqual(next(healthy(open)), { may_stop: true, next: "ask the owner to choose a redesign of 'core', with a recommendation, and log it in redesigns, with 'c5' as after" });
+  const alone = next(healthy({ ...auto(), ...open }));
+  assert.equal(alone.may_stop, false);
+  assert.match(alone.next, /^look for the shared cause in 'core'/);
+  const on = { may_stop: false, next: "run a review of 'core' at medium" };
+  assert.deepEqual(next(healthy({ ...open, redesigns: [{ after: "c5", chosen: "One store." }] })), on);
+  assert.notDeepEqual(next(healthy({ ...open, redesigns: [{ after: "c3", chosen: "One store." }] })), on);
+  for (const redesigns of [[{ after: "c5" }], [{ after: "none", chosen: "x" }], ["c5"]]) assert.throws(() => validate(healthy({ ...open, redesigns })), /redesigns/);
+});
+
+test("doing what next says, whatever the passes find, ends healthy and breaks no rule", () => {
+  let seed = 7;
+  const random = (below) => (seed = (seed * 48271) % 2147483647) % below;
+  const files = ["src/a.ts", "src/b.ts"];
+  for (let turn = 0; turn < 150; turn += 1) {
+    const slices = files.map((path, index) => ({ name: path, risk: index === 0 ? "high" : "normal", files: [path] })).slice(0, 1 + (turn % 2));
+    const scope = files.slice(0, slices.length);
+    const record = healthy({ ...(turn % 3 === 0 ? auto() : {}), slices, seams: scope.slice(1), passes: [], redesigns: [], choices: [], merges: [], base: turn % 5 === 0 ? "1" : null });
+    const changes = [scope]; // What each commit changed; its number is its place here.
+    const hash = (index) => String(index).padStart(40, "0");
+    const change = (paths) => hash(changes.push(paths) - 1);
+    const last = (commit, path) => changes.slice(0, Number(commit) + 1).findLastIndex((paths) => paths.includes(path));
+    record.bar.max_passes = 1000;
+    let step;
+    let steps = 0;
+    do {
+      const head = hash(changes.length - 1);
+      const view = repo({ head, files: scope, known: (commit) => /^\d{40}$/.test(commit), changedIn: (commit) => changes[Number(commit)], blob: (commit, path) => `${path}@${last(commit, path)}` });
+      record.bar.gate.passed_at = head;
+      step = next(record, view);
+      const run = /^run a (review|look at the fixes) of '(.+)' at (\w+)$/.exec(step.next);
+      if (run !== null) {
+        const [, kind, slice, level] = run;
+        const id = `P${record.passes.length}`;
+        const part = slice === "(seams)" ? record.seams : slices.find((entry) => entry.name === slice).files;
+        const looked = kind === "review" ? part : [...part, "lib/c.ts"];
+        const partial = random(6) === 0;
+        record.passes.push(pass(level, { id, slice, kind: kind === "review" ? "review" : "fixes", commit: head, read: partial ? [] : looked }));
+        const count = steps > 60 ? 0 : random(5);
+        for (let index = 0; index < count; index += 1) {
+          const fixed_in = change([["src/a.ts"], ["lib/c.ts"], [...part, "lib/c.ts"]][random(3)].filter((path) => path !== "src/a.ts" || part.includes(path)).concat("lib/c.ts"));
+          record.findings.push(finding({ id: `${id}-${index}`, pass: id, severity: random(2) === 0 ? "minor" : "important", fixed_in }));
+        }
+      } else if (/redesign/.test(step.next)) {
+        record.redesigns.push({ after: record.passes.at(-1).id, chosen: "One store." });
+      } else if (/pull request/.test(step.next)) {
+        for (const { name } of slices) record.merges.push({ slice: name, head, commit: head });
+      } else break;
+      steps += 1;
+    } while (steps < 200);
+    assert.equal(step.next, "report that it is healthy", `${turn}: ${messages(record).join(" | ")}`);
+  }
 });

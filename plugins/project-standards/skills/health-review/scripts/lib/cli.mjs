@@ -200,6 +200,7 @@ function init(options, io) {
     seams: [],
     unfinished: [],
     choices: [],
+    redesigns: [],
     merges: [],
     passes: [],
     findings: [],
@@ -242,7 +243,7 @@ function status(options, io) {
   const step = nextStep(record, view);
   const passes = { used: passesUsed(record), max: record.bar.max_passes ?? null };
   const settled = isSettled(record, missing);
-  print(options, io, { healthy: missing.length === 0, settled, ...step, commit: repo.head, passes, missing }, () => [
+  print(options, io, { healthy: missing.length === 0, settled, ...step, commit: repo.head, passes, missing: missing.map(({ about, message, later }) => ({ about, message, later })) }, () => [
     ...missing.map((gap) => `${gap.about}: ${gap.message}`),
     `Passes: ${passes.used} of ${passes.max ?? "no agreed number"}`,
     missing.length === 0 ? `Healthy at ${repo.head}` : settled ? `Settled at ${repo.head}: pause here until the project is finished` : `Not healthy yet: ${missing.length} open`,

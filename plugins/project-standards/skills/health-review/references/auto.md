@@ -14,7 +14,7 @@ a turn to ask. If no way is clearly best, take the one that is easiest to revers
 | The checkout is behind | `git merge --ff-only` to the remote's default branch, if the tree is clean, that branch is checked out, and it has no commits of its own |
 | Agree the plan | Show the plan, put today's date in `bar.agreed`, and start |
 | How to fix an important defect | Take your own recommendation. Never mark it `pending` |
-| Three rounds in a row at one level each confirmed an important defect | Look for the shared cause, make the redesign you recommend, and go on |
+| Three rounds in a row at one level each confirmed an important defect | Look for the shared cause, make the redesign you recommend, log it in `redesigns` too, and go on |
 | The passes are used | Fix everything found, run the gate, and finish with the report |
 
 Add an entry to `choices` for each one as you make it, with the way you passed over, so

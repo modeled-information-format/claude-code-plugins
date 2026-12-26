@@ -19,7 +19,7 @@ findings diminish, until the subject is healthy.** These are the owner's rules:
   a result to report. The only wait is for a pass that is running in the background.
 
 Only the owner starts this, as it can use much of their plan. With `resume`, run `status` on
-that record and go on. With `status`, run it, report, and change nothing. `--passes N` sets
+that record and go on; the record's `subject` is the name of its worktree's folder. With `status`, run it, report, and change nothing. `--passes N` sets
 the budget. With `--auto`, read [references/auto.md](references/auto.md) first: you answer
 every question yourself.
 
@@ -146,7 +146,7 @@ Merge duplicates. Correct a severity that the evidence contradicts.
    level, as a pass of kind `fixes`.
 
 After three rounds in a row at one level with an important finding, look for the shared
-cause and redesign, as one of these fixes. The owner chooses it; with `--auto`, you do.
+cause and redesign. The owner chooses it; with `--auto`, you do. Log it in `redesigns`.
 
 ## 5. Finish
 

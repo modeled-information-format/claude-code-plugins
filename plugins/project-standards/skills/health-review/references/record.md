@@ -21,6 +21,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
   "seams": [],
   "unfinished": [],
   "choices": [],
+  "redesigns": [],
   "merges": [],
   "passes": [
     {
@@ -57,6 +58,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Only with `auto`: each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences |
+| `redesigns[]` | One entry for each redesign that `status` asked for after three poor rounds: `after`, the id of the last pass of those rounds, and `chosen`, what was decided. It answers the question for those rounds only |
 | `merges[]` | One entry for each merge of a part's fixes, so a part that was fixed again after its merge has two: its `slice`, the `head` of its branch, and the `commit` that the merge put on the default branch |
 | `passes[].slice` | A slice's name, or `(seams)` for the pass where slices meet |
 | `passes[].kind` | `review` for a round over the whole slice, `fixes` for a last look at the fixes made after the top level |
@@ -81,7 +83,8 @@ changed, or a round that read the whole part, if the fix changed it.
 
 After three rounds in a row at one level that each confirmed an important finding,
 `status` asks for the design to be questioned: by the owner, or, where `bar.by` is `auto`,
-by you, with the redesign you chose in `choices`.
+by you, with the redesign you chose in `choices`. Either way, log it in `redesigns`, so
+that `status` goes on to the next pass.
 
 ## How coverage is proved
 
@@ -98,7 +101,10 @@ tool output in it, it fails rather than report that nothing was read.
 
 `status` exits 0 when healthy and 1 when not. `next` is the one thing to do now, and
 `may_stop` says whether the review may end here: never with a finding unchecked or a
-confirmed defect unfixed, even when the passes are used. A project still being built is never
+confirmed defect unfixed, even when the passes are used. A defect whose `fixed_in` names a
+wrong commit counts as unfixed, and so does one left without the owner's words. Where a
+step was taken out of turn, no later pass makes up for it: `next` finishes the climb, then
+says that the record cannot become healthy. A project still being built is never
 healthy: `settled` says when to pause, and `later` marks what waits until then. `coverage` exits 0 when each file of
 the slice was read and 1 when one was not. The rest are errors.
 
