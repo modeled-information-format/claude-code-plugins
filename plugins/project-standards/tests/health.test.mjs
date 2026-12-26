@@ -927,7 +927,13 @@ test("a redesign is asked for once, and its answer lets the review go on", () =>
   assert.match(alone.next, /^look for the shared cause in 'core'/);
   const on = { may_stop: false, next: "run a review of 'core' at medium" };
   assert.deepEqual(next(healthy({ ...open, redesigns: [{ after: "c5", chosen: "One store." }] })), on);
-  assert.notDeepEqual(next(healthy({ ...open, redesigns: [{ after: "c3", chosen: "One store." }] })), on);
+  // The count starts again: one or two poor rounds after a redesign are no reason for another.
+  assert.deepEqual(next(healthy({ ...open, redesigns: [{ after: "c3", chosen: "One store." }] })), on);
+  const more = ["c6", "c7", "c8"].map((commit) => pass("low", { id: commit, commit }));
+  const later = more.map((entry, index) => finding({ id: `L${index}`, pass: entry.id, fixed_in: `c${index + 7}` }));
+  const after = (count) => next(healthy({ passes: [...passes, ...more.slice(0, count)], findings: [...findings, ...later.slice(0, count)], redesigns: [{ after: "c5", chosen: "One store." }] }));
+  assert.deepEqual(after(2), on);
+  assert.match(after(3).next, /^ask the owner to choose a redesign.*'c8' as after$/);
   for (const redesigns of [[{ after: "c5" }], [{ after: "none", chosen: "x" }], ["c5"]]) assert.throws(() => validate(healthy({ ...open, redesigns })), /redesigns/);
 });
 

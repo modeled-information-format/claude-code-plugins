@@ -58,7 +58,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Only with `auto`: each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences |
-| `redesigns[]` | One entry for each redesign that `status` asked for after three poor rounds: `after`, the id of the last pass of those rounds, and `chosen`, what was decided. It answers the question for those rounds only |
+| `redesigns[]` | One entry for each redesign that `status` asked for after three poor rounds: `after`, the id of the last pass of those rounds, and `chosen`, what was decided. The count of three starts again after it |
 | `merges[]` | One entry for each merge of a part's fixes, so a part that was fixed again after its merge has two: its `slice`, the `head` of its branch, and the `commit` that the merge put on the default branch |
 | `passes[].slice` | A slice's name, or `(seams)` for the pass where slices meet |
 | `passes[].kind` | `review` for a round over the whole slice, `fixes` for a last look at the fixes made after the top level |

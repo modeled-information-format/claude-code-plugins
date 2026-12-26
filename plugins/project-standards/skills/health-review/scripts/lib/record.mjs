@@ -398,6 +398,7 @@ function replay(record, repo, parts) {
       state.round.commit = pass.commit;
       state.round.important += important;
       state.round.step.important += important;
+      state.round.step.ids.push(pass.id);
       // A round looks at a fix only when it read everything, and had the fix from its start.
       looked = complete(state, state.round) ? state.round.first : null;
     } else {
@@ -405,8 +406,9 @@ function replay(record, repo, parts) {
       const last = state.steps.at(-1);
       if (last?.kind !== "fixes" || last.level !== pass.level || last.commit !== pass.commit) {
         allow(state, pass);
-        state.steps.push({ kind: "fixes", level: pass.level, commit: pass.commit, read: new Set(), important: 0 });
+        state.steps.push({ kind: "fixes", level: pass.level, commit: pass.commit, read: new Set(), important: 0, ids: [] });
       }
+      state.steps.at(-1).ids.push(pass.id);
       state.steps.at(-1).important += important;
       for (const path of pass.read) state.steps.at(-1).read.add(path);
     }
@@ -430,7 +432,7 @@ function replay(record, repo, parts) {
     const { round: before } = state;
     const { level } = pass;
     allow(state, pass);
-    const counted = { kind: "review", level, important: 0 };
+    const counted = { kind: "review", level, important: 0, ids: [] };
     state.steps.push(counted);
     state.round = { level, first: pass.commit, commit: pass.commit, read: new Set(), important: 0, carried: before?.level === level ? weight(state) : 0, step: counted };
   }
@@ -472,9 +474,10 @@ function replay(record, repo, parts) {
       push(state, "pass", `its last round, at ${level}, confirmed ${weight(state)} important findings; look for a shared cause, then repeat ${level}`);
     }
 
-    const recent = state.steps.slice(-SAME_LEVEL_ROUNDS);
-    const chosen = (record.redesigns ?? []).some((entry) => entry.after === state.last?.id);
-    if (files.length > 0 && !chosen && recent.length === SAME_LEVEL_ROUNDS && recent.every((entry) => entry.level === recent[0].level && entry.important > 0)) {
+    // A redesign starts the count again: the rounds before it judged the old design.
+    const redesigned = state.steps.findLastIndex((entry) => (record.redesigns ?? []).some(({ after }) => entry.ids.includes(after)));
+    const recent = state.steps.slice(redesigned + 1).slice(-SAME_LEVEL_ROUNDS);
+    if (files.length > 0 && recent.length === SAME_LEVEL_ROUNDS && recent.every((entry) => entry.level === recent[0].level && entry.important > 0)) {
       push(state, "design", `${SAME_LEVEL_ROUNDS} rounds in a row at ${recent[0].level} each confirmed an important finding; ${record.bar.by === "auto" ? "look for the shared cause, take the redesign you recommend, log it in choices and redesigns, and go on" : "take the design to the owner, and log the answer in redesigns"}`, { later: true, after: state.last.id });
     }
   }
