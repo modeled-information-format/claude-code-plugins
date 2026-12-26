@@ -57,7 +57,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `slices[].risk` | `normal` climbs to `high`; `high` climbs to `xhigh` |
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
-| `choices[]` | Only with `auto`: each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences |
+| `choices[]` | Each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences. They stay if the owner later wants to be asked again |
 | `redesigns[]` | One entry for each redesign that `status` asked for after three poor rounds: `after`, the id of the last pass of those rounds, and `chosen`, what was decided. The count of three starts again after it |
 | `merges[]` | One entry for each merge of a part's fixes, so a part that was fixed again after its merge has two: its `slice`, the `head` of its branch, and the `commit` that the merge put on the default branch |
 | `passes[].slice` | A slice's name, or `(seams)` for the pass where slices meet |
@@ -88,7 +88,7 @@ that `status` goes on to the next pass.
 
 ## How coverage is proved
 
-`coverage` compares each file's lines with the text that the reviewer's tools
+`coverage` compares each file's lines, as they were at `--commit`, with the text that the reviewer's tools
 returned, as recorded in the log. A file counts as read when at least 95% of its
 distinct lines are there. It proves that the reviewer was shown the text, not that
 it thought about it. A `fixes` pass usually reads only the changed parts, so use
@@ -116,9 +116,9 @@ Exit 2. The command line is not valid. Run it with `--help`.
 
 Exit 3. `init` never overwrites a record: resume that one, or name another file. It
 also refuses a checkout that is not a linked worktree: add one with `git worktree
-add`. And it refuses a repository that is behind its remote's default branch, as last
-fetched. Ask the owner to sync it, or give `--behind-ok` if they chose not to. It only
-warns when a remote has no default branch to compare with; fetch it and look.
+add`. It refuses a record inside the worktree, unless Git ignores it. And it refuses a
+repository that is behind its remote's default branch, as last fetched. Ask the owner to
+sync it, or give `--behind-ok` if they chose not to. It only warns when a remote has no default branch to compare with; fetch it and look.
 
 ### input-unreadable
 

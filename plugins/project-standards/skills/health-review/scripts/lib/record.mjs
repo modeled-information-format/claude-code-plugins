@@ -38,7 +38,6 @@ export function validate(record) {
   oneOf(record.bar.stage ?? "finished", ["finished", "building"], "bar.stage");
   for (const part of listOf(record.unfinished ?? [], "unfinished")) if (!text(part)) throw new InputError("unfinished holds an empty entry");
   for (const choice of objectsOf(record.choices ?? [], "choices")) {
-    if (record.bar.by !== "auto") throw new InputError("choices are only for a review started with --auto");
     if (!text(choice.about) || !text(choice.chosen) || !text(choice.passed_over)) throw new InputError("each choice needs about, chosen, and passed_over");
   }
   for (const path of listOf(record.paths, "paths")) if (!text(path)) throw new InputError("paths holds an empty path");
@@ -114,7 +113,8 @@ const isImportant = (finding) => finding.severity === "important";
  * `known(commit)`, whether it is the full hash of a commit that exists,
  * `contains(commit, older)`, whether a commit has another in its history,
  * `changedIn(commit)`, the files that a commit changed, and
- * `commitsTo(since, path)`, the commits after `since` that changed a file.
+ * `commitsTo(since, path, until)`, the commits after `since` that changed a file, up to
+ * `until` or, without it, `head`.
  */
 export function gaps(record, git) {
   // A squash merge replaces a part's commits with one new commit. Whatever has the
@@ -142,15 +142,19 @@ export function gaps(record, git) {
   }
 
   // A name such as HEAD moves with the branch, so it would always look up to date.
-  const vague = (kind, about, commit) => {
+  const vague = (kind, about, commit, hint = "") => {
     if (repo.known(commit)) return false;
-    add(kind, about, `names the commit '${commit}', which is not the full hash of a commit in this repository`);
+    add(kind, about, `names the commit '${commit}', which is not the full hash of a commit in this repository${hint}`);
     return true;
   };
   // A short hash or a name can be corrected. A full one that Git no longer has cannot.
   const wrong = (commit) => (FULL_HASH.test(commit) ? "past" : "record");
   for (const pass of record.passes) vague(wrong(pass.commit), pass.id, pass.commit);
-  for (const merge of merges) for (const commit of [merge.head, merge.commit]) vague(wrong(commit), merge.slice, commit);
+  for (const merge of merges) {
+    vague(wrong(merge.head), merge.slice, merge.head);
+    // The default branch keeps this one, so a commit that is missing has not been fetched.
+    vague("record", merge.slice, merge.commit, "; fetch it, or correct it");
+  }
 
   for (const finding of record.findings) {
     if (finding.check === "unchecked") add("check", finding.id, "has not been checked against the code");
@@ -211,33 +215,46 @@ export function nextStep(record, git) {
   const of = (kind) => found.filter((gap) => gap.kind === kind);
   const names = (list) => [...new Set(list.map((gap) => gap.about))].join(", ");
   const auto = record.bar.by === "auto";
+  const correct = () => `correct the record for ${names(of("record"))}: status says what is wrong`;
 
   if (of("check").length > 0) return go(`check ${names(of("check"))} against the code, and record the evidence`);
+  // Reading is free, but nothing is changed before the plan is agreed.
+  if (of("plan").length > 0) {
+    if (of("record").length > 0) return go(correct());
+    return auto ? go("show the plan, put today's date in bar.agreed, and start") : stop("ask the owner to agree the plan");
+  }
   const claimed = (gap) => record.findings.some((finding) => finding.id === gap.about && finding.decision === "fix" && text(finding.fixed_in));
   const unfixed = of("fix").filter((gap) => !claimed(gap));
   if (unfixed.length > 0) {
     const chosen = auto && record.findings.some((finding) => finding.decision === "pending" && isImportant(finding) && unfixed.some((gap) => gap.about === finding.id));
     return go(`fix ${names(unfixed)} now${chosen ? ", choosing each fix yourself" : ""}; a fix uses no pass`);
   }
-  if (of("fix").length > 0) return go(`correct fixed_in of ${names(of("fix"))}, or fix it now: status says what is wrong with the commit it names`);
+  // A merge that the record has wrong makes the fixes it brought look wrong too.
+  if (of("fix").length > 0 && of("record").length > 0 && of("tree").length === 0) return go(correct());
+  if (of("fix").length > 0) return go(`correct fixed_in of ${names(of("fix"))}, add the merge that replaced it to merges, or fix it now: status says what is wrong with the commit it names`);
   if (of("ask").length > 0) return stop(`ask the owner how to fix ${names(of("ask"))}, all together, with a recommendation`);
 
   if (found.length === 0) return stop("report that it is healthy");
   // First, because a file that is not committed yet looks like one that is not in scope.
   if (of("tree").length > 0) return go("commit the changes, once the gate passes");
-  if (of("record").length > 0) return go(`correct the record for ${names(of("record"))}: status says what is wrong`);
-  if (of("plan").length > 0) return auto ? go("show the plan, put today's date in bar.agreed, and start") : stop("ask the owner to agree the plan");
+  if (of("record").length > 0) return go(correct());
+  if (!text(record.bar.gate.command)) return stop(`put the project's gate command in bar.gate and go on; if it has none, ${auto ? "end here and say so" : "propose one to the owner"}`);
   if (of("gate").length > 0) return go("run the gate at this commit, and fix what fails");
   if (isSettled(record, found)) return stop("report that it is settled");
   const limit = record.bar.max_passes ?? null;
   if (limit === null) return stop("ask the owner for the number of passes");
+  if (found.every((gap) => gap.kind === "budget")) return stop("report that nothing is open but the budget: more passes ran than were agreed, and only the owner can raise the number");
   if (passesUsed(record) >= limit) return stop("report that everything found is fixed, that the passes are used, and that the review is not finished: name the levels and fixes that no pass has looked at");
   const [design] = of("design");
   if (design !== undefined) {
     const log = `log it in redesigns, with '${design.after}' as after`;
     return auto ? go(`look for the shared cause in '${design.about}', make the redesign you recommend, and ${log}`) : stop(`ask the owner to choose a redesign of '${design.about}', with a recommendation, and ${log}`);
   }
-  return nextPass(record, git, found) ?? stop(`report that this record cannot become healthy, because what status lists for ${names(found.filter((gap) => gap.kind !== "budget"))} cannot be made up, and that it takes a new one`);
+  const pass = nextPass(record, git, found);
+  if (pass !== null) return pass;
+  const never = `report that this record cannot ${record.bar.stage === "building" ? "be settled" : "become healthy"}`;
+  if (of("merge").length > 0) return stop(`add the earlier part's merge to merges, if it was made before ${names(of("merge"))} began; if it was not, ${never}, and that it takes a new one`);
+  return stop(`${never}, because what status lists for ${names(found.filter((gap) => gap.kind !== "stage" && !gap.later))} cannot be made up, and that it takes a new one`);
 }
 
 /**
@@ -268,7 +285,7 @@ function nextPass(record, git, found) {
       const left = openFor(part, after);
       const settles = openFor(part, found).some((gap) => !left.some((other) => other.label === gap.label && other.items.length >= gap.items.length));
       if (refusals.length === 0 && settles) return { may_stop: false, next: `run a ${kind === "fixes" ? "look at the fixes" : "review"} of '${part.name}' at ${level}` };
-      if (refusals.length > 0 && refusals.every((gap) => gap.kind === "merge")) merge = part.name;
+      if (refusals.length > 0 && refusals.every((gap) => gap.kind === "merge")) merge ??= part.name;
     }
   }
   return merge === null ? null : { may_stop: true, next: `ask the owner for the pull request of the finished part to be merged; '${merge}' begins after that` };
@@ -284,7 +301,8 @@ function nextPass(record, git, found) {
  *
  * A round is the passes at one level that together read the part once. A pass joins the
  * round before it when it only makes up for files that one missed, or when it read the
- * same commit, because nothing was fixed in between.
+ * same commit, because nothing was fixed in between. A file that a fix created or moved
+ * was not there to be missed, so reading it begins a new round.
  */
 function replay(record, repo, parts) {
   const building = record.bar.stage === "building";
@@ -389,7 +407,7 @@ function replay(record, repo, parts) {
     let looked = pass.commit;
     if (pass.kind === "review") {
       const { round } = state;
-      const joins = round !== null && round.level === pass.level && (round.commit === pass.commit || (pass.read.length > 0 && !pass.read.some((path) => round.read.has(path))));
+      const joins = round !== null && round.level === pass.level && (round.commit === pass.commit || (!pass.read.some((path) => round.read.has(path)) && pass.read.some((path) => repo.blob(round.commit, path) !== null)));
       if (!joins) begin(state, pass);
       const level = state.levels.get(pass.level) ?? { read: new Set(), commits: [] };
       state.levels.set(pass.level, level);
@@ -460,12 +478,16 @@ function replay(record, repo, parts) {
 
     if (building && state.round !== null) {
       // Only the fixes may differ from what was read. The higher levels wait, so nothing else would see it.
-      const explained = new Set([...record.findings.map((finding) => finding.fixed_in), ...(record.merges ?? []).map((merge) => merge.commit)]);
+      const fixes = new Set(record.findings.filter((finding) => finding.check === "confirmed" && finding.decision === "fix").map((finding) => finding.fixed_in));
+      // A merge explains a file only when it took it as it was on the branch, where each change was explained.
+      const explains = (since, path, commit, merges = record.merges ?? []) =>
+        fixes.has(commit) ||
+        merges.some((merge) => merge.commit === commit && repo.blob(commit, path) === repo.blob(merge.head, path) && repo.commitsTo(since, path, merge.head).every((older) => explains(since, path, older, merges.filter((other) => other !== merge))));
       const strange = files.filter((path) => {
         const since = state.reads.get(path)?.at(-1).commit ?? state.last.commit;
         if (repo.blob(since, path) === now(path)) return false;
         const commits = repo.commitsTo(since, path);
-        return commits.length === 0 || commits.some((commit) => !explained.has(commit));
+        return commits.length === 0 || commits.some((commit) => !explains(since, path, commit));
       });
       if (strange.length > 0) push(state, "pass", "holds code that no pass has read and no fix explains", { items: strange });
     }
@@ -536,9 +558,9 @@ export function report(record) {
     out.push("This project is still being built. The review looks for weak design early; it does not show that the project is healthy.", "");
     if ((record.unfinished ?? []).length > 0) out.push("Known to be unfinished, and so not counted as defects:", "", ...record.unfinished.map((part) => `- ${part}`), "");
   }
-  if (record.bar.by === "auto") {
-    const choices = record.choices ?? [];
-    out.push(`## Chosen without asking the owner (${choices.length})`, "", `The owner started this review with \`--auto\` and ${(record.bar.max_passes ?? null) === null ? "no agreed number of passes" : `a limit of ${record.bar.max_passes} passes`}.`, "");
+  const choices = record.choices ?? [];
+  if (record.bar.by === "auto" || choices.length > 0) {
+    out.push(`## Chosen without asking the owner (${choices.length})`, "", record.bar.by !== "auto" ? "The owner let this review run without questions for a time." : `The owner started this review with \`--auto\` and ${(record.bar.max_passes ?? null) === null ? "no agreed number of passes" : `a limit of ${record.bar.max_passes} passes`}.`, "");
     for (const choice of choices) out.push(`- **${choice.about}:** ${choice.chosen} Passed over: ${choice.passed_over}`);
     if (choices.length > 0) out.push("");
   }

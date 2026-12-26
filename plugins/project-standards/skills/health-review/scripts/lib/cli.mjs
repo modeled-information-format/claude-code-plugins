@@ -1,14 +1,15 @@
 // The command line of the health review record: arguments, files, and Git.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { coverageOf, gaps, InputError, isSettled, linesShown, nextStep, passesUsed, report, SEAMS, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
                        [--stage STAGE] [--passes N] [--behind-ok | --auto]
        health.mjs coverage RECORD --repo REPO --slice NAME --log LOG [--log LOG]...
+                       [--commit COMMIT]
        health.mjs status RECORD --repo REPO
        health.mjs report RECORD
 
@@ -20,6 +21,8 @@ Keep the record of a health review. Only init writes, and only a new record.
              and whether the review may stop here
   report     print every finding in full, as Markdown
 
+  --commit COMMIT   the commit that the pass read, for coverage (default: the
+                    files as they are now)
   --stage STAGE     finished, or building for a project that is not (default:
                     finished)
   --passes N        the most review passes the owner allows
@@ -39,7 +42,7 @@ class RefusedError extends Error {}
 
 const FLAGS = {
   init: ["out", "path", "base", "stage", "passes", "behind-ok", "auto"],
-  coverage: ["repo", "slice", "log", "format"],
+  coverage: ["repo", "slice", "log", "commit", "format"],
   status: ["repo", "format"],
   report: [],
 };
@@ -77,6 +80,7 @@ function parse(args) {
   if (options.auto && options.stage === undefined) throw new UsageError("--auto needs --stage, because only the owner knows whether the project is finished");
   if (options.auto && options.passes === undefined) throw new UsageError("--auto needs --passes, because only the owner sets the limit");
   if (options.auto && options["behind-ok"]) throw new UsageError("--auto cannot be used with --behind-ok, which is the owner's choice to make");
+  if (options.path.some((path) => path.trim() === "")) throw new UsageError("--path is empty; use '.' for the whole repository");
   if (options.format !== undefined && !["pretty", "json"].includes(options.format)) throw new UsageError(`unknown format '${options.format}'; use pretty or json`);
   return options;
 }
@@ -100,13 +104,38 @@ function openGit(root) {
       return otherwise;
     }
   };
-  const top = attempt(null, "rev-parse", "--show-prefix");
-  if (top === null) throw new InputError(`'${root}' is not a Git repository`);
+  /** Nothing in the repository changes while a command runs, so each question is asked once. */
+  const once = (ask) => {
+    const answers = new Map();
+    return (...args) => {
+      const key = args.join("\0");
+      if (!answers.has(key)) answers.set(key, ask(...args));
+      return answers.get(key);
+    };
+  };
+  let top;
+  try {
+    top = execFileSync("git", [...SAFE_GIT, "-C", root, "rev-parse", "--show-prefix"], { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] });
+  } catch (error) {
+    if (error.code === "ENOENT") throw new InputError("cannot run git; install it, or add it to the PATH");
+    throw new InputError(`Git cannot use '${root}': ${String(error.stderr).trim().split("\n")[0]}`);
+  }
   if (git("rev-parse", "--is-inside-work-tree").trim() !== "true") throw new InputError(`'${root}' has no worktree; name a checkout of the repository`);
   if (top.trim() !== "") throw new InputError(`'${root}' is inside a repository; name its root folder`);
-  const commitOf = (ref) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`).trim();
+  const commitOf = once((ref) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`).trim());
   const head = commitOf("HEAD");
   if (head === "") throw new InputError(`'${root}' has no commits`);
+  const remotes = () => attempt("", "remote").split("\n").filter((name) => name !== "");
+  const contains = once((commit, older) => commitOf(commit) !== "" && commitOf(older) !== "" && attempt(null, "merge-base", "--is-ancestor", commitOf(older), commitOf(commit)) !== null);
+  /**
+   * Where HEAD left its base. The local copy of a branch may be older than the remote's,
+   * which was merged in, so the later point of the two counts.
+   */
+  const leftAt = (base) => {
+    const name = /^refs\/heads\/(.+)$/.exec(base)?.[1];
+    const copies = name === undefined ? [] : remotes().map((remote) => `refs/remotes/${remote}/${name}`).filter((ref) => commitOf(ref) !== "");
+    return [base, ...copies].map((ref) => attempt("", "merge-base", commitOf(ref), "HEAD").trim()).filter((point) => point !== "").reduce((best, point) => (best === "" || contains(point, best) ? point : best), "");
+  };
   const split = (listed) => listed.split("\0").filter((path) => path !== "");
   return {
     head,
@@ -119,12 +148,12 @@ function openGit(root) {
      * from the newer commits would otherwise hide that the owner's copy is old.
      */
     behind() {
-      const remotes = attempt("", "remote").split("\n").filter((name) => name !== "");
-      const [found] = ["origin", ...remotes.filter((name) => name !== "origin")].flatMap((remote) => {
+      const others = remotes();
+      const [found] = ["origin", ...others.filter((name) => name !== "origin")].flatMap((remote) => {
         const named = attempt("", "symbolic-ref", "--quiet", "--short", `refs/remotes/${remote}/HEAD`).trim();
         return [named, `${remote}/main`, `${remote}/master`].filter((name) => name !== "" && commitOf(`refs/remotes/${name}`) !== "").map((ref) => ({ remote, ref }));
       });
-      if (found === undefined) return { ref: null, count: 0, unknown: remotes.length > 0 };
+      if (found === undefined) return { ref: null, count: 0, unknown: others.length > 0 };
       const { remote, ref } = found;
       const local = commitOf(`refs/heads/${ref.slice(remote.length + 1)}`) || head;
       const counts = [head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(`refs/remotes/${ref}`)}`)));
@@ -142,17 +171,27 @@ function openGit(root) {
       let files = split(git("ls-tree", "-r", "-z", "--full-tree", "HEAD")).filter((entry) => entry.startsWith("100")).map((entry) => entry.slice(entry.indexOf("\t") + 1));
       if (base !== null) {
         if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
-        if (attempt(null, "merge-base", commitOf(base), "HEAD") === null) throw new InputError(`the base '${base}' shares no history with the current commit; name another, or fetch the full history`);
-        const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", `${commitOf(base)}...HEAD`)));
+        const point = leftAt(base);
+        if (point === "") throw new InputError(`the base '${base}' shares no history with the current commit; name another, or fetch the full history`);
+        const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", point, "HEAD")));
         files = files.filter((path) => changed.has(path));
       }
       return paths.length === 0 ? files : files.filter((path) => paths.some((entry) => within(path, entry)));
     },
-    blob: (commit, path) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`).trim() || null,
+    blob: once((commit, path) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`).trim() || null),
+    /** A file's text at a commit, or null where it did not exist. */
+    textAt: (commit, path) => attempt(null, "cat-file", "blob", `${commit}:${path}`),
+    /** Whether a file at `path` would be seen as a change to this worktree. */
+    holds(path) {
+      const folder = dirname(resolve(path));
+      if (!existsSync(folder)) return false;
+      const full = join(realpathSync(folder), basename(path));
+      return within(full, realpathSync(root)) && attempt(null, "check-ignore", "--quiet", "--", full) === null;
+    },
     known: (commit) => /^[0-9a-f]{40,64}$/.test(commit) && commitOf(commit) === commit,
-    changedIn: (commit) => split(attempt("", "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent", commit)),
-    commitsTo: (since, path) => attempt("", "rev-list", `${since}..HEAD`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== ""),
-    contains: (commit, older) => commitOf(commit) !== "" && commitOf(older) !== "" && attempt(null, "merge-base", "--is-ancestor", commitOf(older), commitOf(commit)) !== null,
+    changedIn: once((commit) => split(attempt("", "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent", commit))),
+    commitsTo: once((since, path, until = "HEAD") => attempt("", "rev-list", `${since}..${until}`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== "")),
+    contains,
   };
 }
 
@@ -178,13 +217,14 @@ function readRecord(path) {
 function init(options, io) {
   const repo = openGit(options.target);
   if (!repo.linked) throw new RefusedError(`'${options.target}' is the repository's own checkout; add a worktree and review that`);
+  if (repo.holds(options.out)) throw new RefusedError(`'${options.out}' is inside the worktree, where each change to the record would undo the gate; keep it outside`);
   const { ref, count, unknown } = repo.behind();
   if (count > 0 && options["behind-ok"] !== true) {
     throw new RefusedError(`'${options.target}' is ${count} commit${count === 1 ? "" : "s"} behind ${ref}; ask the owner to sync it, or to review it as it is with --behind-ok`);
   }
   if (unknown) io.stderr.write("Warning: the remote has no default branch on this computer, so whether the repository is behind is not known; fetch it and look\n");
   const base = options.base === undefined ? null : repo.baseOf(options.base);
-  const named = options.path.map((path) => path.replace(/^\.\//, "").replace(/\/+$/, ""));
+  const named = options.path.map((path) => path.replace(/^(\.\/+)+/, "").replace(/(?<=.)\/+$/, ""));
   const paths = named.some((path) => path === "" || path === ".") ? [] : named;
   for (const path of paths) if (repo.scope([path], null).length === 0) throw new InputError(`no committed file matches --path '${path}'`);
   const files = repo.scope(paths, base);
@@ -221,7 +261,13 @@ function coverage(options, io) {
   if (slice === undefined) throw new InputError(`the record has no slice '${options.slice}'; it has ${record.slices.map((entry) => entry.name).join(", ")}`);
   if (slice.files.length === 0) throw new InputError(`'${options.slice}' names no files, so there is nothing to compare`);
   const shown = new Set(options.log.flatMap((path) => [...linesShown(readText(path))]));
-  const files = slice.files.map((path) => {
+  const at = options.commit === undefined ? null : openGit(options.repo);
+  if (at !== null && at.commitOf(options.commit) === "") throw new InputError(`'${options.commit}' is not a commit in '${options.repo}'`);
+  // A file that a later fix created was not there for the pass to read.
+  const paths = at === null ? slice.files : slice.files.filter((path) => at.blob(options.commit, path) !== null);
+  if (paths.length === 0) throw new InputError(`no file of '${options.slice}' existed at '${options.commit}'`);
+  const files = paths.map((path) => {
+    if (at !== null) return { path, ...coverageOf(at.textAt(options.commit, path), shown) };
     const full = join(options.repo, path);
     // A symbolic link may lead outside the repository, so it is never followed.
     if (!existsSync(full) || !lstatSync(full).isFile()) throw new InputError(`'${path}' is not a file in '${options.repo}'`);

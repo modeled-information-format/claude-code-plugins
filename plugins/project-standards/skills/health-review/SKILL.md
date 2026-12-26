@@ -32,7 +32,7 @@ a new session. Keep it where the owner keeps reviews, outside the repository.
 ```bash
 H="${CLAUDE_PLUGIN_ROOT}/skills/health-review/scripts/health.mjs"
 node "$H" init <repo> --out <record> [--path FOLDER]... [--base REF] [--stage STAGE] [--passes N] [--behind-ok | --auto]
-node "$H" coverage <record> --repo <repo> --slice NAME --log <log> [--log <log>]...
+node "$H" coverage <record> --repo <repo> --slice NAME --commit <commit> --log <log> [--log <log>]...
 node "$H" status <record> --repo <repo>
 node "$H" report <record>
 ```
@@ -110,9 +110,9 @@ Run one pass at a time, with the slice's files or folder as the target:
   exist, and they are to be fixed too.
 - Not `--fix`: you make every fix yourself in step 4, once the finding is checked.
 
-After each pass, run `coverage` with the log of the pass, which is the output file
-named in its completion notice, and those of any reviewers it started. Put only the files
-it proves were read in the pass's `read` list, and review only the others again. If there is
+After each pass, run `coverage` with the commit it read and its log, which is the output
+file named in its completion notice, and those of any reviewers it started. Put only the
+files it proves were read in the pass's `read` list, and review only the others again. If there is
 no log, tell the owner that coverage cannot be shown.
 
 Record every pass, incomplete ones too, since each counts against the budget. Tell the
