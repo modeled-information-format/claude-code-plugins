@@ -464,7 +464,7 @@ test("coverage of no files is refused, and so is a repository without a worktree
   writeFileSync(log, row("one"));
   const refused = run("coverage", save(healthy()), "--repo", root, "--slice", "(seams)", "--log", log);
   assert.equal(refused.code, 4);
-  assert.match(refused.stderr, /names no files/);
+  assert.match(refused.stderr, /names no files.*name the slice that holds the files that were read/);
   const bare = `${root}-bare`;
   execFileSync("git", ["clone", "-q", "--bare", own, bare], { stdio: "ignore" });
   assert.equal(run("status", save(healthy()), "--repo", bare).code, 4);
@@ -1029,6 +1029,26 @@ test("a record that could not be written in full is not left behind", (t) => {
   assert.ok(!existsSync(out));
 });
 
+test("only a confirmed finding needs a decision", () => {
+  for (const check of ["rejected", "unchecked"]) {
+    for (const decision of [null, undefined]) {
+      const record = healthy({ findings: [finding({ check, decision })] });
+      assert.equal(validate(record), record);
+      assert.doesNotMatch(report(record), /null|undefined/);
+    }
+  }
+  assert.throws(() => validate(healthy({ findings: [finding({ decision: null })] })), /decision of finding F1/);
+  assert.throws(() => validate(healthy({ findings: [finding({ check: "rejected", decision: "leave" })] })), /decision of finding F1/);
+});
+
+test("a failure of Git is told in Git's words, not as a defect of the script", () => {
+  const { root, git } = repository({ "a.ts": "one\n" });
+  writeFileSync(resolve(root, git("rev-parse", "--git-path", "index")), "damaged");
+  const shown = run("status", save(healthy()), "--repo", root);
+  assert.equal(shown.code, 4);
+  assert.match(shown.stderr, /Git failed: .*index/);
+});
+
 const many = (count, more = {}) => Array.from({ length: count }, (_, index) => finding({ id: `${more.pass ?? "low"}-${index}`, ...more }));
 const goes = (level, slice = "core") => ({ may_stop: false, next: `run a review of '${slice}' at ${level}` });
 const ends = { may_stop: true, next: "report that it is healthy" };
@@ -1253,6 +1273,19 @@ test("a look after a finished round is judged by its own findings", () => {
   };
   assert.deepEqual(step([look("look"), rest], many(1, { pass: "look", fixed_in: "c7" })), { may_stop: true, next: "report that it is settled" });
   assert.deepEqual(step([look("look"), rest], [...many(2, { pass: "look", fixed_in: "c7" }), ...many(1, { pass: "rest", fixed_in: "c7" })]), goes("low"), "two looks at one commit add up");
+});
+
+test("the look that an emptied slice needs counts, at whatever level its climb had reached", () => {
+  const view = repo({ files: ["src/b.ts"], blob: (at, path) => (path === "src/a.ts" && at >= "c5" ? null : `${path}@same`), commitsTo: (since, path) => (path === "src/a.ts" && since < "c5" ? ["c5"] : []) });
+  const slices = [{ name: "core", files: [] }, { name: "web", files: ["src/b.ts"] }];
+  for (const [level, count] of [["low", 0], ["low", 1], ["low", 3], ["medium", 1]]) {
+    const passes = [pass("low", { commit: "c1" }), ...(level === "medium" ? [pass("medium", { commit: "c1" })] : [])];
+    const findings = many(count, { pass: level });
+    assert.deepEqual(next(healthy({ slices, seams: ["src/b.ts"], passes, findings }), view), goes(level));
+    const looked = healthy({ slices, seams: ["src/b.ts"], passes: [...passes, pass(level, { id: "look", read: ["src/b.ts"] })], findings });
+    assert.deepEqual(ignored(looked, view), []);
+    assert.deepEqual(next(looked, view), goes("low", "web"));
+  }
 });
 
 test("three repeats in a row at one level put the design in question, once", () => {

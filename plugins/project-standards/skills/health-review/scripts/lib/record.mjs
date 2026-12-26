@@ -82,7 +82,7 @@ export function validate(record) {
     oneOf(finding.pass, [...passes], `the pass of finding ${finding.id}`);
     oneOf(finding.severity, ["important", "minor"], `the severity of finding ${finding.id}`);
     oneOf(finding.check, ["unchecked", "confirmed", "rejected"], `the check of finding ${finding.id}`);
-    oneOf(finding.decision, ["pending", "fix", "accept"], `the decision of finding ${finding.id}`);
+    if (finding.check === "confirmed" || (finding.decision ?? null) !== null) oneOf(finding.decision, ["pending", "fix", "accept"], `the decision of finding ${finding.id}`);
   }
   return record;
 }
@@ -277,6 +277,7 @@ function progress(record, repo, name, count = record.passes.length) {
   const isFixed = (finding, commit) => text(finding.fixed_in) && repo.contains(commit, finding.fixed_in);
   /** The level after a round that read everything, or null when the climb ends with it. */
   function follows({ level, important }) {
+    if (files.length === 0) return null; // Nothing is left to climb with.
     if (important >= REPEAT_FROM) return level;
     if (building || (important === 0 && level !== "low")) return null;
     return CLIMB[Math.min(CLIMB.indexOf(level) + 1, CLIMB.length - 1)];
@@ -478,7 +479,7 @@ export function report(record) {
       out.push(`### ${finding.id}. \`${finding.file}${finding.line ? `:${finding.line}` : ""}\``, "", finding.summary, "");
       if (text(finding.failure)) out.push(`- **What goes wrong:** ${finding.failure}`);
       out.push(`- **Check:** ${finding.check}${text(finding.evidence) ? `. ${finding.evidence}` : ""}`);
-      if (!settled(finding)) out.push(`- **Decision:** ${finding.decision}${text(finding.reason) ? `. ${finding.reason}` : ""}${text(finding.fixed_in) ? ` (${finding.fixed_in})` : ""}`);
+      if (!settled(finding) && text(finding.decision)) out.push(`- **Decision:** ${finding.decision}${text(finding.reason) ? `. ${finding.reason}` : ""}${text(finding.fixed_in) ? ` (${finding.fixed_in})` : ""}`);
       out.push("");
     }
   }

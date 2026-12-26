@@ -101,7 +101,13 @@ const BATCH = 32 * 1024 * 1024;
 
 function openGit(root) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.includes(name)));
-  const start = (args, more) => execFileSync("git", [...SAFE_GIT, "-C", root, ...args], { env, maxBuffer: 256 * 1024 * 1024, stdio: ["pipe", "pipe", "ignore"], ...more });
+  const start = (args, more) => {
+    try {
+      return execFileSync("git", [...SAFE_GIT, "-C", root, ...args], { env, maxBuffer: 256 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"], ...more });
+    } catch (error) {
+      throw new InputError(`Git failed: ${String(error.stderr ?? "").trim() || error.message}`);
+    }
+  };
   const git = (...args) => start(args, { encoding: "utf8" });
   const attempt = (otherwise, ...args) => {
     try {
@@ -376,7 +382,7 @@ function coverage(options, io) {
   if (!existsSync(options.repo)) throw new InputError(`there is no folder '${options.repo}'; name the repository with --repo`);
   const slice = options.slice === SEAMS ? { files: record.seams } : record.slices.find((entry) => entry.name === options.slice);
   if (slice === undefined) throw new InputError(`the record has no slice '${options.slice}'; it has ${record.slices.map((entry) => entry.name).join(", ")}`);
-  if (slice.files.length === 0) throw new InputError(`'${options.slice}' names no files, so there is nothing to compare`);
+  if (slice.files.length === 0) throw new InputError(`'${options.slice}' names no files, so there is nothing to compare; name the slice that holds the files that were read`);
   const texts = options.log.map((path) => ({ path, log: readText(path) }));
   const logs = texts.filter(({ log }) => hasOutput(log));
   if (logs.length === 0) throw new InputError("the log holds no tool output; check that it is the log of the review pass");

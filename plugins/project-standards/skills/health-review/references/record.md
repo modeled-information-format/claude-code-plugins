@@ -54,7 +54,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
 | `fixed_in` | The one commit that holds the whole fix. If more turns out to be needed later, the fix had a defect: record that as a finding of its own, under the last pass in the list, so that no pass before it is judged by a defect nobody knew of |
 | `excluded[].path` | A file, or a folder ending in `/` |
-| `slices[].files` | Files in scope, each in one slice. Do not move files between slices, or take in an excluded one, once a pass over the slice has run: the passes would count as not having read them. Put a file that is taken in later in a slice of its own. Links, submodules, and files that are binary or saved as UTF-16 (any file with a NUL byte) are never in scope, and neither are files that a changeset deletes. `init` names the last three kinds: save a source file as UTF-8, and look for what still needs a deleted one. `status` names an entry that is not in scope, such as a deleted file; remove it |
+| `slices[].files` | Files in scope, each in one slice. Do not move files between slices, or take in an excluded one, once a pass over the slice has run: the passes would count as not having read them. A file that a fix created, or changed for the first time in a changeset, does go into an existing slice. Any other file that is taken in later goes into a slice of its own, and the points where slices meet are then reviewed again. Links, submodules, and files that are binary or saved as UTF-16 (any file with a NUL byte) are never in scope, and neither are files that a changeset deletes. `init` names the last three kinds: save a source file as UTF-8, and look for what still needs a deleted one. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences. They stay if the owner later wants to be asked again |
@@ -65,7 +65,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `passes[].read` | The files that `coverage` proved were read |
 | `findings[].severity` | `important` or `minor`. It sets the order of work and what follows a round, never whether a defect is fixed |
 | `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
-| `findings[].decision` | `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason`; the finding then no longer counts towards what follows |
+| `findings[].decision` | Needed once a finding is `confirmed`; otherwise leave it out, or `null`. `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason`; the finding then no longer counts towards what follows |
 
 List passes in the order they ran. `status` works out from them what has been proved, and
 so what comes next.
@@ -82,15 +82,16 @@ that changed in any commit other than a recorded fix does, and so does one whose
 commit has left the branch, after a reset for example. It is enough to read that file at
 the same level. Where such a commit deleted a file, read what used it, at that level.
 Its `read` list
-holds the files that were read for it, also where the slice itself has no file left. A pass
-that read nothing is no such look. A commit that
-undoes a recorded fix counts as such a commit too, and so does a merge that changed a file
-in scope.
+holds the files that were read for it, also where the slice itself has no file left: run
+`coverage` on each slice that holds such files, and take those that it lists as read. A
+pass that read nothing is no such look. A commit that undoes a recorded fix counts as such
+a commit too, and so does a merge that changed a file in scope.
 
 **A pass that was not the next step does not count**, and `status` lists it with the reason.
 The reasons are a skipped level, an earlier defect that was still unfixed, a round that had
-not read everything, the points where slices meet before every slice was done, or a commit
-that Git no longer has. It costs a pass and spoils nothing: run the pass that `next` names.
+not read everything, a level other than the last or the one above it once the climb had
+ended, the points where slices meet before every slice was done or where there is only one
+slice, or a commit that Git no longer has. It costs a pass and spoils nothing: run the pass that `next` names.
 What it found still has to be fixed. A round at `max` or `ultra` is the owner's, and
 changes nothing about what comes next.
 
