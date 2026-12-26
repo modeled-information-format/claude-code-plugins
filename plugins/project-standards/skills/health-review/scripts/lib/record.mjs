@@ -288,10 +288,10 @@ function nextPass(record, git, found) {
       const left = openFor(part, after);
       const settles = openFor(part, found).some((gap) => !left.some((other) => other.label === gap.label && other.items.length >= gap.items.length));
       if (refusals.length === 0 && settles) return { may_stop: false, next: `run a ${kind === "fixes" ? "look at the fixes" : "review"} of '${part.name}' at ${level}` };
-      if (refusals.length > 0 && refusals.every((gap) => gap.kind === "merge")) merge ??= part.name;
+      if (refusals.length > 0 && refusals.every((gap) => gap.kind === "merge")) merge ??= { next: part.name, ...refusals[0].waits };
     }
   }
-  return merge === null ? null : { may_stop: true, next: `ask the owner for the pull request of the finished part to be merged; '${merge}' begins after that` };
+  return merge === null ? null : { may_stop: true, next: `ask the owner for the pull request with the fixes of '${merge.name}' to be merged (${merge.fixes.map((finding) => finding.id).join(", ")}), or, if it was merged already, add that merge to merges for '${merge.name}'; '${merge.next}' begins after that` };
 }
 
 /**
@@ -304,7 +304,7 @@ function nextPass(record, git, found) {
  *
  * A round is the passes at one level that together read the part once. A pass joins the
  * round before it when it only makes up for files that one missed, or when it read the
- * same commit, because nothing was fixed in between. A file that a fix created or moved
+ * commit that round began with, because nothing was fixed in between. A file that a fix created or moved
  * was not there to be missed, so reading it begins a new round.
  */
 function replay(record, repo, parts) {
@@ -377,7 +377,7 @@ function replay(record, repo, parts) {
         // A changeset has one pull request already, and every part's fixes go into it.
         const merges = (record.merges ?? []).filter((merge) => merge.slice === other.name && repo.contains(pass.commit, merge.commit));
         const fixes = confirmedIn(record, record.passes.slice(0, record.passes.indexOf(pass)).filter((entry) => entry.slice === other.name));
-        if (!fixes.every((finding) => merges.some((merge) => isFixed(finding, merge.head)))) push(state, "merge", `began before the fixes of '${other.name}' were merged; each part has its own pull request, and none is stacked`, { pass });
+        if (!fixes.every((finding) => merges.some((merge) => isFixed(finding, merge.head)))) push(state, "merge", `began before the fixes of '${other.name}' were merged; each part has its own pull request, and none is stacked`, { pass, waits: { name: other.name, fixes: fixes.filter((finding) => !merges.some((merge) => isFixed(finding, merge.head))) } });
       }
     }
   }
@@ -390,7 +390,8 @@ function replay(record, repo, parts) {
     if (level === round.level) return null;
     const rise = LEVELS.indexOf(level) - LEVELS.indexOf(round.level);
     if (rise < 0) return `the part had already reached ${round.level}`;
-    if (rise > 1) return `${LEVELS[LEVELS.indexOf(round.level) + 1]} comes after ${round.level}, and no level is skipped`;
+    // Above the top, each level is the owner's to start, in any order.
+    if (rise > 1 && !atLeast(round.level, top)) return `${LEVELS[LEVELS.indexOf(round.level) + 1]} comes after ${round.level}, and no level is skipped`;
     const paths = unread(state, round.level);
     if (paths.length > 0) return `${round.level} did not read ${paths.join(", ")}`;
     const important = weight(state);
@@ -410,7 +411,7 @@ function replay(record, repo, parts) {
     let looked = pass.commit;
     if (pass.kind === "review") {
       const { round } = state;
-      const joins = round !== null && round.level === pass.level && (round.commit === pass.commit || (!pass.read.some((path) => round.read.has(path)) && pass.read.some((path) => repo.wasInScope(round.commit, path))));
+      const joins = round !== null && round.level === pass.level && (round.first === pass.commit || (!pass.read.some((path) => round.read.has(path)) && pass.read.some((path) => repo.wasInScope(round.commit, path))));
       if (!joins) begin(state, pass);
       const level = state.levels.get(pass.level) ?? { read: new Set(), commits: [] };
       state.levels.set(pass.level, level);
@@ -429,7 +430,8 @@ function replay(record, repo, parts) {
       const last = state.steps.at(-1);
       if (last?.kind !== "fixes" || last.level !== pass.level || last.commit !== pass.commit) {
         allow(state, pass);
-        state.steps.push({ kind: "fixes", level: pass.level, commit: pass.commit, read: new Set(), important: 0, ids: [] });
+        const wanted = state.owed.filter((finding) => isFixed(finding, pass.commit)).flatMap((finding) => repo.changedIn(finding.fixed_in));
+        state.steps.push({ kind: "fixes", level: pass.level, commit: pass.commit, read: new Set(), wanted, important: 0, ids: [] });
       }
       state.steps.at(-1).ids.push(pass.id);
       state.steps.at(-1).important += important;
@@ -504,8 +506,9 @@ function replay(record, repo, parts) {
 
     // A redesign starts the count again: the rounds before it judged the old design.
     const redesigned = state.steps.findLastIndex((entry) => (record.redesigns ?? []).some(({ after }) => entry.ids.includes(after)));
-    // A round that was cut off and found nothing says nothing about the design.
-    const counts = (entry) => entry.kind === "fixes" || entry.important > 0 || complete(state, entry.round);
+    // A round or a look that was cut off and found nothing says nothing about the design.
+    const whole = (entry) => (entry.kind === "fixes" ? entry.wanted.every((path) => entry.read.has(path)) : complete(state, entry.round));
+    const counts = (entry) => entry.important > 0 || whole(entry);
     const recent = state.steps.slice(redesigned + 1).filter(counts).slice(-SAME_LEVEL_ROUNDS);
     if (files.length > 0 && recent.length === SAME_LEVEL_ROUNDS && recent.every((entry) => entry.level === recent[0].level && entry.important > 0)) {
       push(state, "design", `${SAME_LEVEL_ROUNDS} rounds in a row at ${recent[0].level} each confirmed an important finding; ${record.bar.by === "auto" ? "look for the shared cause, take the redesign you recommend, log it in choices and redesigns, and go on" : "take the design to the owner, and log the answer in redesigns"}`, { later: true, after: state.last.id });
@@ -552,10 +555,22 @@ export function linesShown(log) {
   return shown;
 }
 
-/** The share of a file's lines that were shown, and whether that is a read. */
-export function coverageOf(source, shown) {
+/** Lines that more than one of these files holds. They do not show which file was read. */
+export function linesShared(sources) {
+  const seen = new Set();
+  const shared = new Set();
+  for (const source of sources) for (const line of linesOf(source)) (seen.has(line) ? shared : seen).add(line);
+  return shared;
+}
+
+/**
+ * The share of a file's lines that were shown, and whether that is a read. The lines that
+ * only this file holds must have been shown as well, or a near-copy would pass for it.
+ */
+export function coverageOf(source, shown, shared = new Set()) {
   const lines = [...linesOf(source)];
-  const share = lines.length === 0 ? 1 : lines.filter((line) => shown.has(line)).length / lines.length;
+  const own = lines.filter((line) => !shared.has(line));
+  const share = Math.min(...[lines, own].map((list) => (list.length === 0 ? 1 : list.filter((line) => shown.has(line)).length / list.length)));
   return { share, read: share >= READ_SHARE };
 }
 

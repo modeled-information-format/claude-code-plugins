@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { coverageOf, gaps, InputError, isSettled, linesShown, nextStep, passesUsed, report, SEAMS, validate, within } from "./record.mjs";
+import { coverageOf, gaps, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
                        [--stage STAGE] [--passes N] [--behind-ok | --auto]
@@ -88,8 +88,9 @@ function parse(args) {
 /**
  * No hook and no file monitor is started, because nothing here needs one. A filter that the
  * settings name does run, as in any `git status`: without it, clean files look changed.
+ * The index is left as it is, so that no other session finds it locked.
  */
-const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+const SAFE_GIT = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
 
 /** Set by Git for its hooks. They would name another repository than the one asked for. */
 const ELSEWHERE = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_PREFIX"];
@@ -108,7 +109,7 @@ function openGit(root) {
   const once = (ask) => {
     const answers = new Map();
     return (...args) => {
-      const key = args.join("\0");
+      const key = JSON.stringify(args);
       if (!answers.has(key)) answers.set(key, ask(...args));
       return answers.get(key);
     };
@@ -135,9 +136,29 @@ function openGit(root) {
   const leftAt = once((base, commit) => {
     const name = /^refs\/heads\/(.+)$/.exec(base)?.[1];
     const copies = name === undefined ? [] : remotes().map((remote) => `refs/remotes/${remote}/${name}`).filter((ref) => commitOf(ref) !== "");
-    return [base, ...copies].filter((ref) => !contains(ref, commit)).map((ref) => attempt("", "merge-base", commitOf(ref), commit).trim()).filter((point) => point !== "").reduce((best, point) => (best === "" || contains(point, best) ? point : best), "");
+    return [base, ...copies].filter((ref) => !contains(ref, commit)).map((ref) => attempt("", "merge-base", commitOf(ref), commitOf(commit)).trim()).filter((point) => point !== "").reduce((best, point) => (best === "" || contains(point, best) ? point : best), "");
   });
   const split = (listed) => listed.split("\0").filter((path) => path !== "");
+  const textAt = once((commit, path) => attempt(null, "cat-file", "blob", `${commit}:${path}`));
+  /** Plain files with text only: a link, a submodule, or an image has none to review. */
+  const listed = once((paths, base) => {
+    let from = git("hash-object", "-t", "tree", "--stdin").trim(); // An empty tree.
+    let files = split(git("ls-tree", "-r", "-z", "--full-tree", "HEAD")).filter((entry) => entry.startsWith("100")).map((entry) => entry.slice(entry.indexOf("\t") + 1));
+    if (base !== null) {
+      if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
+      if (contains(base, head)) throw new InputError(`the base '${base}' already has everything on this branch, so there is no changeset; if it was merged, set base to the commit where the branch began`);
+      const point = leftAt(base, head);
+      if (point === "") throw new InputError(`the base '${base}' shares no history with the current commit; name another, or fetch the full history`);
+      const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", point, "HEAD")));
+      files = files.filter((path) => changed.has(path));
+      from = point;
+    }
+    if (paths.length > 0) files = files.filter((path) => paths.some((entry) => within(path, entry)));
+    // The repository's attributes may call a text file binary, so its content decides.
+    const marked = new Set(split(git("diff", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", from, "HEAD")).filter((entry) => entry.startsWith("-\t-\t")).map((entry) => entry.slice(4)));
+    const isBinary = (path) => marked.has(path) && (textAt("HEAD", path) ?? "").includes("\0");
+    return { files: files.filter((path) => !isBinary(path)), binary: files.filter(isBinary) };
+  });
   const view = {
     head,
     commitOf,
@@ -167,22 +188,12 @@ function openGit(root) {
       const name = attempt("", "rev-parse", "--symbolic-full-name", "--verify", "--quiet", "--end-of-options", ref).trim().split("\n").at(-1);
       return /^refs\/(heads|remotes)\//.test(name) ? name : commitOf(ref) || ref;
     },
-    /** Plain files only: a link or a submodule has no text of its own to review. */
-    scope(paths, base) {
-      let files = split(git("ls-tree", "-r", "-z", "--full-tree", "HEAD")).filter((entry) => entry.startsWith("100")).map((entry) => entry.slice(entry.indexOf("\t") + 1));
-      if (base !== null) {
-        if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
-        if (contains(base, head)) throw new InputError(`the base '${base}' already has everything on this branch, so there is no changeset; if it was merged, set base to the commit where the branch began`);
-        const point = leftAt(base, head);
-        if (point === "") throw new InputError(`the base '${base}' shares no history with the current commit; name another, or fetch the full history`);
-        const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", point, "HEAD")));
-        files = files.filter((path) => changed.has(path));
-      }
-      return paths.length === 0 ? files : files.filter((path) => paths.some((entry) => within(path, entry)));
-    },
+    scope: (paths, base) => listed(paths, base).files,
+    /** Binary files that would be in scope, if they had any text. */
+    binaries: (paths, base) => listed(paths, base).binary,
     blob: once((commit, path) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`).trim() || null),
     /** A file's text at a commit, or null where it did not exist. */
-    textAt: (commit, path) => attempt(null, "cat-file", "blob", `${commit}:${path}`),
+    textAt,
     /** Whether a file at `path` would be seen as a change to this worktree. */
     holds(path) {
       const folder = dirname(resolve(path));
@@ -197,12 +208,17 @@ function openGit(root) {
     },
     known: (commit) => /^[0-9a-f]{40,64}$/.test(commit) && commitOf(commit) === commit,
     changedIn: once((commit) => {
-      const listed = attempt(null, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent", commit);
+      const full = commitOf(commit);
+      const listed = full === "" ? null : attempt(null, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent", full);
       // An empty list would read as proof that every changed file was looked at.
       if (listed === null) throw new InputError(`Git cannot list the files that '${commit}' changed; this needs Git 2.31 or later`);
       return split(listed);
     }),
-    commitsTo: once((since, path, until = "HEAD") => attempt("", "rev-list", `${since}..${until}`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== "")),
+    commitsTo: once((since, path, until = "HEAD") => {
+      // Only full hashes go on: Git could take other text from the record for an option.
+      const [from, to] = [since, until].map(commitOf);
+      return from === "" || to === "" ? [] : attempt("", "rev-list", `${from}..${to}`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== "");
+    }),
     contains,
   };
   return view;
@@ -242,6 +258,7 @@ function init(options, io) {
   for (const path of paths) if (repo.scope([path], null).length === 0) throw new InputError(`no committed file matches --path '${path}'`);
   const files = repo.scope(paths, base);
   if (files.length === 0) throw new InputError("no committed file is in that scope");
+  const binary = repo.binaries(paths, base).length;
   const record = {
     version: 1,
     subject: basename(resolve(options.target)),
@@ -264,7 +281,7 @@ function init(options, io) {
     if (error.code === "EEXIST") throw new RefusedError(`'${options.out}' exists; init never overwrites a record`);
     throw new InputError(`cannot write '${options.out}' (${error.code})`);
   }
-  io.stdout.write(`${options.out}: ${files.length} files in scope at ${repo.head}\n`);
+  io.stdout.write(`${options.out}: ${files.length} files in scope at ${repo.head}${binary === 0 ? "" : `; ${binary} binary file${binary === 1 ? "" : "s"} left out, with no text to review`}\n`);
   return 0;
 }
 
@@ -279,16 +296,18 @@ function coverage(options, io) {
   // A file that a later fix created was not there for the pass to read.
   const paths = at === null ? slice.files : slice.files.filter((path) => at.blob(options.commit, path) !== null);
   if (paths.length === 0) throw new InputError(`no file of '${options.slice}' existed at '${options.commit}'`);
-  const files = paths.map((path) => {
-    if (at !== null) {
-      const source = at.textAt(options.commit, path);
-      if (source === null) throw new InputError(`'${path}' is not a file at '${options.commit}'`);
-      return { path, ...coverageOf(source, shown) };
-    }
+  const sourceOf = (path) => {
+    if (at !== null) return at.textAt(options.commit, path);
     const full = join(options.repo, path);
     // A symbolic link may lead outside the repository, so it is never followed.
-    if (!existsSync(full) || !lstatSync(full).isFile()) throw new InputError(`'${path}' is not a file in '${options.repo}'`);
-    return { path, ...coverageOf(readText(full), shown) };
+    return existsSync(full) && lstatSync(full).isFile() ? readText(full) : null;
+  };
+  const sources = new Map([...new Set([...paths, ...record.slices.flatMap((entry) => entry.files), ...record.seams])].map((path) => [path, sourceOf(path)]));
+  const shared = linesShared([...sources.values()].filter((source) => source !== null));
+  const files = paths.map((path) => {
+    const source = sources.get(path);
+    if (source === null) throw new InputError(`'${path}' is not a file ${at === null ? "in" : "at"} '${options.commit ?? options.repo}'`);
+    return { path, ...coverageOf(source, shown, shared) };
   });
   const missing = files.filter((file) => !file.read);
   print(options, io, { read: files.filter((file) => file.read).map((file) => file.path), not_read: missing.map(({ path, share }) => ({ path, share })) }, () => [

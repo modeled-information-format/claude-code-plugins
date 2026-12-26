@@ -53,13 +53,13 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `bar.gate.passed_at` | The commit at which the gate last passed |
 | `commit`, `fixed_in`, `head` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
 | `excluded[].path` | A file, or a folder ending in `/` |
-| `slices[].files` | Files in scope, each in one slice. Links and submodules are never in scope. `status` names an entry that is not in scope, such as a deleted file; remove it |
+| `slices[].files` | Files in scope, each in one slice. Links, submodules, and binary files are never in scope. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `slices[].risk` | `normal` climbs to `high`; `high` climbs to `xhigh` |
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences. They stay if the owner later wants to be asked again |
 | `redesigns[]` | One entry for each redesign that `status` asked for after three poor rounds: `after`, the id of the last pass of those rounds, and `chosen`, what was decided. The count of three starts again after it |
-| `merges[]` | One entry for each merge of a part's fixes, so a part that was fixed again after its merge has two: its `slice`, the `head` of its branch, and the `commit` that the merge put on the default branch |
+| `merges[]` | One entry for each merge of a part's fixes, so a part that was fixed again after its merge has two, and a branch that held the fixes of two parts has one for each: its `slice`, the `head` of its branch, and the `commit` that the merge put on the default branch |
 | `passes[].slice` | A slice's name, or `(seams)` for the pass where slices meet |
 | `passes[].kind` | `review` for a round over the whole slice, `fixes` for a last look at the fixes made after the top level |
 | `passes[].level` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
@@ -67,7 +67,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `passes[].read` | The files that `coverage` proved were read. For `fixes`: the files changed in the range that the pass read |
 | `findings[].severity` | `important` or `minor`. It sets the order of work and the climb, never whether a defect is fixed |
 | `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
-| `findings[].decision` | `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason` |
+| `findings[].decision` | `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason`; the finding then no longer counts towards the climb |
 
 List passes in the order they ran. `status` checks the climb from that order: every part
 starts at `low`, skips no level, is read in full at each, has everything a round
@@ -88,11 +88,13 @@ that `status` goes on to the next pass.
 
 ## How coverage is proved
 
-`coverage` compares each file's lines, as they were at `--commit`, with the text that the reviewer's tools
-returned, as recorded in the log. A file counts as read when at least 95% of its
-distinct lines are there. It proves that the reviewer was shown the text, not that
-it thought about it. A `fixes` pass usually reads only the changed parts, so use
-its list of changed files, not this command.
+`coverage` compares each file's lines, as they were at `--commit`, with the text that
+the reviewer's tools returned, as recorded in the log. A file counts as read when at
+least 95% of its distinct lines are there, and of the lines that no other file in the
+slices holds. So a near-copy of a file that was read does not count, and an exact copy
+does. It proves that the reviewer was shown the text, not that it thought about it. A
+`fixes` pass usually reads only the changed parts, so use its list of changed files, not
+this command.
 
 The log is Claude Code's own and its format may change. If `coverage` finds no
 tool output in it, it fails rather than report that nothing was read.

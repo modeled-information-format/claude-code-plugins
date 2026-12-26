@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { after, test } from "node:test";
 
 import { HELP, main } from "../skills/health-review/scripts/lib/cli.mjs";
-import { coverageOf, gaps, isSettled, linesShown, nextStep, report, validate } from "../skills/health-review/scripts/lib/record.mjs";
+import { coverageOf, gaps, isSettled, linesShared, linesShown, nextStep, report, validate } from "../skills/health-review/scripts/lib/record.mjs";
 
 // Git sets these for its hooks, and they would turn every command below on the real repository.
 for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_PREFIX"]) delete process.env[name];
@@ -943,21 +943,23 @@ test("a redesign is asked for once, and its answer lets the review go on", () =>
 test("doing what next says, whatever the passes find, ends healthy and breaks no rule", () => {
   let seed = 7;
   const random = (below) => (seed = (seed * 48271) % 2147483647) % below;
-  const files = ["src/a.ts", "src/b.ts"];
+  const files = [["src/a.ts", "src/d.ts"], ["src/b.ts"]];
   for (let turn = 0; turn < 150; turn += 1) {
-    const slices = files.map((path, index) => ({ name: path, risk: index === 0 ? "high" : "normal", files: [path] })).slice(0, 1 + (turn % 2));
-    const scope = files.slice(0, slices.length);
-    const record = healthy({ ...(turn % 3 === 0 ? auto() : {}), slices, seams: scope.slice(1), passes: [], redesigns: [], choices: [], merges: [], base: turn % 5 === 0 ? "1" : null });
+    const slices = files.map((paths, index) => ({ name: `part ${index}`, risk: index === 0 ? "high" : "normal", files: paths })).slice(0, 1 + (turn % 2));
+    const scope = slices.flatMap((slice) => slice.files);
+    const record = healthy({ ...(turn % 3 === 0 ? auto() : {}), slices, seams: slices.length > 1 ? ["src/b.ts"] : [], passes: [], redesigns: [], choices: [], merges: [], base: turn % 5 === 0 ? "1" : null });
     const changes = [scope]; // What each commit changed; its number is its place here.
     const hash = (index) => String(index).padStart(40, "0");
     const change = (paths) => hash(changes.push(paths) - 1);
     const last = (commit, path) => changes.slice(0, Number(commit) + 1).findLastIndex((paths) => paths.includes(path));
     record.bar.max_passes = 1000;
     let step;
+    let view;
+    let missed = [];
     let steps = 0;
     do {
       const head = hash(changes.length - 1);
-      const view = repo({ head, files: scope, known: (commit) => /^\d{40}$/.test(commit), changedIn: (commit) => changes[Number(commit)], blob: (commit, path) => `${path}@${last(commit, path)}` });
+      view = repo({ head, files: scope, known: (commit) => /^\d{40}$/.test(commit), changedIn: (commit) => changes[Number(commit)], blob: (commit, path) => `${path}@${last(commit, path)}` });
       record.bar.gate.passed_at = head;
       step = next(record, view);
       const run = /^run a (review|look at the fixes) of '(.+)' at (\w+)$/.exec(step.next);
@@ -966,8 +968,11 @@ test("doing what next says, whatever the passes find, ends healthy and breaks no
         const id = `P${record.passes.length}`;
         const part = slice === "(seams)" ? record.seams : slices.find((entry) => entry.name === slice).files;
         const looked = kind === "review" ? part : [...part, "lib/c.ts"];
-        const partial = random(6) === 0;
-        record.passes.push(pass(level, { id, slice, kind: kind === "review" ? "review" : "fixes", commit: head, read: partial ? [] : looked }));
+        // Some passes are cut off, and the next one may read only what was missed.
+        const again = missed.length > 0 && random(2) === 0 ? missed.filter((path) => looked.includes(path)) : looked;
+        const read = random(4) === 0 ? again.filter(() => random(2) === 0) : again;
+        missed = looked.filter((path) => !read.includes(path));
+        record.passes.push(pass(level, { id, slice, kind: kind === "review" ? "review" : "fixes", commit: head, read }));
         const count = steps > 60 ? 0 : random(5);
         for (let index = 0; index < count; index += 1) {
           const fixed_in = change([["src/a.ts"], ["lib/c.ts"], [...part, "lib/c.ts"]][random(3)].filter((path) => path !== "src/a.ts" || part.includes(path)).concat("lib/c.ts"));
@@ -980,7 +985,7 @@ test("doing what next says, whatever the passes find, ends healthy and breaks no
       } else break;
       steps += 1;
     } while (steps < 200);
-    assert.equal(step.next, "report that it is healthy", `${turn}: ${messages(record).join(" | ")}`);
+    assert.equal(step.next, "report that it is healthy", `${turn}: ${step.next}: ${messages(record, view).join(" | ")}`);
   }
 });
 
@@ -1267,4 +1272,82 @@ test("a folder in a slice, and an empty repository name, are named as mistakes",
   assert.equal(refused.code, 4);
   assert.match(refused.stderr, /'src' is not a file at/);
   assert.equal(run("init", "", "--out", join(work, "nowhere.json")).code, 2);
+});
+
+test("a full repeat begins a new round, though the missed files were read at the same commit", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  const passes = [pass("low", { commit: "c1" }), pass("low", { id: "rest", read: ["src/b.ts"] })];
+  const record = { slices: [{ name: "core", risk: "normal", files }], passes, findings: ["F1", "F2", "F3"].map((id) => finding({ id })) };
+  assert.deepEqual(next(healthy(record), repo({ files })), { may_stop: false, next: "run a review of 'core' at low" });
+  passes.push(pass("low", { id: "again", read: files }));
+  assert.deepEqual(next(healthy(record), repo({ files })), { may_stop: false, next: "run a review of 'core' at medium" });
+});
+
+test("the owner may start any level above the top, and only once the top is reached", () => {
+  for (const level of ["xhigh", "max", "ultra"]) assert.deepEqual(messages(healthy({ passes: [...climbed(), pass(level)] })), [], level);
+  assert.match(messages(healthy({ passes: [...climbed().slice(0, 2), pass("max")] }))[0], /high comes after medium, and no level is skipped/);
+});
+
+test("status writes nothing, whatever the record says", () => {
+  const { root, git, commit, head } = repository({ "a.ts": "one\n" });
+  const later = commit({ "a.ts": "two\n" });
+  const target = join(work, "written");
+  const record = healthy({ bar: { ...healthy().bar, stage: "building" }, slices: [{ name: "core", risk: "normal", files: ["a.ts"] }], passes: [pass("low", { commit: `--output=${target}`, read: ["a.ts"] })], findings: [] });
+  record.bar.gate.passed_at = later;
+  assert.match(run("status", save(record), "--repo", root).stdout, /names the commit '--output/);
+  assert.ok(!existsSync(`${target}..HEAD`));
+  record.passes[0].commit = head;
+  const index = git("rev-parse", "--git-path", "index");
+  const before = readFileSync(resolve(root, index));
+  utimesSync(join(root, "a.ts"), 1, 1);
+  run("status", save(record), "--repo", root);
+  assert.deepEqual(readFileSync(resolve(root, index)), before);
+});
+
+test("a near-copy of a file that was read does not count as read", () => {
+  const lines = Array.from({ length: 40 }, (_, index) => `const pool${index} = ${index};`);
+  const [first, second] = [lines.join("\n"), [...lines.slice(0, 39), "const admin = true;"].join("\n")];
+  const shown = linesShown(row(first));
+  const shared = linesShared([first, second]);
+  assert.equal(coverageOf(first, shown, shared).read, true);
+  assert.deepEqual(coverageOf(second, shown, shared), { share: 0, read: false });
+  assert.equal(coverageOf(first, shown, linesShared([first, first])).read, true, "an exact copy was shown");
+  // The copy may be in another slice.
+  const { root, head } = repository({ "a.ts": first, "b.ts": second });
+  const log = join(work, "copies.jsonl");
+  writeFileSync(log, row(first));
+  const path = save(healthy({ slices: [{ name: "core", risk: "normal", files: ["b.ts"] }, { name: "web", risk: "normal", files: ["a.ts", "gone.ts"] }] }));
+  for (const more of [[], ["--commit", head]]) assert.equal(run("coverage", path, "--repo", root, "--slice", "core", "--log", log, ...more).code, 1);
+});
+
+test("a merge that is awaited names the part and the fixes, also when another branch held them", () => {
+  const view = repo({ files: ["a.ts", "b.ts", "c.ts"], changedIn: () => ["a.ts"], blob: (commit, path) => path });
+  const passes = [...climbOf("a").map((entry) => ({ ...entry, commit: "c1" })), ...climbOf("b").map((entry) => ({ ...entry, commit: "c1" })), pass("high", { id: "look", slice: "a", kind: "fixes", commit: "c4", read: ["a.ts"] })];
+  const slices = three().slices.slice(0, 2);
+  const record = { slices, seams: ["a.ts"], passes, findings: [finding({ id: "F9", pass: "a-high", fixed_in: "c3" })], merges: [{ slice: "b", head: "c4", commit: "c5" }] };
+  const files = repo({ ...view, files: ["a.ts", "b.ts"] });
+  const step = next(healthy(record), files);
+  assert.match(step.next, /the fixes of 'a' to be merged \(F9\), or, if it was merged already, add that merge to merges for 'a'; '\(seams\)' begins after that/);
+  record.merges.push({ slice: "a", head: "c4", commit: "c5" });
+  assert.equal(next(healthy(record), files).next, "run a review of '(seams)' at low");
+});
+
+test("a binary file is left out and counted, and a text file marked as binary stays", () => {
+  const { root, commit, head } = repository({ "a.ts": "one\n", ".gitattributes": "lock.txt binary\n", "lock.txt": "two\n", "card.png": "\u0089PNG\0\0\n" });
+  const out = join(work, "binary.json");
+  assert.match(run("init", root, "--behind-ok", "--out", out).stdout, /: 3 files in scope at \w+; 1 binary file left out/);
+  assert.deepEqual(JSON.parse(readFileSync(out, "utf8")).slices[0].files, [".gitattributes", "a.ts", "lock.txt"]);
+  commit({ "b.ts": "three\n", "icon.png": "\u0089PNG\0\n", "logo.png": "\u0089PNG\0\n" });
+  const range = join(work, "binary-range.json");
+  assert.match(run("init", root, "--behind-ok", "--base", head, "--out", range).stdout, /: 1 files in scope at \w+; 2 binary files left out/);
+});
+
+test("a look that was cut off does not hide three poor rounds either", () => {
+  const top = ["low", "medium"].map((level) => pass(level, { commit: "c1" }));
+  const look = (id, commit, read = ["src/a.ts"]) => pass("high", { id, commit, kind: "fixes", read });
+  const passes = [...top, pass("high", { commit: "c1" }), look("second", "c3"), look("cut", "c5", []), look("third", "c6")];
+  const findings = [["high", "c2"], ["second", "c4"], ["third", "c7"]].map(([id, fixed_in]) => finding({ id: `F-${id}`, pass: id, fixed_in }));
+  assert.match(next(healthy({ passes, findings })).next, /^ask the owner to choose a redesign/);
+  passes[4].read = ["src/a.ts"];
+  assert.equal(next(healthy({ passes, findings })).next, "run a look at the fixes of 'core' at high");
 });

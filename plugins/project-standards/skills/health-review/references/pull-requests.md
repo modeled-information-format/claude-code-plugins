@@ -28,7 +28,8 @@ in the description which levels ran and what is unreviewed.
    is the last commit of the merged branch. A part that is merged twice then has two refs.
    `<record>` is the record's file name without `.json`, so that two reviews never share a
    ref. In both names, put a hyphen for anything but letters, digits, and hyphens.
-3. Fetch. Add the part to `merges`, with that `head` and the `commit` the merge made.
+3. Fetch. Add the part, and any other part whose fixes the branch held, to `merges`, with
+   that `head` and the `commit` the merge made.
 4. Start a new branch for the next part from the default branch. Run the gate.
 
 `status` lists a part that began before an earlier part had finished its climb, or before
