@@ -858,7 +858,7 @@ test("a file whose name is not UTF-8 has to be read like any other", () => {
 });
 
 test("content decides what is binary, and a change of mode is a change", () => {
-  const { root, git, commit, head } = repository({ "a.ts": "one\n", ".gitattributes": "*.dat diff\n", "p.dat": "x\0y\n", "latin.ts": Buffer.from([0x63, 0xe9, 0x0a]) });
+  const { root, git, head } = repository({ "a.ts": "one\n", ".gitattributes": "*.dat diff\n", "p.dat": "x\0y\n", "latin.ts": Buffer.from([0x63, 0xe9, 0x0a]) });
   const out = join(work, "content.json");
   assert.match(run("init", root, "--behind-ok", "--out", out).stdout, /Left out, .*: p\.dat\n/);
   assert.deepEqual(JSON.parse(readFileSync(out, "utf8")).slices[0].files, [".gitattributes", "a.ts", "latin.ts"]);
