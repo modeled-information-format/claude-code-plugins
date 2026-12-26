@@ -11,6 +11,10 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ### Added
 
+- **[project-standards]** 0.4.0: the `git-workflow` skill has every change reviewed
+  with `/code-review low`, and what it finds fixed, before a pull request is opened.
+  It suggests `health-review` before the pull request opens, or a `medium` review once
+  it is open, and does not repeat a review that was already done.
 - `CONTRIBUTING.md`, this `CHANGELOG.md`, `.editorconfig` and
   `.markdownlint.json`, the root files the org style guide requires. The last
   two are copies of the canonical files in `modeled-information-format/.github`.
@@ -24,6 +28,17 @@ Releases before this file was added, up to 0.7.2, are described on the
   fails on a required finding. One exception is recorded in
   `.config/project-standards/exceptions.json`: `scripts/check_catalogs.py` has
   no Python toolchain, until 2027-06-30.
+- **[project-standards]** 0.4.0: the `health-review` skill, which takes a
+  finished codebase or a large changeset to an agreed health bar. It starts
+  `/code-review` at low effort, fixes everything it finds, and lets the findings
+  decide what follows: three or more important defects repeat the level, one or two
+  raise it, and none at `medium` or above means the work is healthy. The owner closes
+  every review: they get the facts and a judgement, and choose to go ahead, add passes,
+  or hold. The fixes become small
+  stacked pull requests. `--passes` sets the most passes it may use, and `--auto` lets it take its own recommendations and list them.
+  For a project still being built, it checks the design and pauses once `low` settles. Its script keeps the record, proves from the review's log
+  which files were read, and says what is still missing. A pass budget, agreed with
+  the plan, limits the work. Only the owner can start it.
 - **[project-standards]** 0.3.1: audit check `release-attest`, as advice. It
   reports a workflow that publishes with no sign of attestation in sight, or
   that attests with no sign of verification in sight. It reads each workflow
