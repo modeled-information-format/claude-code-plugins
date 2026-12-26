@@ -1,36 +1,49 @@
 # Pull requests for the fixes
 
-Never stack them. In a stack, a fix to a lower pull request changes every one above it,
-and each may then need its review again.
+Open one small pull request for each group of related fixes, stacked in the order they
+were made. Each builds on the one below it, so a reader sees one change at a time and the
+whole keeps one history. One for every single defect would be too many.
 
-| Review | Pull requests |
-|---|---|
-| Finished work that will become a pull request | One. The fixes go into it, whatever the number of slices |
-| An existing codebase, one slice | One |
-| An existing codebase, several slices | One for each slice, then one for the seams |
+## While the review runs
 
-A part's pull request opens when that part has finished its whole climb, not after each
-level. A part in which nothing had to be fixed needs none. If a part's fixes are too many
-to read in one sitting, make the remaining slices smaller; do not split it into a stack.
+Work on one branch, and commit each group by itself. A later part goes on from the one
+before it, so nothing waits for a merge. Do not rebase, squash, or merge until the review
+has finished: those replace the commits that the record names, and the passes that read
+them stop counting.
 
-The climb is the review. Once a part is settled or healthy, suggest no other review on the
-pull request; the last round's fixes are not a reason for one. The one exception is
-program code or workflows outside the slices: suggest `medium` for those files only. Say
-in the description which levels ran and what is unreviewed.
+## When it has finished
 
-## Between two parts
+1. Ask the owner before the push and the pull requests, as `git-workflow` says.
+2. Put a branch on the last commit of each group, from the oldest to the newest:
+   `git branch <name> <commit>`. No commit changes, so the record stays true. Where the
+   review covered work that has no pull request yet, that work is the lowest branch.
+3. Create the stack, lowest branch first. GitHub's extension pushes the branches and opens
+   the pull requests as drafts:
 
-1. Ask the owner before the push, the pull request, and the merge, as `git-workflow`
-   says. Wait for the merge: do not begin the next part on top of open work.
-2. Keep the commits that the record names, because a squash merge replaces them and
-   Git may later delete them:
-   `git update-ref refs/health-review/<record>/<slice>-<short head> <head>`, where `<head>`
-   is the last commit of the merged branch. A part that is merged twice then has two refs.
-   `<record>` is the record's file name without `.json`, so that two reviews never share a
-   ref. In both names, put a hyphen for anything but letters, digits, and hyphens.
-3. Fetch. Add the part, and any other part whose fixes the branch held, to `merges`, with
-   that `head` and the `commit` the merge made.
-4. Start a new branch for the next part from the default branch. Run the gate.
+   ```bash
+   gh extension install github/gh-stack   # once, with the owner's yes
+   gh stack link <lowest> <next> ... <highest>
+   ```
 
-`status` lists a part that began before an earlier part had finished its climb, or before
-its fixes were merged.
+   Without the extension, push the branches, and give each pull request the branch below
+   it as its base.
+4. Say in each description what the group fixes. In the lowest, say also which levels ran,
+   and what no review covered.
+
+If the repository's merge rules or tools cannot handle a stack, use one pull request, with
+the groups as its commits. If the work already has an open pull request, that one is the
+lowest.
+
+## Changes and merges
+
+- To change a lower pull request, commit on its branch, then run `gh stack rebase` and
+  `gh stack push`. Those above it follow.
+- Merge from the bottom up, each with the owner's yes. GitHub then moves the rest onto the
+  default branch. Where the lowest holds work whose defects are fixed further up, merge
+  the whole stack at once, with `gh stack merge`.
+
+## No other review
+
+The rounds are the review. Once a part is settled or healthy, suggest no other review on
+its pull requests; the last round's fixes are not a reason for one. The one exception is
+program code or workflows outside the slices: suggest `medium` for those files only.

@@ -5,12 +5,12 @@
   "base": null,
   "bar": { "agreed": "2026-01-15", "max_passes": 5, "gate": { "command": "npm run check", "passed_at": "REVIEWED" } },
   "excluded": [{ "path": "src/generated/", "reason": "generated from stations.csv" }],
-  "slices": [{ "name": "core", "risk": "normal", "files": ["src/format.mjs", "src/import.mjs", "src/store.mjs"] }],
+  "slices": [{ "name": "core", "files": ["src/format.mjs", "src/import.mjs", "src/store.mjs"] }],
   "seams": [],
   "passes": [
-    { "id": "L1", "slice": "core", "kind": "review", "level": "low", "commit": "REVIEWED", "read": ["src/format.mjs", "src/import.mjs", "src/store.mjs"] },
-    { "id": "L2", "slice": "core", "kind": "review", "level": "medium", "commit": "REVIEWED", "read": ["src/format.mjs", "src/import.mjs", "src/store.mjs"] },
-    { "id": "P1", "slice": "core", "kind": "review", "level": "high", "commit": "REVIEWED", "read": ["src/format.mjs", "src/import.mjs", "src/store.mjs"] }
+    { "id": "L1", "slice": "core", "level": "low", "commit": "REVIEWED", "read": ["src/format.mjs", "src/import.mjs", "src/store.mjs"] },
+    { "id": "L2", "slice": "core", "level": "medium", "commit": "REVIEWED", "read": ["src/format.mjs", "src/import.mjs", "src/store.mjs"] },
+    { "id": "P1", "slice": "core", "level": "high", "commit": "REVIEWED", "read": ["src/format.mjs", "src/import.mjs", "src/store.mjs"] }
   ],
   "findings": [
     {

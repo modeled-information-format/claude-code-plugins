@@ -22,7 +22,6 @@
   "slices": [
     {
       "name": "core",
-      "risk": "normal",
       "files": [
         "src/format.mjs",
         "src/import.mjs",
@@ -35,7 +34,6 @@
     {
       "id": "P1",
       "slice": "core",
-      "kind": "review",
       "level": "low",
       "commit": "REVIEWED",
       "read": [
@@ -47,7 +45,6 @@
     {
       "id": "P2",
       "slice": "core",
-      "kind": "review",
       "level": "high",
       "commit": "REVIEWED",
       "read": [

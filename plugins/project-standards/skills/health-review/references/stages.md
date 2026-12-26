@@ -1,16 +1,16 @@
 # Finished, or still being built
 
-The climb proves that a finished product is healthy. A project that is still being built
+The rounds show that a finished product is healthy. A project that is still being built
 will show many defects, which is normal, and later work changes the code that the higher
 levels checked. So the same rules serve another purpose there.
 
 | | `finished` | `building` |
 |---|---|---|
 | Purpose | Show that it is healthy | Find weak design while it is cheap to change |
-| Look for shared causes | After three rounds at one level | After every round |
+| Look for shared causes | After three repeats of one level | After every round |
 | Preferred fix | The smallest safe change | The design, where one cause explains several defects |
 | Unfinished parts | None | Listed, and not reported as defects |
-| Levels | The whole climb | `low` until it settles, then a pause |
+| Levels | `low`, then as high as the findings call for | `low` until it settles, then a pause |
 | Result | Healthy | Settled: sound enough to build on |
 
 Every confirmed defect is still fixed, and no level is skipped: the higher ones wait.

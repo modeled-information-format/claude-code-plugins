@@ -14,7 +14,7 @@ a turn to ask. If no way is clearly best, take the one that is easiest to revers
 | The checkout is behind | `git merge --ff-only` to the remote's default branch, if the tree is clean, that branch is checked out, and it has no commits of its own |
 | Agree the plan | Show the plan, put today's date in `bar.agreed`, and start |
 | How to fix an important defect | Take your own recommendation. Never mark it `pending` |
-| Three rounds in a row at one level each confirmed an important defect | Look for the shared cause, make the redesign you recommend, log it in `redesigns` too, and go on |
+| Three rounds in a row at one level had to be repeated | Look for the shared cause, make the redesign you recommend, log it in `redesigns` too, and go on |
 | The passes are used | Fix everything found, run the gate, and finish with the report |
 
 Add an entry to `choices` for each one as you make it, with the way you passed over, so
@@ -27,8 +27,8 @@ It ends when `status` says `may_stop` is true: the subject is healthy or settled
 passes are used and everything found is fixed. It never ends with a confirmed defect
 unfixed. Before that, only these can end it, because they are not yours to do:
 
-- a push, a pull request, a merge, a release, or a deployment. A review with several parts
-  therefore ends after each part that has fixes, since that part has to be merged first
+- a push, a pull request, a merge, a release, or a deployment. None of them is needed
+  between parts: each part goes on from the one before, on the same branch
 - before the first pass: uncommitted work, a sync that is not a plain fast-forward, no
   remote, a failed fetch, or no gate
 - a gate that fails because of something outside the repository, such as a service that is

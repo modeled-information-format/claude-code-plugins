@@ -17,15 +17,14 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
     "gate": { "command": "npm run check", "passed_at": "<full commit>" }
   },
   "excluded": [{ "path": "src/generated/", "reason": "generated from the schema" }],
-  "slices": [{ "name": "storage", "risk": "high", "files": ["src/store.ts"] }],
+  "slices": [{ "name": "storage", "files": ["src/store.ts"] }],
   "seams": [],
   "unfinished": [],
   "choices": [],
   "redesigns": [],
-  "merges": [],
   "passes": [
     {
-      "id": "P1", "slice": "storage", "kind": "review", "level": "low",
+      "id": "P1", "slice": "storage", "level": "low",
       "commit": "<full commit>", "read": ["src/store.ts"]
     }
   ],
@@ -51,40 +50,45 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `bar.by` | `owner` where the owner agrees the plan and answers questions, `auto` where they started it with `--auto` |
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
 | `bar.gate.passed_at` | The commit at which the gate last passed |
-| `commit`, `fixed_in`, `head` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
+| `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
 | `excluded[].path` | A file, or a folder ending in `/` |
 | `slices[].files` | Files in scope, each in one slice. Links, submodules, and binary files are never in scope. `status` names an entry that is not in scope, such as a deleted file; remove it |
-| `slices[].risk` | `normal` climbs to `high`; `high` climbs to `xhigh` |
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences. They stay if the owner later wants to be asked again |
-| `redesigns[]` | One entry for each redesign that `status` asked for after three poor rounds: `after`, the id of the last pass of those rounds, and `chosen`, what was decided. The count of three starts again after it |
-| `merges[]` | One entry for each merge of a part's fixes, so a part that was fixed again after its merge has two, and a branch that held the fixes of two parts has one for each: its `slice`, the `head` of its branch, and the `commit` that the merge put on the default branch |
+| `redesigns[]` | One entry for each redesign that `status` asked for after three repeats: `after`, the id of the last pass of those rounds, and `chosen`, what was decided. The count of three starts again after it |
 | `passes[].slice` | A slice's name, or `(seams)` for the pass where slices meet |
-| `passes[].kind` | `review` for a round over the whole slice, `fixes` for a last look at the fixes made after the top level |
 | `passes[].level` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | `passes[].prior` | `true` for a pass run before the plan was agreed. It is kept for its findings only: it uses no budget and proves no level. Leave it out otherwise |
-| `passes[].read` | The files that `coverage` proved were read. For `fixes`: the files changed in the range that the pass read |
-| `findings[].severity` | `important` or `minor`. It sets the order of work and the climb, never whether a defect is fixed |
+| `passes[].read` | The files that `coverage` proved were read |
+| `findings[].severity` | `important` or `minor`. It sets the order of work and what follows a round, never whether a defect is fixed |
 | `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
-| `findings[].decision` | `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason`; the finding then no longer counts towards the climb |
+| `findings[].decision` | `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason`; the finding then no longer counts towards what follows |
 
-List passes in the order they ran. `status` checks the climb from that order: every part
-starts at `low`, skips no level, is read in full at each, has everything a round
-confirmed fixed before the next, and goes up only after a round that confirmed fewer
-than three important findings. A `fixes` pass comes only after the top level, and the
-points where slices meet after every slice. `status` reports any other step. Each rule
-is held to what had run by then: a file missed at one level cannot be made up after the
-part went up. A pass counts as part of the round before it when it only makes up for
-files that one missed, or when it read the same commit. A repeat that did not read every
-file adds to the round before it, and does not replace it. Once the top level has run,
-each fix needs a later look at that level: a `fixes` pass that read every file the fix
-changed, or a round that read the whole part, if the fix changed it.
+List passes in the order they ran. `status` works out from them what has been proved, and
+so what comes next.
 
-After three rounds in a row at one level that each confirmed an important finding,
-`status` asks for the design to be questioned: by the owner, or, where `bar.by` is `auto`,
-by you, with the redesign you chose in `choices`. Either way, log it in `redesigns`, so
-that `status` goes on to the next pass.
+**A round** is the passes at one level that together read the whole part. A pass adds to
+the round before it when it read the same commit, or read only some files while that round
+was incomplete. A pass that read the whole part after fixes is a new round.
+
+**What follows a round** depends on the important defects it confirmed. Three or more: the
+same level again. One or two: one level up, or `xhigh` again. None: `medium` after `low`,
+and otherwise the part is done. Minor fixes made after that need no further look. A file
+that changed in any commit other than a recorded fix does, and it is enough to read that
+file at the same level.
+
+**A pass that was not the next step does not count**, and `status` lists it with the reason.
+The reasons are a skipped level, an earlier defect that was still unfixed, a round that had
+not read everything, the points where slices meet before every slice was done, or a commit
+that Git no longer has. It costs a pass and spoils nothing: run the pass that `next` names.
+What it found still has to be fixed. A round at `max` or `ultra` is the owner's, and
+changes nothing about what comes next.
+
+After three rounds in a row at one level that each had to be repeated, `status` asks for
+the design to be questioned: by the owner, or, where `bar.by` is `auto`, by you, with the
+redesign you chose in `choices`. Either way, log it in `redesigns`, so that `status` goes
+on to the next pass.
 
 ## How coverage is proved
 
@@ -92,9 +96,7 @@ that `status` goes on to the next pass.
 the reviewer's tools returned, as recorded in the log. A file counts as read when at
 least 95% of its distinct lines are there, and of the lines that no other file in the
 slices holds. So a near-copy of a file that was read does not count, and an exact copy
-does. It proves that the reviewer was shown the text, not that it thought about it. A
-`fixes` pass usually reads only the changed parts, so use its list of changed files, not
-this command.
+does. It proves that the reviewer was shown the text, not that it thought about it.
 
 The log is Claude Code's own and its format may change. If `coverage` finds no
 tool output in it, it fails rather than report that nothing was read.
@@ -106,10 +108,8 @@ tool output in it, it fails rather than report that nothing was read.
 first, about the plan or how to fix an important defect. Otherwise it never does with a
 finding unchecked or a confirmed defect unfixed, even when the passes are used. A defect
 whose `fixed_in` names a wrong commit counts as unfixed, and so does one left without
-the owner's words. Where a step was taken out of turn, no later pass makes up for it:
-`next` finishes the climb, then says that the record cannot become healthy. A project
-still being built is never healthy: `settled` says when to pause, and `later` marks what
-waits until then. `coverage` exits 0 when each file of the slice was read and 1 when one
+the owner's words. A project still being built is never healthy: `settled` says when to
+pause, and `later` marks what waits until then. `coverage` exits 0 when each file of the slice was read and 1 when one
 was not. The rest are errors.
 
 ### usage

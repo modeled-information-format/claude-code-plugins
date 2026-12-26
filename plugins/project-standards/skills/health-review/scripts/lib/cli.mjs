@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { coverageOf, gaps, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, validate, within } from "./record.mjs";
+import { coverageOf, gaps, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
                        [--stage STAGE] [--passes N] [--behind-ok | --auto]
@@ -214,9 +214,9 @@ function openGit(root) {
       if (listed === null) throw new InputError(`Git cannot list the files that '${commit}' changed; this needs Git 2.31 or later`);
       return split(listed);
     }),
-    commitsTo: once((since, path, until = "HEAD") => {
+    commitsTo: once((since, path) => {
       // Only full hashes go on: Git could take other text from the record for an option.
-      const [from, to] = [since, until].map(commitOf);
+      const [from, to] = [since, "HEAD"].map(commitOf);
       return from === "" || to === "" ? [] : attempt("", "rev-list", `${from}..${to}`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== "");
     }),
     contains,
@@ -266,12 +266,11 @@ function init(options, io) {
     base,
     bar: { agreed: null, stage: options.stage ?? "finished", by: options.auto ? "auto" : "owner", max_passes: options.passes === undefined ? null : Number(options.passes), gate: { command: null, passed_at: null } },
     excluded: [],
-    slices: [{ name: "unsorted", risk: "normal", files }],
+    slices: [{ name: "unsorted", files }],
     seams: [],
     unfinished: [],
     choices: [],
     redesigns: [],
-    merges: [],
     passes: [],
     findings: [],
   };
@@ -325,8 +324,10 @@ function status(options, io) {
   const step = nextStep(record, view);
   const passes = { used: passesUsed(record), max: record.bar.max_passes ?? null };
   const settled = isSettled(record, missing);
-  print(options, io, { healthy: missing.length === 0, settled, ...step, commit: repo.head, passes, missing: missing.map(({ about, message, later }) => ({ about, message, later })) }, () => [
+  const ignored = uncounted(record, view);
+  print(options, io, { healthy: missing.length === 0, settled, ...step, commit: repo.head, passes, missing: missing.map(({ about, message, later }) => ({ about, message, later })), uncounted: ignored }, () => [
     ...missing.map((gap) => `${gap.about}: ${gap.message}`),
+    ...ignored.map(({ about, message }) => `${about} does not count: ${message}`),
     `Passes: ${passes.used} of ${passes.max ?? "no agreed number"}`,
     missing.length === 0 ? `Healthy at ${repo.head}` : settled ? `Settled at ${repo.head}: pause here until the project is finished` : `Not healthy yet: ${missing.length} open`,
     `Next: ${step.next}`,

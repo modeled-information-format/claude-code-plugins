@@ -1,17 +1,17 @@
 ---
 name: health-review
-description: Bring a finished codebase or a large changeset to an agreed health bar with repeated runs of the built-in code-review skill that start at low effort, fix what they find, and raise the effort as findings diminish, with slices, coverage proof, checked findings, fixes for every confirmed defect, and a written stopping rule. Use when development is done and the owner wants the whole product reviewed and fixed, wants the design of a project still being built checked early, wants to resume such a review, or asks whether one is finished. Not for one ordinary pull request; use code-review for that.
+description: Bring a finished codebase or a large changeset to an agreed health bar with repeated runs of the built-in code-review skill that start at low effort, fix what they find, and raise the effort only while the findings call for it, with slices, coverage proof, checked findings, fixes for every confirmed defect, and a written stopping rule. Use when development is done and the owner wants the whole product reviewed and fixed, wants the design of a project still being built checked early, wants to resume such a review, or asks whether one is finished. Not for one ordinary pull request; use code-review for that.
 argument-hint: "<repository, folder, or commit range> [--stage finished|building] [--passes N] [--auto] | resume <record> [--passes N] | status <record>"
 disable-model-invocation: true
 ---
 
 # Health review
 
-**Start at low effort, fix everything it finds, and raise the effort only as the
-findings diminish, until the subject is healthy.** These are the owner's rules:
+**Start at low effort, fix everything it finds, and raise the effort only while the
+findings call for it, until the subject is healthy.** These are the owner's rules:
 
-- **No level is ever skipped.** Every part climbs `low`, `medium`, `high`, and, where
-  the risk is high, `xhigh`. Nothing starts higher because it looks more efficient.
+- **The findings decide the effort.** Every part starts at `low`, and what a round
+  confirms decides whether it repeats, goes up, or stops. No level is skipped on the way.
 - **Every confirmed defect is fixed, whatever its severity.** A minor bug is a bug.
   Severity sets the order of work, not whether it is done. "Good enough" is no reason.
 - **The review does not stop early.** Run `status` before you end any turn. While it says
@@ -68,14 +68,13 @@ looks for weak design, and pauses once `low` settles.
 4. Run `init`, then put each file in a slice, by component. Keep a slice to about
    30 files or 8,000 lines, the most that one pass has been seen to read whole.
    Exclude a file only with a reason, such as "generated".
-5. Mark a slice `high` risk where failure is costly: security, untrusted input,
-   data loss, public interfaces, releases.
+5. Order the slices by what failure costs, the costliest first: security, untrusted
+   input, data loss, public interfaces, releases.
 6. With more than one slice, list in `seams` the files where they meet: shared types,
    commands, messages, and the callers of each.
-7. Set `max_passes`, unless the owner gave it: one pass for each level of each part (three
-   for a normal slice and the seams, four for a high-risk slice), plus half as many for
-   repeats. For fewer passes, take fewer slices, never fewer levels.
-8. **Stop.** Show the owner the slices, exclusions, risks, gate, climb, and budget, and
+7. Set `max_passes`, unless the owner gave it: four for each part, seams included. It is
+   a limit, not a target. For fewer passes, take fewer slices.
+8. **Stop.** Show the owner the slices, exclusions, gate, rounds, and budget, and
    say what will count as finished: the conditions in step 5, in plain words. If any
    of it departs from what they asked for, say so in the first line. Start no review
    until they agree.
@@ -85,17 +84,17 @@ looks for weak design, and pauses once `low` settles.
 Each round is one pass over the part, then steps 3 and 4. What the round confirmed
 decides the next one:
 
-| The round confirmed | Next round, once all of it is fixed |
+| The round confirmed | Next, once all of it is fixed |
 |---|---|
-| Three or more important findings, below the top level | the same level again |
-| Fewer than three, below the top level | one level up |
-| Anything at all, at the top level, however many | review the fixes, at the top level |
-| Nothing, at the top level | the part is done |
+| Three or more important defects | The same level again |
+| One or two important defects | One level up |
+| No important defect, at `low` | `medium`, once, because `low` reports little |
+| No important defect, at `medium` or above | **The part is healthy. Stop** |
 
-A `normal` slice tops out at `high`, a `high` risk one at `xhigh`. When the slices are
-done, the seams climb the same way, as slice `(seams)`, up to `high`. `max` and
-`ultra` are the owner's to start. **Pull requests are never stacked**: finish one part,
-and have its fixes merged, before the next begins.
+`xhigh` is the last level, so it repeats until it confirms no important defect. `max` and
+`ultra` are the owner's to start, and so is one more level after a part is healthy. Finish
+one part before the next, and take the seams last, as slice `(seams)`. The fixes become
+small stacked pull requests, one for each group of related fixes:
 [references/pull-requests.md](references/pull-requests.md) says how.
 
 Run one pass at a time, with the slice's files or folder as the target:
@@ -141,19 +140,20 @@ Merge duplicates. Correct a severity that the evidence contradicts.
    with their words as the reason.
 3. Add a test that fails without the fix. For a kind of defect that recurs, add a lint
    rule, or a line in the repository's `REVIEW.md`, which `/code-review` reads.
-4. Run the gate. Commit, and put the commit in `fixed_in`.
-5. Go back to step 2. After the top level, review the range of the last fixes at that
-   level, as a pass of kind `fixes`.
+4. Run the gate. Commit each group of related fixes by itself, and put the commit in
+   `fixed_in`. Do not rebase or squash while the review runs: the record names commits.
+5. Go back to step 2.
 
-After three rounds in a row at one level with an important finding, look for the shared
+After three rounds in a row at one level that each had to be repeated, look for the shared
 cause and redesign. The owner chooses it; with `--auto`, you do. Log it in `redesigns`.
 
 ## 5. Finish
 
 Run `status`. It exits 0 only when the plan was agreed and the budget kept, the gate
-passed at this commit, each part climbed every level in order and was read in full at
-each, everything a round confirmed was fixed before the next, nothing has changed since
-the last pass, and that pass confirmed nothing. Until then the review is not finished.
+passed at this commit, every confirmed defect is fixed, the last round of each part read
+all of it at `medium` or above and confirmed no important defect, and only recorded fixes
+came after. It judges what the passes have proved: one taken out of turn does not count,
+and costs only itself.
 
 Then tell the owner in a few lines: healthy or not, how many defects were fixed, any choice
 worth knowing, and what was excluded. Save `report`, with every finding in full, as a file.
