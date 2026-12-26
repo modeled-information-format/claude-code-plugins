@@ -64,7 +64,7 @@ const healthy = (more = {}) => ({
   excluded: [], slices: [{ name: "core", risk: "normal", files: ["src/a.ts"] }], seams: [], passes: climbed(), findings: [], ...more,
 });
 /** Commits are c1 to c9 in a row, and every file differs in every commit. */
-const repo = (more = {}) => ({ head: "c9", clean: true, files: ["src/a.ts"], known: (commit) => /^c\d$/.test(commit), commitsTo: () => ["c9"], blob: (commit, path) => `${path}@${commit}`, contains: (commit, older) => older <= commit, ...more });
+const repo = (more = {}) => ({ head: "c9", clean: true, files: ["src/a.ts"], known: (commit) => /^c\d$/.test(commit), commitsTo: () => ["c9"], changedIn: () => ["src/a.ts"], blob: (commit, path) => `${path}@${commit}`, contains: (commit, older) => older <= commit, ...more });
 const messages = (record, view = repo()) => gaps(validate(record), view).map((gap) => `${gap.about}: ${gap.message}`);
 const only = (record, expected, view) => {
   const found = messages(record, view);
@@ -106,13 +106,13 @@ test("every confirmed defect must be fixed before the next round, minor ones too
 
 test("no level is skipped, and every climb starts at low", () => {
   const without = (level) => messages(healthy({ passes: climbed().filter((entry) => entry.level !== level) }));
-  assert.deepEqual(without("low"), ["core: pass medium starts at medium; every climb starts at low", "core: has had no pass at low"]);
-  assert.deepEqual(without("medium"), ["core: pass high jumps from low to high; no level is skipped", "core: has had no pass at medium"]);
+  assert.deepEqual(without("low"), ["core: pass medium is a review at medium, which was not the next step: every climb starts at low", "core: has had no pass at low"]);
+  assert.deepEqual(without("medium"), ["core: pass high is a review at high, which was not the next step: medium comes after low, and no level is skipped", "core: has had no pass at medium"]);
   assert.deepEqual(without("high"), ["core: has had no pass at high"]);
   only(healthy({ slices: [{ name: "core", risk: "high", files: ["src/a.ts"] }] }), /no pass at xhigh/);
   const passes = climbed();
   passes[0].read = [];
-  only(healthy({ passes }), /was not read in full at low: src\/a\.ts/);
+  only(healthy({ passes }), /low did not read src\/a\.ts/);
 });
 
 test("a pass from before the plan proves no level", () => {
@@ -124,7 +124,7 @@ test("a pass from before the plan proves no level", () => {
 test("the effort goes up only as the findings diminish", () => {
   const found = (count, more) => Array.from({ length: count }, (_, index) => finding({ id: `F${index}`, ...more }));
   assert.deepEqual(messages(healthy({ findings: found(2) })), []);
-  only(healthy({ findings: found(3) }), /went up to medium although low confirmed 3 important findings; repeat low first/);
+  only(healthy({ findings: found(3) }), /pass medium is a review at medium, which was not the next step: low confirmed 3 important findings; repeat low first/);
   assert.deepEqual(messages(healthy({ findings: found(3, { check: "rejected" }) })), []);
   const again = pass("low", { id: "low2", commit: "c3" });
   assert.deepEqual(messages(healthy({ passes: [climbed()[0], again, ...climbed().slice(1)], findings: found(3) })), []);
@@ -151,7 +151,10 @@ test("the last fixes need a pass at the top level", () => {
   passes[1].commit = "c4";
   assert.deepEqual(messages(record, view), ["core: has changed since its last pass at high: src/a.ts", "core: no pass at high has looked at the fix of: F1"]);
   passes.push(pass("medium", { id: "P4", kind: "fixes" }));
-  assert.deepEqual(messages(record, view), ["core: has changed since its last pass at high: src/a.ts", "core: no pass at high has looked at the fix of: F1"]);
+  assert.deepEqual(messages(record, view), [
+    "core: pass P4 is a look at the fixes at medium, which was not the next step: it comes only after high, and at that level",
+    "core: has changed since its last pass at high: src/a.ts", "core: no pass at high has looked at the fix of: F1",
+  ]);
   passes[3].level = "high";
   assert.deepEqual(messages(record, view), []);
 });
@@ -193,7 +196,7 @@ test("the points where slices meet climb every level too, and a file has one sli
   assert.deepEqual(messages(healthy({ slices, seams: ["src/a.ts"], passes: [...climbed(), ...web, ...seams] }), view), []);
   assert.match(messages(healthy({ slices, seams: [], passes: [...climbed(), ...web] }), view)[0], /no files are named/);
   assert.deepEqual(messages(healthy({ slices, seams: ["src/a.ts"], passes: [...climbed(), ...web, seams[2]] }), view), [
-    "(seams): pass s-high starts at high; every climb starts at low", "(seams): has had no pass at low", "(seams): has had no pass at medium",
+    "(seams): pass s-high is a review at high, which was not the next step: every climb starts at low", "(seams): has had no pass at low", "(seams): has had no pass at medium",
   ]);
   slices[1].files.push("src/a.ts");
   assert.match(messages(healthy({ slices, seams: ["src/a.ts"] }), view)[0], /is in 2 slices: core, web/);
@@ -414,7 +417,7 @@ test("each pass of the last round counts, and a fix needs a later pass that had 
   const record = healthy({ passes, findings: [finding({ pass: "high", severity: "minor", file: "lib/b.ts", fixed_in: "c7" })] });
   only(record, /no pass at high has looked at the fix of: F1/, repo(files));
   passes.push(pass("high", { id: "early", kind: "fixes", commit: "c6" }));
-  only(record, /no pass at high has looked at the fix of: F1/, repo(files));
+  assert.deepEqual(messages(record, repo(files)), ["core: pass early ran before these were fixed: F1", "core: no pass at high has looked at the fix of: F1"]);
   passes[4].commit = "c8";
   assert.deepEqual(messages(record, repo(files)), []);
 });
@@ -517,7 +520,7 @@ test("a part begins only after the earlier part finished its climb", () => {
   const seams = web.map((entry) => ({ ...entry, id: `s-${entry.id}`, slice: "(seams)" }));
   const view = repo({ files });
   const record = (passes, more) => healthy({ slices, seams: ["src/b.ts"], passes, ...more });
-  only(record([low, web[0], medium, high, ...web.slice(1), ...seams]), /^web: began before 'core' had finished its climb/, view);
+  only(record([low, web[0], medium, high, ...web.slice(1), ...seams]), /^web: pass w-low ran before 'core' had finished its climb/, view);
   // A defect found before the plan was agreed has a fix to merge as well.
   const prior = record([pass("low", { id: "old", commit: "c1", prior: true }), low, medium, high, ...web, ...seams], { findings: [finding({ pass: "old" })] });
   assert.match(messages(prior, view)[0], /^web: began before the fixes of 'core' were merged/);
@@ -560,7 +563,7 @@ test("a repeat that read nothing, or not everything, is no reason to go up", () 
   const passes = [pass("low", { commit: "c1", read: files }), pass("low", { id: "again", commit: "c3", read: [] }), pass("medium", { read: files }), pass("high", { read: files })];
   const findings = ["F1", "F2", "F3"].map((id) => finding({ id }));
   const slices = [{ name: "core", risk: "normal", files }];
-  const up = /pass medium went up to medium although low confirmed 3 important findings; repeat low first/;
+  const up = /pass medium is a review at medium, which was not the next step: low confirmed 3 important findings; repeat low first/;
   only(healthy({ slices, passes, findings }), up, repo({ files }));
   passes[1].read = ["src/a.ts"];
   only(healthy({ slices, passes, findings }), up, repo({ files }));
@@ -673,7 +676,9 @@ test("a file missed at one level cannot be made up after the part went up", () =
   const files = ["src/a.ts", "src/b.ts"];
   const slices = [{ name: "core", risk: "normal", files }];
   const passes = [pass("low"), pass("medium", { read: files }), pass("high", { read: files }), pass("low", { id: "late", read: ["src/b.ts"] })];
-  only(healthy({ slices, passes }), /was not read in full at low: src\/b\.ts/, repo({ files }));
+  assert.deepEqual(messages(healthy({ slices, passes }), repo({ files })), [
+    "core: pass medium is a review at medium, which was not the next step: low did not read src/b.ts", "core: pass late is a review at low, which was not the next step: the part had already reached high",
+  ]);
   assert.deepEqual(messages(healthy({ slices, passes: [passes[0], passes[3], passes[1], passes[2]] }), repo({ files })), []);
 });
 
@@ -696,7 +701,7 @@ test("a part is not finished while a fix from its top level has had no look", ()
   const record = (passes) => healthy({ slices, seams: ["src/b.ts"], passes, findings: [finding({ pass: "high" })], merges: [{ slice: "core", head: "c3", commit: "c4" }] });
   const view = repo({ files, blob: (commit, path) => path });
   assert.deepEqual(messages(record([...core, look, ...later]), view), []);
-  assert.deepEqual(messages(record([...core, ...later, look]), view), ["web", "(seams)"].map((name) => `${name}: began before 'core' had finished its climb; finish one part before the next`));
+  assert.deepEqual(messages(record([...core, ...later, look]), view), ["web", "(seams)"].map((name) => `${name}: pass ${name}-low ran before 'core' had finished its climb; finish one part before the next`));
 });
 
 test("a look that was split in two counts once towards three rounds", () => {
@@ -741,4 +746,81 @@ test("the repository named is the one used, whatever GIT_DIR says", () => {
   } finally {
     delete process.env.GIT_DIR;
   }
+});
+
+test("a look at the fixes comes only after the top level", () => {
+  const three = ["F1", "F2", "F3"].map((id) => finding({ id, pass: "x", fixed_in: "c4" }));
+  const passes = [pass("low", { commit: "c1" }), pass("low", { id: "x", kind: "fixes", commit: "c2" }), pass("medium"), pass("high")];
+  only(healthy({ passes, findings: three }), /pass x is a look at the fixes at low, which was not the next step: it comes only after high/);
+  const building = healthy({ passes: passes.slice(0, 2), findings: three });
+  building.bar.stage = "building";
+  assert.ok(!isSettled(building, gaps(validate(building), repo())));
+});
+
+test("a step that is not the next one is reported, whatever it is", () => {
+  only(healthy({ passes: [...climbed(), pass("medium", { id: "down" })] }), /pass down is a review at medium, which was not the next step: the part had already reached high/);
+});
+
+test("a look at the fixes counts for a fix only when it read what the fix changed", () => {
+  const same = { blob: (commit, path) => path };
+  const open = /no pass at high has looked at the fix of: F1/;
+  const passes = [pass("low", { commit: "c1" }), pass("medium", { commit: "c1" }), pass("high", { commit: "c1" }), pass("high", { id: "look", kind: "fixes" })];
+  const record = healthy({ passes, findings: [finding({ pass: "high", file: "lib/b.ts" })] });
+  const outside = repo({ ...same, changedIn: () => ["lib/b.ts", "lib/c.ts"] });
+  only(record, open, outside);
+  passes[3].read = ["lib/b.ts"];
+  only(record, open, outside);
+  passes[3].read = ["lib/b.ts", "lib/c.ts"];
+  assert.deepEqual(messages(record, outside), []);
+  // One look, split in two at the same commit.
+  passes[3].read = ["lib/b.ts"];
+  passes[4] = pass("high", { id: "rest", kind: "fixes", read: ["lib/c.ts"] });
+  assert.deepEqual(messages(record, outside), []);
+  passes.pop();
+  // A round over the part sees a fix that changed the part, with its test elsewhere.
+  passes[3] = pass("high", { id: "again" });
+  only(record, open, outside);
+  assert.deepEqual(messages(record, repo({ ...same, changedIn: () => ["src/a.ts", "tests/a.ts"] })), []);
+});
+
+test("a merge counts only for the fixes that it held", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  const slices = [{ name: "core", risk: "normal", files: ["src/a.ts"] }, { name: "web", risk: "normal", files: ["src/b.ts"] }];
+  const core = [pass("low", { commit: "c1" }), pass("medium", { commit: "c2" }), pass("high", { commit: "c5" })];
+  const later = ["web", "(seams)"].flatMap((slice) => climbed().map((entry) => ({ ...entry, id: `${slice}-${entry.id}`, slice, commit: "c7", read: ["src/b.ts"] })));
+  const found = (head) => messages(healthy({ slices, seams: ["src/b.ts"], passes: [...core, ...later], findings: [finding({ pass: "medium", fixed_in: "c4" })], merges: [{ slice: "core", head, commit: "c6" }] }), repo({ files, blob: (commit, path) => path }));
+  assert.deepEqual(found("c5"), []);
+  assert.deepEqual(found("c2").map((line) => line.split(" were")[0]), ["web: began before the fixes of 'core'", "(seams): began before the fixes of 'core'"]);
+});
+
+test("the points where slices meet come after every slice, begun or not", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  const slices = [{ name: "core", risk: "normal", files: ["src/a.ts"] }, { name: "web", risk: "normal", files: ["src/b.ts"] }];
+  const [web, seams] = ["web", "(seams)"].map((slice) => climbed().map((entry) => ({ ...entry, id: `${slice}-${entry.id}`, slice, commit: "c9", read: ["src/b.ts"] })));
+  for (const base of [null, "c0"]) {
+    const found = (passes) => messages(healthy({ slices, base, seams: ["src/b.ts"], passes }), repo({ files }));
+    assert.deepEqual(found([...climbed(), ...web, ...seams]), []);
+    assert.deepEqual(found([...climbed(), ...seams, ...web]), ["(seams): pass (seams)-low ran before 'web' had finished its climb; finish one part before the next"]);
+  }
+});
+
+test("three rounds in a row stop a review that asks, and redirect one that does not", () => {
+  const passes = ["c1", "c3", "c5"].map((commit) => pass("low", { id: commit, commit }));
+  const findings = passes.map((entry, index) => finding({ id: `F${index}`, pass: entry.id, fixed_in: `c${index * 2 + 2}` }));
+  const line = (by) => messages(healthy({ passes, findings, bar: { ...healthy().bar, by } })).find((entry) => /3 rounds in a row/.test(entry));
+  assert.match(line("owner"), /take the design to the owner/);
+  assert.match(line("auto"), /look for the shared cause, take the redesign you recommend, log it in choices, and go on/);
+});
+
+test("the files that a commit changed come from Git", () => {
+  const { root, commit, head } = repository({ "a.ts": "one\n" });
+  const fix = commit({ "lib/b.ts": "two\n" });
+  const record = healthy({
+    slices: [{ name: "core", risk: "normal", files: ["a.ts"] }], paths: ["a.ts"], findings: [finding({ pass: "high", fixed_in: fix })],
+    passes: [...["low", "medium", "high"].map((level) => pass(level, { commit: head, read: ["a.ts"] })), pass("high", { id: "look", kind: "fixes", commit: fix, read: ["a.ts"] })],
+  });
+  record.bar.gate.passed_at = fix;
+  assert.match(run("status", save(record), "--repo", root).stdout, /has looked at the fix of: F1/);
+  record.passes[3].read = ["lib/b.ts"];
+  assert.equal(run("status", save(record), "--repo", root).code, 0);
 });

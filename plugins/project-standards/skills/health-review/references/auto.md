@@ -11,6 +11,7 @@ the owner sets the limit and knows whether the project is finished.
 | The checkout is behind | `git merge --ff-only` to the remote's default branch, if the tree is clean, that branch is checked out, and it has no commits of its own |
 | Agree the plan | Show the plan, put today's date in `bar.agreed`, and start |
 | How to fix an important defect | Take your own recommendation |
+| Three rounds in a row at one level each confirmed an important defect | Look for the shared cause, take the redesign you recommend, and go on. Stop only if you have no clear recommendation |
 
 Add an entry to `choices` for each one as you make it, with the way you passed over, so
 that the owner can reverse it. Never write a choice as if the owner had made it. A
@@ -25,7 +26,6 @@ Stop, say what is needed, and leave the record so that `resume` can go on:
 - no remote or a failed fetch, when the owner has not said to go on without one
 - a gate that is missing, or that fails for a reason you cannot fix
 - the budget is spent and work is open
-- three rounds in a row at one level that each confirmed an important finding
 - an important defect with no clear recommendation: finish the round's other fixes
   first, then ask about all such defects together
 - anything that would leave a confirmed defect unfixed

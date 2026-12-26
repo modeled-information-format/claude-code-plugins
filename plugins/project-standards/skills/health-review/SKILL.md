@@ -144,8 +144,8 @@ Merge duplicates. Correct a severity that the evidence contradicts.
 5. Go back to step 2. After the top level, review the range of the last fixes at that
    level, as a pass of kind `fixes`.
 
-When three rounds in a row at one level each confirm an important finding, `status` says
-so. Take the design to the owner instead of patching on.
+When three rounds in a row at one level each confirm an important finding, stop patching
+and look for the shared cause. The owner chooses the redesign; with `--auto`, you do.
 
 ## 5. Finish
 

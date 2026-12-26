@@ -149,6 +149,7 @@ function openGit(root) {
     },
     blob: (commit, path) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`).trim() || null,
     known: (commit) => /^[0-9a-f]{40,64}$/.test(commit) && commitOf(commit) === commit,
+    changedIn: (commit) => split(attempt("", "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent", commit)),
     commitsTo: (since, path) => attempt("", "rev-list", `${since}..HEAD`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== ""),
     contains: (commit, older) => commitOf(commit) !== "" && commitOf(older) !== "" && attempt(null, "merge-base", "--is-ancestor", commitOf(older), commitOf(commit)) !== null,
   };

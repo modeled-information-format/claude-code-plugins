@@ -57,7 +57,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Only with `auto`: each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences |
-| `merges[]` | One entry for each merged part: its `slice`, the `head` of its branch, and the `commit` that the merge put on the default branch |
+| `merges[]` | One entry for each merge of a part's fixes, so a part that was fixed again after its merge has two: its `slice`, the `head` of its branch, and the `commit` that the merge put on the default branch |
 | `passes[].slice` | A slice's name, or `(seams)` for the pass where slices meet |
 | `passes[].kind` | `review` for a round over the whole slice, `fixes` for a last look at the fixes made after the top level |
 | `passes[].level` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
@@ -67,15 +67,21 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
 | `findings[].decision` | `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one. `accept` only when the owner said to leave it, with their words in `reason` |
 
-List passes in the order they ran. `status` checks the climb from that order: every
-part starts at `low`, skips no level, is read in full at each, has everything a round
+List passes in the order they ran. `status` checks the climb from that order: every part
+starts at `low`, skips no level, is read in full at each, has everything a round
 confirmed fixed before the next, and goes up only after a round that confirmed fewer
-than three important findings. Each rule is held to what had run by then: a file missed
-at one level cannot be made up after the part went up. A pass counts as part of the round before it when it
-only makes up for files that one missed, or when it read the same commit. A repeat
-that did not read every file adds to the round before it, and does not replace it. Once
-the top level has run, each fix needs a later look at that level: a `fixes` pass, or a
-round that read every file.
+than three important findings. A `fixes` pass comes only after the top level, and the
+points where slices meet after every slice. `status` reports any other step. Each rule
+is held to what had run by then: a file missed at one level cannot be made up after the
+part went up. A pass counts as part of the round before it when it only makes up for
+files that one missed, or when it read the same commit. A repeat that did not read every
+file adds to the round before it, and does not replace it. Once the top level has run,
+each fix needs a later look at that level: a `fixes` pass that read every file the fix
+changed, or a round that read the whole part, if the fix changed it.
+
+After three rounds in a row at one level that each confirmed an important finding,
+`status` asks for the design to be questioned: by the owner, or, where `bar.by` is `auto`,
+by you, with the redesign you chose in `choices`.
 
 ## How coverage is proved
 
