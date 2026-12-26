@@ -13,14 +13,15 @@ findings diminish, until the subject is healthy.** These are the owner's rules:
 - **No level is ever skipped.** Every part climbs `low`, `medium`, `high`, and, where
   the risk is high, `xhigh`. Nothing starts higher because it looks more efficient.
 - **Every confirmed defect is fixed, whatever its severity.** A minor bug is a bug.
-  Severity sets the order of work, never whether it is done. "Good enough", "rare",
-  and "does not matter" are not reasons to leave one.
+  Severity sets the order of work, not whether it is done. "Good enough" is no reason.
+- **The review does not stop early.** Run `status` before you end any turn. While it says
+  `may_stop` is false, do what `next` says and go on. "Not healthy yet" is work to do, not
+  a result to report. The only wait is for a pass that is running in the background.
 
-Only the owner starts this, because it can use much of their plan. With `resume`, run
-`status` on that record and go on with what it lists. With `status`, run it, report, and
-change nothing. With `--passes N`, the budget is N. With `--auto`, read
-[references/auto.md](references/auto.md) first: it says which questions you answer
-yourself and what still stops you.
+Only the owner starts this, as it can use much of their plan. With `resume`, run `status` on
+that record and go on. With `status`, run it, report, and change nothing. `--passes N` sets
+the budget. With `--auto`, read [references/auto.md](references/auto.md) first: you answer
+every question yourself.
 
 ## The record
 
@@ -39,7 +40,7 @@ node "$H" report <record>
 Where `CLAUDE_PLUGIN_ROOT` is not set, use the `scripts/health.mjs` beside this
 file. `init` refuses a checkout that is not a worktree, and a repository that is behind
 its remote; give `--behind-ok` only when the owner chose to review it as it is.
-`status` decides whether the review is finished. Do not decide it yourself.
+`status` decides the next step and whether the review is finished. Do not decide it yourself.
 
 ## 1. Agree the bar
 
@@ -107,7 +108,7 @@ Run one pass at a time, with the slice's files or folder as the target:
   hidden, and in finished code that is all of them.
 - `--include-nits`: without it, minor findings are dropped with no word that they
   exist, and they are to be fixed too.
-- Never `--fix` here: nothing has checked the findings yet.
+- Not `--fix`: you make every fix yourself in step 4, once the finding is checked.
 
 After each pass, run `coverage` with the log of the pass, which is the output file
 named in its completion notice, and those of any reviewers it started. Put only the files
@@ -116,8 +117,8 @@ no log, tell the owner that coverage cannot be shown.
 
 Record every pass, incomplete ones too, since each counts against the budget. Tell the
 owner in a line or two what it found and fixed, and how many passes are left; the list
-waits for the end. **When the budget is spent and work is open, stop**: show what is
-open and ask whether to add passes or rethink the design. That is never health.
+waits for the end. **A spent budget ends the passes, not the fixing**: fix everything
+found, run the gate, then say what no pass has looked at. That is never health.
 
 ## 3. Check every finding
 
@@ -144,8 +145,8 @@ Merge duplicates. Correct a severity that the evidence contradicts.
 5. Go back to step 2. After the top level, review the range of the last fixes at that
    level, as a pass of kind `fixes`.
 
-When three rounds in a row at one level each confirm an important finding, stop patching
-and look for the shared cause. The owner chooses the redesign; with `--auto`, you do.
+After three rounds in a row at one level with an important finding, look for the shared
+cause and redesign, as one of these fixes. The owner chooses it; with `--auto`, you do.
 
 ## 5. Finish
 
@@ -154,6 +155,5 @@ passed at this commit, each part climbed every level in order and was read in fu
 each, everything a round confirmed was fixed before the next, nothing has changed since
 the last pass, and that pass confirmed nothing. Until then the review is not finished.
 
-Then tell the owner in a few lines: healthy or not, how many defects were fixed, any
-choice worth knowing, and what was excluded. Save `report`, which has every finding in
-full, as a file they can open if they want it.
+Then tell the owner in a few lines: healthy or not, how many defects were fixed, any choice
+worth knowing, and what was excluded. Save `report`, with every finding in full, as a file.

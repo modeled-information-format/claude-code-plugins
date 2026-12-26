@@ -65,7 +65,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `passes[].read` | The files that `coverage` proved were read. For `fixes`: the files changed in the range that the pass read |
 | `findings[].severity` | `important` or `minor`. It sets the order of work and the climb, never whether a defect is fixed |
 | `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
-| `findings[].decision` | `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one. `accept` only when the owner said to leave it, with their words in `reason` |
+| `findings[].decision` | `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason` |
 
 List passes in the order they ran. `status` checks the climb from that order: every part
 starts at `low`, skips no level, is read in full at each, has everything a round
@@ -96,7 +96,9 @@ tool output in it, it fails rather than report that nothing was read.
 
 ## Exit codes and errors
 
-`status` exits 0 when healthy and 1 when not. A project still being built is never
+`status` exits 0 when healthy and 1 when not. `next` is the one thing to do now, and
+`may_stop` says whether the review may end here: never with a finding unchecked or a
+confirmed defect unfixed, even when the passes are used. A project still being built is never
 healthy: `settled` says when to pause, and `later` marks what waits until then. `coverage` exits 0 when each file of
 the slice was read and 1 when one was not. The rest are errors.
 

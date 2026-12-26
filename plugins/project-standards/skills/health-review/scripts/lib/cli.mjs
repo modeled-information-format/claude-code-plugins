@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
-import { coverageOf, gaps, InputError, isSettled, linesShown, passesUsed, report, SEAMS, validate, within } from "./record.mjs";
+import { coverageOf, gaps, InputError, isSettled, linesShown, nextStep, passesUsed, report, SEAMS, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
                        [--stage STAGE] [--passes N] [--behind-ok | --auto]
@@ -16,7 +16,8 @@ Keep the record of a health review. Only init writes, and only a new record.
 
   init       write a record that lists the files in scope, all still unsorted
   coverage   say which files of a slice a review pass was shown in full
-  status     list what is missing before the subject is healthy
+  status     list what is missing before the subject is healthy, the next step,
+             and whether the review may stop here
   report     print every finding in full, as Markdown
 
   --stage STAGE     finished, or building for a project that is not (default:
@@ -236,13 +237,17 @@ function coverage(options, io) {
 function status(options, io) {
   const record = readRecord(options.target);
   const repo = openGit(options.repo);
-  const missing = gaps(record, { ...repo, files: repo.scope(record.paths, record.base) });
+  const view = { ...repo, files: repo.scope(record.paths, record.base) };
+  const missing = gaps(record, view);
+  const step = nextStep(record, view);
   const passes = { used: passesUsed(record), max: record.bar.max_passes ?? null };
   const settled = isSettled(record, missing);
-  print(options, io, { healthy: missing.length === 0, settled, commit: repo.head, passes, missing }, () => [
+  print(options, io, { healthy: missing.length === 0, settled, ...step, commit: repo.head, passes, missing }, () => [
     ...missing.map((gap) => `${gap.about}: ${gap.message}`),
     `Passes: ${passes.used} of ${passes.max ?? "no agreed number"}`,
     missing.length === 0 ? `Healthy at ${repo.head}` : settled ? `Settled at ${repo.head}: pause here until the project is finished` : `Not healthy yet: ${missing.length} open`,
+    `Next: ${step.next}`,
+    `May stop: ${step.may_stop ? "yes" : "no"}`,
   ]);
   return missing.length === 0 ? 0 : 1;
 }

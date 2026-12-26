@@ -24,7 +24,7 @@ Every confirmed defect is still fixed, and no level is skipped: the higher ones 
    defect in what already works is not excused by it.
 3. After each round, before fixing, ask what the findings have in common. Where several
    share a cause, propose the design that removes it, and ask the owner before a
-   redesign. A patch for each is the wrong fix.
+   redesign (with `--auto`, make it). A patch for each is the wrong fix.
 4. Repeat `low` until a round confirms fewer than three important findings. Fix those.
 5. `status` then says `settled`. **Stop there**, with passes left or not. Say that the
    project is settled, not that it is healthy, and which levels have not run. Code that

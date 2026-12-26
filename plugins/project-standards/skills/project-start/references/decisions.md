@@ -45,7 +45,7 @@ something they said.
 | 36 | A finished product is reviewed from low effort upward: fix what a round finds, and raise the effort only as findings diminish, until it is healthy. No level is ever skipped | Owner, 2026-12-26 |
 | 37 | In a health review every confirmed defect is fixed, whatever its severity. The owner agrees the plan, is asked only how to fix an important defect where there is a real choice, and is never brought a minor one | Owner, 2026-12-26 |
 | 38 | A part goes up a level when a round confirms fewer than three important findings, and otherwise repeats the level | Owner, 2026-12-26; the number was proposed to them as untested |
-| 39 | A health review has a pass budget, agreed with the plan. Running out with work open stops the review and is not health | The limit: Owner, 2026-12-26. The rest: Derived |
+| 39 | A health review has a pass budget, agreed with the plan. Running out ends the passes, not the fixing: no confirmed defect is left unfixed, and the review does not end early. That is still not health | The limit: Owner, 2026-12-26. The rest: Derived |
 | 40 | A health review asks the owner to sync a repository that is behind its remote, before it does anything else | Owner, 2026-12-26 |
 | 41 | Every health review runs in a worktree: on the branch of finished work that will become a pull request, or on a new branch from the synced default branch when the aim is to improve an existing codebase | Owner, 2026-12-26 |
 | 42 | Pull requests from a health review are never stacked: one for each part, merged before the next part starts. Fixes to finished work go into its own pull request | Owner, 2026-12-26 |

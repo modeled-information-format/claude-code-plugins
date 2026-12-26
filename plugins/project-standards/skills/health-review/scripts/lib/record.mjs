@@ -144,7 +144,7 @@ export function gaps(record, git) {
     else if (!text(finding.evidence)) add(finding.id, `is ${finding.check} with no evidence`);
     if (finding.check !== "confirmed") continue;
     if (finding.decision === "pending") {
-      add(finding.id, finding.severity === "minor" ? "is minor, so choose the fix yourself; never put it to the owner" : "waits for the owner's answer");
+      add(finding.id, finding.severity === "minor" ? "is minor, so choose the fix yourself; never put it to the owner" : record.bar.by === "auto" ? "is not fixed; choose the fix yourself, and log it in choices" : "waits for the owner's answer");
     }
     if (finding.decision === "accept" && !text(finding.reason)) add(finding.id, "is left unfixed without the owner's own words");
     if (finding.decision === "fix") {
@@ -174,7 +174,7 @@ export function gaps(record, git) {
   const used = passesUsed(record);
   if (limit === null) add("budget", "no pass budget is agreed");
   else if (used > limit) add("budget", `${used} passes were run and the owner agreed ${limit}`);
-  else if (used === limit && found.some((gap) => !gap.later)) add("budget", `all ${limit} passes are used; stop and take what is open to the owner`);
+  else if (used === limit && found.some((gap) => !gap.later)) add("budget", `all ${limit} passes are used; fix everything found, then report what no pass has looked at`);
   return found;
 }
 
@@ -183,6 +183,62 @@ export function gaps(record, git) {
  * the last round of each part confirmed few important findings, and all are fixed.
  */
 export const isSettled = (record, found) => record.bar.stage === "building" && found.every((gap) => gap.later);
+
+/**
+ * The one thing to do now, and whether the review may stop here. It may not while a
+ * finding is unchecked or a confirmed defect is unfixed: a fix uses no pass, so a spent
+ * budget is no reason to leave one. Only a question for the owner waits, and never in a
+ * review started with `--auto`.
+ */
+export function nextStep(record, git) {
+  const found = gaps(record, git);
+  const go = (next) => ({ may_stop: false, next });
+  const stop = (next) => ({ may_stop: true, next });
+  const names = (findings) => findings.map((finding) => finding.id).join(", ");
+  const auto = record.bar.by === "auto";
+
+  const unchecked = record.findings.filter((finding) => finding.check === "unchecked");
+  if (unchecked.length > 0) return go(`check ${names(unchecked)} against the code`);
+  const unfixed = record.findings.filter((finding) => finding.check === "confirmed" && finding.decision !== "accept" && !text(finding.fixed_in));
+  const asked = unfixed.filter((finding) => finding.decision === "pending" && isImportant(finding));
+  if (auto && asked.length > 0) return go(`fix ${names(unfixed)} now, choosing each fix yourself; a fix uses no pass`);
+  const mine = unfixed.filter((finding) => !asked.includes(finding));
+  if (mine.length > 0) return go(`fix ${names(mine)} now; a fix uses no pass`);
+  if (asked.length > 0) return stop(`ask the owner how to fix ${names(asked)}, all together, with a recommendation`);
+
+  if (found.length === 0) return stop("report that it is healthy");
+  if (!git.clean) return go("commit the changes, once the gate passes");
+  if (!text(record.bar.agreed)) return auto ? go("show the plan, put today's date in bar.agreed, and start") : stop("ask the owner to agree the plan");
+  if (!text(record.bar.gate.command) || record.bar.gate.passed_at !== git.head) return go("run the gate at this commit, and fix what fails");
+  if (isSettled(record, found)) return stop("report that it is settled");
+  const limit = record.bar.max_passes ?? null;
+  if (limit === null) return stop("ask the owner for the number of passes");
+  if (passesUsed(record) >= limit) return stop("report that everything found is fixed, that the passes are used, and that the review is not finished: name the levels and fixes that no pass has looked at");
+  return nextPass(record, git, found) ?? go(`settle what status lists for ${[...new Set(found.map((gap) => gap.about))].join(", ")}`);
+}
+
+/** Try each pass that could come next against the rules, so that they are written only once. */
+function nextPass(record, git, found) {
+  const known = new Set(found.map((gap) => `${gap.about}: ${gap.message}`));
+  const inScope = git.files.filter((path) => !isExcluded(record, path));
+  const parts = [...record.slices, ...(record.slices.length > 1 ? [{ name: SEAMS, risk: "normal", files: record.seams }] : [])];
+  const open = parts.filter((part) => found.some((gap) => gap.about === part.name && !gap.later));
+  const begun = (part) => record.passes.some((pass) => pass.slice === part.name && pass.prior !== true);
+  let merge = null;
+  for (const part of [...open.filter(begun), ...open.filter((part) => !begun(part))]) {
+    const passes = record.passes.filter((pass) => pass.slice === part.name && pass.prior !== true);
+    const reached = passes.some((pass) => atLeast(pass.level, topOf(part)));
+    const levels = record.bar.stage === "building" ? ["low"] : LEVELS.slice(0, LEVELS.indexOf(topOf(part)) + 1).reverse();
+    const tries = [...(reached ? [{ kind: "fixes", level: topOf(part) }] : []), ...levels.map((level) => ({ kind: "review", level }))];
+    for (const { kind, level } of tries) {
+      const trial = { id: "(next)", slice: part.name, kind, level, commit: git.head, read: part.files.filter((path) => inScope.includes(path)) };
+      const added = gaps({ ...record, passes: [...record.passes, trial] }, git).filter((gap) => gap.about !== "budget" && !known.has(`${gap.about}: ${gap.message}`));
+      if (added.length === 0) return { may_stop: false, next: `run a ${kind === "fixes" ? "look at the fixes" : "review"} of '${part.name}' at ${level}` };
+      if (added.every((gap) => /were merged; each part/.test(gap.message))) merge = part.name;
+    }
+  }
+  return merge === null ? null : { may_stop: true, next: `ask the owner for the pull request of the finished part to be merged; '${merge}' begins after that` };
+}
 
 /**
  * Go through the passes once, in the order they ran. `refused` and `turn` know the allowed

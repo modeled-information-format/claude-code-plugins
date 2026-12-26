@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 
 import { HELP, main } from "../skills/health-review/scripts/lib/cli.mjs";
-import { coverageOf, gaps, isSettled, linesShown, validate } from "../skills/health-review/scripts/lib/record.mjs";
+import { coverageOf, gaps, isSettled, linesShown, nextStep, validate } from "../skills/health-review/scripts/lib/record.mjs";
 
 const work = mkdtempSync(join(tmpdir(), "health-review-"));
 after(() => rmSync(work, { recursive: true, force: true }));
@@ -182,7 +182,7 @@ test("the pass budget is required, and one that ran out stops an unfinished revi
   assert.deepEqual(messages(healthy({ bar: bar(3) })), []);
   assert.deepEqual(messages(healthy({ bar: bar(2) })), ["budget: 3 passes were run and the owner agreed 2"]);
   const open = { findings: [finding({ check: "unchecked", severity: "minor" })] };
-  assert.match(messages(healthy({ bar: bar(3), ...open })).at(-1), /all 3 passes are used; stop/);
+  assert.match(messages(healthy({ bar: bar(3), ...open })).at(-1), /all 3 passes are used; fix everything found/);
   assert.equal(messages(healthy({ bar: bar(4), ...open })).length, 1);
   for (const wrong of [0, 1.5, "10"]) assert.throws(() => validate(healthy({ bar: bar(wrong) })), /max_passes/);
 });
@@ -823,4 +823,51 @@ test("the files that a commit changed come from Git", () => {
   assert.match(run("status", save(record), "--repo", root).stdout, /has looked at the fix of: F1/);
   record.passes[3].read = ["lib/b.ts"];
   assert.equal(run("status", save(record), "--repo", root).code, 0);
+});
+
+const next = (record, view = repo()) => nextStep(validate(record), view);
+const auto = (more = {}) => ({ bar: { ...healthy().bar, by: "auto", ...more } });
+
+test("no review may stop while a confirmed defect is unfixed, with or without passes left", () => {
+  const passes = ["c1", "c3", "c5", "c7"].map((commit) => pass("low", { id: commit, commit }));
+  const fixed = passes.slice(0, 3).map((entry, index) => finding({ id: `F${index}`, pass: entry.id, fixed_in: `c${index * 2 + 2}` }));
+  const open = ["F7", "F8"].map((id) => finding({ id, pass: "c7", decision: "pending", fixed_in: null }));
+  for (const max_passes of [9, 4]) {
+    const step = next(healthy({ ...auto({ max_passes }), passes, findings: [...fixed, ...open] }));
+    assert.equal(step.may_stop, false);
+    assert.match(step.next, /^fix F7, F8 now, choosing each fix yourself/);
+  }
+  assert.match(messages(healthy({ ...auto(), passes, findings: [...fixed, ...open] }))[0], /F7: is not fixed; choose the fix yourself/);
+  const minor = finding({ id: "F9", pass: "c7", severity: "minor", fixed_in: null });
+  assert.deepEqual(next(healthy({ passes, findings: [...fixed, ...open, minor] })), { may_stop: false, next: "fix F9 now; a fix uses no pass" });
+  assert.equal(next(healthy({ passes, findings: [...fixed, ...open] })).may_stop, true, "the owner may be asked once the rest is fixed");
+  assert.match(next(healthy({ findings: [finding({ check: "unchecked" })] })).next, /^check F1 against the code/);
+});
+
+test("a review goes on until it is healthy, or its passes are used and everything is fixed", () => {
+  const low = [pass("low", { commit: "c1" })];
+  const three = ["F1", "F2", "F3"].map((id) => finding({ id }));
+  const step = (more, view) => next(healthy({ ...auto(), ...more }), view);
+  assert.deepEqual(step({ passes: [] }), { may_stop: false, next: "run a review of 'core' at low" });
+  assert.deepEqual(step({ passes: low, findings: three }), { may_stop: false, next: "run a review of 'core' at low" });
+  assert.deepEqual(step({ passes: low, findings: three.slice(1) }), { may_stop: false, next: "run a review of 'core' at medium" });
+  const top = climbed().map((entry, index) => ({ ...entry, commit: `c${index + 1}` }));
+  assert.deepEqual(step({ passes: top, findings: [finding({ pass: "high", fixed_in: "c9" })] }), { may_stop: false, next: "run a look at the fixes of 'core' at high" });
+  assert.deepEqual(step({}), { may_stop: true, next: "report that it is healthy" });
+  const spent = step({ ...auto({ max_passes: 1 }), passes: low, findings: three });
+  assert.equal(spent.may_stop, true);
+  assert.match(spent.next, /everything found is fixed.*not finished/);
+  assert.match(step({ passes: low }, repo({ clean: false })).next, /^commit the changes/);
+  assert.match(step({ bar: { ...auto().bar, gate: { command: "x", passed_at: "c1" } }, passes: low }).next, /^run the gate/);
+  assert.equal(step({ bar: { ...auto().bar, agreed: null }, passes: [] }).may_stop, false);
+  assert.equal(next(healthy({ bar: { ...healthy().bar, agreed: null }, passes: [] })).may_stop, true);
+});
+
+test("a finished part waits for its merge, and only then the next one begins", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  const slices = [{ name: "core", risk: "normal", files: ["src/a.ts"] }, { name: "web", risk: "normal", files: ["src/b.ts"] }];
+  const record = { ...auto(), slices, seams: ["src/a.ts"], findings: [finding()] };
+  assert.match(next(healthy(record), repo({ files })).next, /pull request.*merged/);
+  assert.equal(next(healthy(record), repo({ files })).may_stop, true);
+  assert.deepEqual(next(healthy({ ...record, merges: [{ slice: "core", head: "c9", commit: "c9" }] }), repo({ files })), { may_stop: false, next: "run a review of 'web' at low" });
 });
