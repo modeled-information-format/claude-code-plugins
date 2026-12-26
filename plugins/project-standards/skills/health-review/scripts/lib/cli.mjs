@@ -110,16 +110,26 @@ function openGit(root) {
      * from the newer commits would otherwise hide that the owner's copy is old.
      */
     behind() {
-      const named = attempt("", "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD").trim();
-      const ref = [named, "origin/main", "origin/master"].find((name) => name !== "" && commitOf(name) !== "");
-      if (ref === undefined) return { ref: null, count: 0 };
-      const local = commitOf(`refs/heads/${ref.replace(/^origin\//, "")}`) || head;
-      const counts = [head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(ref)}`)));
-      return { ref, count: Math.max(...counts) };
+      const remotes = attempt("", "remote").split("\n").filter((name) => name !== "");
+      const [found] = ["origin", ...remotes.filter((name) => name !== "origin")].flatMap((remote) => {
+        const named = attempt("", "symbolic-ref", "--quiet", "--short", `refs/remotes/${remote}/HEAD`).trim();
+        return [named, `${remote}/main`, `${remote}/master`].filter((name) => name !== "" && commitOf(`refs/remotes/${name}`) !== "").map((ref) => ({ remote, ref }));
+      });
+      if (found === undefined) return { ref: null, count: 0, unknown: remotes.length > 0 };
+      const { remote, ref } = found;
+      const local = commitOf(`refs/heads/${ref.slice(remote.length + 1)}`) || head;
+      const counts = [head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(`refs/remotes/${ref}`)}`)));
+      return { ref, count: Math.max(...counts), unknown: false };
     },
     clean: git("status", "--porcelain").trim() === "",
+    /** A branch is kept by name, so that merging it later moves the point compared with. */
+    baseOf(ref) {
+      const name = attempt("", "rev-parse", "--symbolic-full-name", "--verify", "--quiet", "--end-of-options", ref).trim().split("\n").at(-1);
+      return /^refs\/(heads|remotes)\//.test(name) ? name : commitOf(ref) || ref;
+    },
+    /** Plain files only: a link or a submodule has no text of its own to review. */
     scope(paths, base) {
-      let files = split(git("ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"));
+      let files = split(git("ls-tree", "-r", "-z", "--full-tree", "HEAD")).filter((entry) => entry.startsWith("100")).map((entry) => entry.slice(entry.indexOf("\t") + 1));
       if (base !== null) {
         if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
         const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", `${commitOf(base)}...HEAD`)));
@@ -154,12 +164,14 @@ function readRecord(path) {
 function init(options, io) {
   const repo = openGit(options.target);
   if (!repo.linked) throw new RefusedError(`'${options.target}' is the repository's own checkout; add a worktree and review that`);
-  const { ref, count } = repo.behind();
+  const { ref, count, unknown } = repo.behind();
   if (count > 0 && options["behind-ok"] !== true) {
     throw new RefusedError(`'${options.target}' is ${count} commit${count === 1 ? "" : "s"} behind ${ref}; ask the owner to sync it, or to review it as it is with --behind-ok`);
   }
-  const base = options.base === undefined ? null : repo.commitOf(options.base) || options.base;
+  if (unknown) io.stderr.write("Warning: the remote has no default branch on this computer, so whether the repository is behind is not known; fetch it and look\n");
+  const base = options.base === undefined ? null : repo.baseOf(options.base);
   const paths = options.path.map((path) => path.replace(/^\.\//, "").replace(/\/+$/, "")).filter((path) => path !== "" && path !== ".");
+  for (const path of paths) if (repo.scope([path], null).length === 0) throw new InputError(`no committed file matches --path '${path}'`);
   const files = repo.scope(paths, base);
   if (files.length === 0) throw new InputError("no committed file is in that scope");
   const record = {

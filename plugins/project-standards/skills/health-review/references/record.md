@@ -44,13 +44,14 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | Field | Values |
 |---|---|
 | `paths` | Folders or files in scope; empty means the whole repository |
-| `base` | Set for a changeset: only files changed since this commit are in scope |
+| `base` | Set for a changeset: only files changed since it left this branch or commit are in scope. `init` keeps a branch by name, so merging that branch in later adds nothing to the scope. Where it is a commit, update it after such a merge |
 | `bar.agreed` | The date the owner agreed the plan, or that an `auto` review showed it and started; else `null` |
 | `bar.stage` | `finished`, or `building` for a project that is not; see [stages.md](stages.md) |
 | `bar.by` | `owner` where the owner agrees the plan and answers questions, `auto` where they started it with `--auto` |
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
 | `bar.gate.passed_at` | The commit at which the gate last passed |
 | `excluded[].path` | A file, or a folder ending in `/` |
+| `slices[].files` | Files in scope, each in one slice. Links and submodules are never in scope. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `slices[].risk` | `normal` climbs to `high`; `high` climbs to `xhigh` |
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
@@ -97,7 +98,8 @@ Exit 2. The command line is not valid. Run it with `--help`.
 Exit 3. `init` never overwrites a record: resume that one, or name another file. It
 also refuses a checkout that is not a linked worktree: add one with `git worktree
 add`. And it refuses a repository that is behind its remote's default branch, as last
-fetched. Ask the owner to sync it, or give `--behind-ok` if they chose not to.
+fetched. Ask the owner to sync it, or give `--behind-ok` if they chose not to. It only
+warns when a remote has no default branch to compare with; fetch it and look.
 
 ### input-unreadable
 

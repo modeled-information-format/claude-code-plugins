@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -394,4 +394,96 @@ test("a wrong command line exits 2, and help names each command", () => {
   assert.equal(run("--help").stdout, HELP);
   assert.match(run("status", "r.json", "--format", "pretty").stderr, /^Error: status needs --repo\n {2}Fix: /);
   assert.equal(run("status", save(healthy()), "--repo", work).code, 4);
+});
+
+test("a slice or seam that names no file in scope is reported", () => {
+  only(healthy({ slices: [{ name: "core", risk: "normal", files: ["src/a.ts", "src/typo.ts"] }] }), /^core: names files that are not in scope: src\/typo\.ts/);
+  const files = ["src/a.ts", "src/b.ts"];
+  const slices = [{ name: "core", risk: "normal", files: ["src/a.ts"] }, { name: "web", risk: "normal", files: ["src/b.ts"] }];
+  const web = climbed().map((entry) => ({ ...entry, id: `w-${entry.id}`, slice: "web", read: ["src/b.ts"] }));
+  assert.ok(messages(healthy({ slices, seams: ["src/typo.ts"], passes: [...climbed(), ...web] }), repo({ files })).includes("(seams): names files that are not in scope: src/typo.ts"));
+});
+
+test("each pass of the last round counts, and a fix needs a later pass that had it", () => {
+  const passes = [...climbed(), pass("high", { id: "rest" })];
+  passes[1].commit = passes[2].commit = passes[3].commit = "c5";
+  const files = { blob: (commit, path) => path };
+  // The fix is in a file outside the part, so no file of the part changed.
+  const record = healthy({ passes, findings: [finding({ pass: "high", severity: "minor", file: "lib/b.ts", fixed_in: "c7" })] });
+  only(record, /its last pass confirmed a finding; review the fix/, repo(files));
+  passes.push(pass("high", { id: "early", kind: "fixes", commit: "c6" }));
+  only(record, /its last pass confirmed a finding; review the fix/, repo(files));
+  passes[4].commit = "c8";
+  assert.deepEqual(messages(record, repo(files)), []);
+});
+
+test("a clean look at the last fixes ends three rounds at the top level", () => {
+  const tops = ["c3", "c5", "c7"].map((commit) => pass("high", { id: commit, commit }));
+  const findings = tops.map((entry, index) => finding({ id: `F${index}`, pass: entry.id, fixed_in: `c${index * 2 + 4}` }));
+  const passes = [pass("low", { commit: "c1" }), pass("medium", { commit: "c2" }), ...tops];
+  assert.ok(messages(healthy({ passes, findings })).some((line) => /take the design to the owner/.test(line)));
+  passes.push(pass("high", { id: "last", kind: "fixes" }));
+  assert.deepEqual(messages(healthy({ passes, findings })), []);
+  // An earlier look that found something does not matter once its fix was looked at too.
+  passes.splice(-1, 0, pass("high", { id: "first", kind: "fixes", commit: "c8" }));
+  assert.deepEqual(messages(healthy({ passes, findings: [...findings, finding({ id: "F9", pass: "first", fixed_in: "c9" })] })), []);
+});
+
+test("a file of short lines counts as read only when it was shown", () => {
+  assert.equal(coverageOf("a\nb\n", new Set()).read, false);
+  assert.ok(coverageOf("a\nb\n", linesShown(row("1\ta\n2\tb"))).read);
+  assert.ok(coverageOf("\n \n", new Set()).read);
+});
+
+test("an entry that is not an object is refused, and names its field", () => {
+  for (const field of ["findings", "passes", "slices", "excluded", "merges"]) {
+    const refused = run("status", save(healthy({ [field]: [null] })), "--repo", ".");
+    assert.equal(refused.code, 4, field);
+    assert.match(refused.stderr, new RegExp(`${field} holds an entry that is not an object`));
+  }
+  assert.equal(run("status", save(healthy({ bar: { ...healthy().bar, by: "auto" }, choices: [null] })), "--repo", ".").code, 4);
+});
+
+test("init refuses a path that matches nothing, and leaves links out", () => {
+  const { root, git } = repository({ "src/a.ts": "one\n", "lib/b.ts": "two\n" });
+  const refused = run("init", root, "--out", join(work, "typo.json"), "--path", "src", "--path", "libb");
+  assert.equal(refused.code, 4);
+  assert.match(refused.stderr, /no committed file matches --path 'libb'/);
+  symlinkSync("a.ts", join(root, "src/link.ts"));
+  git("add", "-A");
+  git("commit", "-q", "-m", "link");
+  const out = join(work, "links.json");
+  assert.equal(run("init", root, "--out", out).code, 0);
+  assert.deepEqual(JSON.parse(readFileSync(out, "utf8")).slices[0].files, ["lib/b.ts", "src/a.ts"]);
+});
+
+test("a changeset keeps its scope after its base branch is merged in", () => {
+  const { root, own, git, commit } = repository({ "a.ts": "one\n" });
+  git("update-ref", "refs/heads/main", "HEAD");
+  execFileSync("git", ["-C", own, "reset", "-q", "--hard"]);
+  commit({ "b.ts": "two\n" });
+  const out = join(work, "moving.json");
+  assert.equal(run("init", root, "--out", out, "--base", "main").code, 0);
+  const elsewhere = `${root}-elsewhere`;
+  git("worktree", "add", "-q", "--detach", elsewhere, "main");
+  writeFileSync(join(elsewhere, "c.ts"), "three\n");
+  execFileSync("git", ["-C", elsewhere, "add", "-A"]);
+  execFileSync("git", ["-C", elsewhere, "-c", "user.name=ana", "-c", "user.email=ana@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-q", "-m", "other work"]);
+  git("update-ref", "refs/heads/main", execFileSync("git", ["-C", elsewhere, "rev-parse", "HEAD"], { encoding: "utf8" }).trim());
+  git("merge", "-q", "--no-edit", "main");
+  const about = JSON.parse(run("status", out, "--repo", root).stdout).missing.map((gap) => gap.about);
+  assert.ok(!about.includes("c.ts"), about.join(", "));
+});
+
+test("a remote with another name counts, and one with no known branch gets a warning", () => {
+  const { root, git, commit, head } = repository({ "a.ts": "one\n" });
+  const newer = commit({ "a.ts": "two\n" });
+  git("update-ref", "refs/heads/main", head);
+  git("remote", "add", "upstream", "https://example.invalid/tide.git");
+  git("update-ref", "refs/remotes/upstream/main", newer);
+  assert.match(run("init", root, "--out", join(work, "upstream.json")).stderr, /is 1 commit behind upstream\/main/);
+  git("update-ref", "-d", "refs/remotes/upstream/main");
+  const unknown = run("init", root, "--out", join(work, "unknown.json"));
+  assert.equal(unknown.code, 0);
+  assert.match(unknown.stderr, /^Warning: .*no default branch/);
 });

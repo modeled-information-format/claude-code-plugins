@@ -18,6 +18,12 @@ const listOf = (value, where) => {
   if (!Array.isArray(value)) throw new InputError(`${where} is not a list`);
   return value;
 };
+const objectsOf = (value, where) => {
+  for (const entry of listOf(value, where)) {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw new InputError(`${where} holds an entry that is not an object`);
+  }
+  return value;
+};
 const text = (value) => typeof value === "string" && value.trim() !== "";
 
 /** Refuse a record that a typing mistake could make look healthy. */
@@ -29,28 +35,28 @@ export function validate(record) {
   oneOf(record.bar.by ?? "owner", ["owner", "auto"], "bar.by");
   oneOf(record.bar.stage ?? "finished", ["finished", "building"], "bar.stage");
   for (const part of listOf(record.unfinished ?? [], "unfinished")) if (!text(part)) throw new InputError("unfinished holds an empty entry");
-  for (const choice of listOf(record.choices ?? [], "choices")) {
+  for (const choice of objectsOf(record.choices ?? [], "choices")) {
     if (record.bar.by !== "auto") throw new InputError("choices are only for a review started with --auto");
     if (!text(choice.about) || !text(choice.chosen) || !text(choice.passed_over)) throw new InputError("each choice needs about, chosen, and passed_over");
   }
   for (const path of listOf(record.paths, "paths")) if (!text(path)) throw new InputError("paths holds an empty path");
-  for (const entry of listOf(record.excluded, "excluded")) {
+  for (const entry of objectsOf(record.excluded, "excluded")) {
     if (!text(entry.path) || !text(entry.reason)) throw new InputError("each excluded entry needs a path and a reason");
   }
   const names = new Set();
-  for (const slice of listOf(record.slices, "slices")) {
+  for (const slice of objectsOf(record.slices, "slices")) {
     if (!text(slice.name) || slice.name === SEAMS || names.has(slice.name)) throw new InputError(`slice name '${slice.name}' is empty, reserved, or used twice`);
     names.add(slice.name);
     oneOf(slice.risk, ["normal", "high"], `the risk of slice '${slice.name}'`);
     listOf(slice.files, `the files of slice '${slice.name}'`);
   }
   for (const path of listOf(record.seams, "seams")) if (!text(path)) throw new InputError("seams holds an empty path");
-  for (const merge of listOf(record.merges ?? [], "merges")) {
+  for (const merge of objectsOf(record.merges ?? [], "merges")) {
     oneOf(merge.slice, [...names, SEAMS], "the slice of a merge");
     if (!text(merge.head) || !text(merge.commit)) throw new InputError(`the merge of '${merge.slice}' needs head and commit`);
   }
   const passes = new Set();
-  for (const pass of listOf(record.passes, "passes")) {
+  for (const pass of objectsOf(record.passes, "passes")) {
     if (!text(pass.id) || passes.has(pass.id)) throw new InputError(`pass id '${pass.id}' is empty or used twice`);
     passes.add(pass.id);
     oneOf(pass.slice, [...names, SEAMS], `the slice of pass ${pass.id}`);
@@ -61,7 +67,7 @@ export function validate(record) {
     oneOf(pass.prior ?? false, [true, false], `prior of pass ${pass.id}`);
   }
   const ids = new Set();
-  for (const finding of listOf(record.findings, "findings")) {
+  for (const finding of objectsOf(record.findings, "findings")) {
     if (!text(finding.id) || ids.has(finding.id)) throw new InputError(`finding id '${finding.id}' is empty or used twice`);
     ids.add(finding.id);
     oneOf(finding.pass, [...passes], `the pass of finding ${finding.id}`);
@@ -141,6 +147,8 @@ export function gaps(record, git) {
   }
   for (const part of parts) {
     const files = part.files.filter((path) => inScope.includes(path));
+    const unknown = part.files.filter((path) => !inScope.includes(path));
+    if (unknown.length > 0 && inScope.length > 0) add(part.name, `names files that are not in scope: ${unknown.join(", ")}`);
     for (const { message, later } of climb(record, repo, part, files)) add(part.name, message, later);
   }
 
@@ -238,21 +246,33 @@ function climb(record, repo, part, files) {
     const changed = files.filter((path) => !final.some((pass) => pass.read.includes(path) && repo.blob(pass.commit, path) === repo.blob(repo.head, path)));
     if (changed.length > 0) out.push(`has changed since its last pass at ${top}: ${changed.join(", ")}`, true);
   }
-  if (passes.length > 0 && confirmedIn(record, [passes.at(-1)]).length > 0) out.push("its last pass confirmed a finding; review the fix", true);
+  // The last round, and any look at its fixes that came after it.
+  const lastRound = rounds.at(-1)?.passes ?? [];
+  const looks = passes.slice(passes.findLastIndex((pass) => pass.kind === "review") + 1);
+  const unseen = confirmedIn(record, [...lastRound, ...looks]).filter((finding) => {
+    const foundAt = passes.findIndex((pass) => pass.id === finding.pass);
+    return !looks.some((look) => passes.indexOf(look) > foundAt && text(finding.fixed_in) && repo.contains(look.commit, finding.fixed_in));
+  });
+  if (unseen.length > 0) out.push("its last pass confirmed a finding; review the fix", true);
   if (record.bar.stage === "building" && rounds.length > 0) {
     const last = rounds.at(-1);
     const important = confirmedIn(record, last.passes).filter((finding) => finding.severity === "important").length;
     if (important >= CLIMB_BELOW) out.push(`its last round, at ${last.level}, confirmed ${important} important findings; look for a shared cause, then repeat ${last.level}`);
   }
   const recent = rounds.slice(-SAME_LEVEL_ROUNDS);
-  if (recent.length === SAME_LEVEL_ROUNDS && recent.every((round) => round.level === recent[0].level && confirmedIn(record, round.passes).some((finding) => finding.severity === "important"))) {
+  const cleared = looks.length > 0 && atLeast(looks.at(-1).level, recent[0]?.level ?? top) && confirmedIn(record, looks.slice(-1)).length === 0;
+  if (!cleared && recent.length === SAME_LEVEL_ROUNDS && recent.every((round) => round.level === recent[0].level && confirmedIn(record, round.passes).some((finding) => finding.severity === "important"))) {
     out.push(`${SAME_LEVEL_ROUNDS} rounds in a row at ${recent[0].level} each confirmed an important finding; take the design to the owner`, true);
   }
   return found;
 }
 
-/** Distinct lines worth comparing. A lone bracket proves nothing. */
-const linesOf = (source) => new Set(source.split(/\r?\n/).map((line) => line.trim()).filter((line) => line.length > 3));
+/** Distinct lines worth comparing. A lone bracket proves nothing, unless a file has only such lines. */
+function linesOf(source) {
+  const lines = source.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+  const long = lines.filter((line) => line.length > 3);
+  return new Set(long.length > 0 ? long : lines);
+}
 
 /** Every line that a reviewer's tools returned, from its JSON Lines log. */
 export function linesShown(log) {
