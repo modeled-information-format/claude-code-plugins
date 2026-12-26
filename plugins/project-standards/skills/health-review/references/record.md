@@ -70,7 +70,8 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 List passes in the order they ran. `status` checks the climb from that order: every
 part starts at `low`, skips no level, is read in full at each, has everything a round
 confirmed fixed before the next, and goes up only after a round that confirmed fewer
-than three important findings. A pass counts as part of the round before it when it
+than three important findings. Each rule is held to what had run by then: a file missed
+at one level cannot be made up after the part went up. A pass counts as part of the round before it when it
 only makes up for files that one missed, or when it read the same commit. A repeat
 that did not read every file adds to the round before it, and does not replace it. Once
 the top level has run, each fix needs a later look at that level: a `fixes` pass, or a

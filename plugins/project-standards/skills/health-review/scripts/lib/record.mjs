@@ -92,7 +92,7 @@ const isExcluded = (record, path) => record.excluded.some((entry) => (entry.path
 const topOf = (part) => (part.risk === "high" ? "xhigh" : "high");
 const atLeast = (level, wanted) => LEVELS.indexOf(level) >= LEVELS.indexOf(wanted);
 const confirmedIn = (record, passes) => record.findings.filter((finding) => finding.check === "confirmed" && finding.decision !== "accept" && passes.some((pass) => pass.id === finding.pass));
-const importantIn = (record, passes) => confirmedIn(record, passes).filter((finding) => finding.severity === "important");
+const isImportant = (finding) => finding.severity === "important";
 
 /**
  * What still stands between the subject and its bar, as a list of
@@ -160,15 +160,13 @@ export function gaps(record, git) {
     parts.push({ name: SEAMS, risk: "normal", files: record.seams });
     if (record.seams.length === 0) add(SEAMS, "no files are named for the points where slices meet");
   }
+  for (const pass of record.passes) if (!parts.some((part) => part.name === pass.slice)) add(pass.id, "is for the points where slices meet, and there is only one slice");
   for (const part of parts) {
-    const files = part.files.filter((path) => inScope.includes(path));
     const unknown = part.files.filter((path) => !inScope.includes(path));
     if (unknown.length > 0 && inScope.length > 0) add(part.name, `names files that are not in scope: ${unknown.join(", ")}`);
-    for (const { message, later } of climb(record, repo, part, files)) add(part.name, message, later);
   }
-
-  // A changeset has one pull request already, and every part's fixes go into it.
-  if (record.base === null) for (const { about, message } of stacked(record, repo, parts)) add(about, message);
+  const known = parts.map((part) => ({ ...part, files: part.files.filter((path) => inScope.includes(path)) }));
+  for (const { about, message, later } of replay(record, repo, known)) add(about, message, later);
 
   // Last, because a spent budget matters only while something else is open.
   const limit = record.bar.max_passes ?? null;
@@ -185,125 +183,150 @@ export function gaps(record, git) {
  */
 export const isSettled = (record, found) => record.bar.stage === "building" && found.every((gap) => gap.later);
 
-/** Parts that began before an earlier part was finished and its fixes were merged. */
-function stacked(record, repo, parts) {
-  const started = parts
-    .map((part) => ({ ...part, first: record.passes.findIndex((pass) => pass.slice === part.name && pass.prior !== true) }))
-    .filter((part) => part.first >= 0)
-    .sort((a, b) => a.first - b.first);
-  return started.flatMap((part, index) => {
-    const commit = record.passes[part.first].commit;
-    return started.slice(0, index).flatMap((earlier) => {
-      const before = record.passes.filter((pass, at) => pass.slice === earlier.name && at < part.first);
-      const passes = before.filter((pass) => pass.prior !== true);
-      const enough = record.bar.stage === "building" ? "low" : topOf(earlier);
-      const unread = earlier.files.filter((path) => repo.blob(passes.at(-1).commit, path) !== null && !passes.some((pass) => atLeast(pass.level, enough) && pass.read.includes(path)));
-      if (unread.length > 0) return [{ about: part.name, message: `began before '${earlier.name}' had finished its climb; finish one part before the next` }];
-      const landed = (record.merges ?? []).some((merge) => merge.slice === earlier.name && repo.contains(commit, merge.commit));
-      if (landed || confirmedIn(record, before).length === 0) return [];
-      return [{ about: part.name, message: `began before the fixes of '${earlier.name}' were merged; each part has its own pull request, and none is stacked` }];
-    });
-  });
-}
-
 /**
- * Passes at one level that together read the part once. A pass belongs to the round
- * before it when it only makes up for files that one missed, or when it read the same
- * commit, because nothing was fixed in between. So a round split in two does not look
- * like diminishing findings. One that read nothing makes up for nothing.
+ * Go through the passes once, in the order they ran, and report each one that was not an
+ * allowed next step. A part starts at low, runs every level in order, reads every file
+ * at each one, fixes everything a round confirmed before the next, and goes up only once
+ * the findings diminish. What a pass made up for too late stays reported, because each
+ * rule is held to what was known when the pass ran.
+ *
+ * A round is the passes at one level that together read the part once. A pass joins the
+ * round before it when it only makes up for files that one missed, or when it read the
+ * same commit, because nothing was fixed in between.
  */
-function roundsOf(passes) {
-  const rounds = [];
-  for (const pass of passes) {
-    const last = rounds.at(-1);
-    if (last !== undefined && last.level === pass.level && (last.passes.at(-1).commit === pass.commit || (pass.read.length > 0 && !pass.read.some((path) => last.read.has(path))))) {
-      last.passes.push(pass);
-      for (const path of pass.read) last.read.add(path);
-    } else rounds.push({ level: pass.level, passes: [pass], read: new Set(pass.read) });
-  }
-  return rounds;
-}
-
-/**
- * Where a part breaks the climb. It starts at low, runs every level in order,
- * reads every file at each one, fixes everything a round confirmed before the
- * next, and goes up only once the findings diminish.
- */
-function climb(record, repo, part, files) {
-  const found = [];
-  const out = { push: (message, later = false) => found.push({ message, later }) };
-  const top = topOf(part);
-  const passes = record.passes.filter((pass) => pass.slice === part.name && pass.prior !== true);
-  const reviews = passes.filter((pass) => pass.kind === "review");
-  const rounds = roundsOf(reviews);
-  const complete = (round) => files.every((path) => round.read.has(path) || repo.blob(round.passes.at(-1).commit, path) === null);
-  // A repeat that did not read everything adds to the round before it, and does not replace it.
-  const importantAt = (index) => {
-    let from = index;
-    while (from > 0 && rounds[from - 1].level === rounds[index].level && !complete(rounds[from])) from -= 1;
-    return importantIn(record, rounds.slice(from, index + 1).flatMap((round) => round.passes)).length;
-  };
-
-  rounds.forEach((round, index) => {
-    const id = round.passes[0].id;
-    const step = LEVELS.indexOf(round.level);
-    if (index === 0) {
-      if (step > 0) out.push(`pass ${id} starts at ${round.level}; every climb starts at low`);
-      return;
+function replay(record, repo, parts) {
+  const building = record.bar.stage === "building";
+  const states = new Map(parts.map((part) => [part.name, { ...part, top: topOf(part), round: null, levels: new Map(), steps: [], reads: new Map(), confirmed: [], owed: [], last: null, out: [] }]));
+  for (const pass of record.passes) {
+    const state = states.get(pass.slice);
+    if (state === undefined) continue; // Reported by the caller.
+    const found = confirmedIn(record, [pass]);
+    if (pass.prior !== true) {
+      // A changeset has one pull request already, and every part's fixes go into it.
+      if (state.last === null && record.base === null) for (const earlier of states.values()) if (earlier !== state && earlier.last !== null) follow(state, earlier, pass);
+      step(state, pass, found.filter(isImportant).length);
+      state.confirmed.push(...found);
     }
-    const before = rounds[index - 1];
-    const rise = step - LEVELS.indexOf(before.level);
-    if (rise > 1) out.push(`pass ${id} jumps from ${before.level} to ${round.level}; no level is skipped`);
-    const important = importantAt(index - 1);
-    if (rise > 0 && important >= CLIMB_BELOW) out.push(`pass ${id} went up to ${round.level} although ${before.level} confirmed ${important} important findings; repeat ${before.level} first`);
-    const late = confirmedIn(record, passes.slice(0, passes.indexOf(round.passes[0]))).filter((finding) => !text(finding.fixed_in) || !repo.contains(round.passes[0].commit, finding.fixed_in));
-    if (late.length > 0) out.push(`pass ${id} ran before these were fixed: ${late.map((finding) => finding.id).join(", ")}`);
+    state.owed.push(...found);
+  }
+  return [...states.values()].flatMap((state) => {
+    finish(state);
+    return state.out.map((gap) => ({ about: state.name, ...gap }));
   });
 
-  for (const level of LEVELS.slice(0, LEVELS.indexOf(top) + 1)) {
-    const at = reviews.filter((pass) => pass.level === level);
-    // A file that a later fix created did not exist to be read at the lower levels.
-    const missed = files.filter((path) => !at.some((pass) => pass.read.includes(path)) && (level === top || at.length === 0 || at.some((pass) => repo.blob(pass.commit, path) !== null)));
-    if (missed.length > 0) out.push(at.length === 0 ? `has had no pass at ${level}` : `was not read in full at ${level}: ${missed.join(", ")}`, at.length === 0 && level !== "low");
+  function push(state, message, later = false) {
+    if (!state.out.some((gap) => gap.message === message)) state.out.push({ message, later });
+  }
+  function complete(state, round) {
+    return state.files.every((path) => round.read.has(path) || repo.blob(round.commit, path) === null);
+  }
+  /** Important findings since the part was last read in full: a partial repeat replaces nothing. */
+  function weight(state) {
+    return state.round.important + (complete(state, state.round) ? 0 : state.round.carried);
+  }
+  /** Files no round at a level read, though they existed. One that a later fix created did not. */
+  function unread(state, level) {
+    const { read, commits } = state.levels.get(level);
+    return state.files.filter((path) => !read.has(path) && commits.some((commit) => repo.blob(commit, path) !== null));
   }
 
-  const final = passes.filter((pass) => atLeast(pass.level, top));
-  if (final.length > 0) {
-    const changed = files.filter((path) => !final.some((pass) => pass.read.includes(path) && repo.blob(pass.commit, path) === repo.blob(repo.head, path)));
-    if (changed.length > 0) out.push(`has changed since its last pass at ${top}: ${changed.join(", ")}`, true);
-    // A fix can be outside the part's files, so its own look is asked for, whichever pass found
-    // the defect: a pass of kind `fixes`, or a later round that read everything.
-    const unseen = confirmedIn(record, record.passes.filter((pass) => pass.slice === part.name)).filter((finding) => text(finding.fixed_in)).filter((finding) => {
-      const foundAt = record.passes.findIndex((pass) => pass.id === finding.pass);
-      return !final.some((pass) => {
-        const round = rounds.find((entry) => entry.passes.includes(pass));
-        const looked = round === undefined ? pass.read.length > 0 : complete(round) && !round.passes.some((entry) => entry.id === finding.pass);
-        return looked && record.passes.indexOf(pass) > foundAt && repo.contains(pass.commit, finding.fixed_in);
+  /** A part begins once the one before it is finished, and its fixes are merged. */
+  function follow(state, earlier, pass) {
+    const goal = building ? "low" : earlier.top;
+    const finished = earlier.levels.has(goal) && unread(earlier, goal).length === 0 && (building ? weight(earlier) < CLIMB_BELOW : earlier.owed.length === 0);
+    const landed = (record.merges ?? []).some((merge) => merge.slice === earlier.name && repo.contains(pass.commit, merge.commit));
+    const fixes = confirmedIn(record, record.passes.slice(0, record.passes.indexOf(pass)).filter((entry) => entry.slice === earlier.name));
+    if (!finished) push(state, `began before '${earlier.name}' had finished its climb; finish one part before the next`);
+    else if (fixes.length > 0 && !landed) push(state, `began before the fixes of '${earlier.name}' were merged; each part has its own pull request, and none is stacked`);
+  }
+
+  function step(state, pass, important) {
+    let looked = pass.read.length > 0 ? pass.commit : null;
+    if (pass.kind === "review") {
+      const { round } = state;
+      const joins = round !== null && round.level === pass.level && (round.commit === pass.commit || (pass.read.length > 0 && !pass.read.some((path) => round.read.has(path))));
+      if (!joins) begin(state, pass);
+      const level = state.levels.get(pass.level) ?? { read: new Set(), commits: [] };
+      state.levels.set(pass.level, level);
+      level.commits.push(pass.commit);
+      for (const path of pass.read) for (const read of [level.read, state.round.read]) read.add(path);
+      state.round.commit = pass.commit;
+      state.round.important += important;
+      state.round.step.important += important;
+      // A round looks at a fix only when it read everything, and had the fix from its start.
+      looked = complete(state, state.round) ? state.round.first : null;
+    } else {
+      // At the top level a look at the fixes is a round too: patch after patch shows there.
+      const last = state.steps.at(-1);
+      if (last?.kind === "fixes" && last.level === pass.level && last.commit === pass.commit) last.important += important;
+      else state.steps.push({ kind: "fixes", level: pass.level, commit: pass.commit, important });
+    }
+    const high = atLeast(pass.level, state.top);
+    if (high && looked !== null) state.owed = state.owed.filter((finding) => !text(finding.fixed_in) || !repo.contains(looked, finding.fixed_in));
+    for (const path of pass.read) state.reads.set(path, [...(state.reads.get(path) ?? []), { commit: pass.commit, high }]);
+    state.last = pass;
+  }
+
+  function begin(state, pass) {
+    const { round: before } = state;
+    const { id, level } = pass;
+    if (before === null) {
+      if (level !== "low") push(state, `pass ${id} starts at ${level}; every climb starts at low`);
+    } else {
+      const rise = LEVELS.indexOf(level) - LEVELS.indexOf(before.level);
+      if (rise > 1) push(state, `pass ${id} jumps from ${before.level} to ${level}; no level is skipped`);
+      if (rise > 0) {
+        if (weight(state) >= CLIMB_BELOW) push(state, `pass ${id} went up to ${level} although ${before.level} confirmed ${weight(state)} important findings; repeat ${before.level} first`);
+        missed(state);
+      }
+      const late = state.confirmed.filter((finding) => !text(finding.fixed_in) || !repo.contains(pass.commit, finding.fixed_in));
+      if (late.length > 0) push(state, `pass ${id} ran before these were fixed: ${late.map((finding) => finding.id).join(", ")}`);
+    }
+    const counted = { kind: "review", level, important: 0 };
+    state.steps.push(counted);
+    state.round = { level, first: pass.commit, commit: pass.commit, read: new Set(), important: 0, carried: before?.level === level ? weight(state) : 0, step: counted };
+  }
+
+  function missed(state) {
+    const paths = unread(state, state.round.level);
+    if (paths.length > 0) push(state, `was not read in full at ${state.round.level}: ${paths.join(", ")}`);
+    return paths;
+  }
+
+  /** What is still open after the last pass. */
+  function finish(state) {
+    const { files, top } = state;
+    const known = state.round === null ? [] : missed(state);
+    if (files.length > 0) for (const level of LEVELS.slice(0, LEVELS.indexOf(top) + 1)) if (!state.levels.has(level)) push(state, `has had no pass at ${level}`, level !== "low");
+
+    const now = (path) => repo.blob(repo.head, path);
+    if (state.steps.some((entry) => atLeast(entry.level, top))) {
+      const changed = files.filter((path) => !known.includes(path) && !(state.reads.get(path) ?? []).some((read) => read.high && repo.blob(read.commit, path) === now(path)));
+      if (changed.length > 0) push(state, `has changed since its last pass at ${top}: ${changed.join(", ")}`, true);
+      // A fix can be outside the part's files, so its own look is asked for.
+      const unseen = state.owed.filter((finding) => text(finding.fixed_in));
+      if (unseen.length > 0) push(state, `no pass at ${top} has looked at the fix of: ${unseen.map((finding) => finding.id).join(", ")}`, true);
+    }
+
+    if (building && state.round !== null) {
+      // Only the fixes may differ from what was read. The higher levels wait, so nothing else would see it.
+      const explained = new Set([...record.findings.map((finding) => finding.fixed_in), ...(record.merges ?? []).map((merge) => merge.commit)]);
+      const strange = files.filter((path) => {
+        const since = state.reads.get(path)?.at(-1).commit ?? state.last.commit;
+        if (repo.blob(since, path) === now(path)) return false;
+        const commits = repo.commitsTo(since, path);
+        return commits.length === 0 || commits.some((commit) => !explained.has(commit));
       });
-    });
-    if (unseen.length > 0) out.push(`no pass at ${top} has looked at the fix of: ${unseen.map((finding) => finding.id).join(", ")}`, true);
+      if (strange.length > 0) push(state, `holds code that no pass has read and no fix explains: ${strange.join(", ")}`);
+      const { level } = state.round;
+      if (weight(state) >= CLIMB_BELOW) push(state, `its last round, at ${level}, confirmed ${weight(state)} important findings; look for a shared cause, then repeat ${level}`);
+    }
+
+    const recent = state.steps.slice(-SAME_LEVEL_ROUNDS);
+    if (recent.length === SAME_LEVEL_ROUNDS && recent.every((entry) => entry.level === recent[0].level && entry.important > 0)) {
+      push(state, `${SAME_LEVEL_ROUNDS} rounds in a row at ${recent[0].level} each confirmed an important finding; take the design to the owner`, true);
+    }
   }
-  if (record.bar.stage === "building" && rounds.length > 0) {
-    const last = rounds.at(-1);
-    const important = importantAt(rounds.length - 1);
-    // Only the fixes may differ from what was read. The higher levels wait, so nothing else would see it.
-    const explained = new Set([...record.findings.map((finding) => finding.fixed_in), ...(record.merges ?? []).map((merge) => merge.commit)]);
-    const unread = files.filter((path) => {
-      const since = (passes.findLast((pass) => pass.read.includes(path)) ?? passes.at(-1)).commit;
-      if (repo.blob(since, path) === repo.blob(repo.head, path)) return false;
-      const commits = repo.commitsTo(since, path);
-      return commits.length === 0 || commits.some((commit) => !explained.has(commit));
-    });
-    if (unread.length > 0) out.push(`holds code that no pass has read and no fix explains: ${unread.join(", ")}`);
-    if (important >= CLIMB_BELOW) out.push(`its last round, at ${last.level}, confirmed ${important} important findings; look for a shared cause, then repeat ${last.level}`);
-  }
-  // At the top level a look at the fixes is a round too: patch after patch shows there.
-  const looks = passes.filter((pass) => pass.kind === "fixes").map((pass) => ({ level: pass.level, passes: [pass] }));
-  const recent = [...rounds, ...looks].sort((a, b) => passes.indexOf(a.passes[0]) - passes.indexOf(b.passes[0])).slice(-SAME_LEVEL_ROUNDS);
-  if (recent.length === SAME_LEVEL_ROUNDS && recent.every((round) => round.level === recent[0].level && importantIn(record, round.passes).length > 0)) {
-    out.push(`${SAME_LEVEL_ROUNDS} rounds in a row at ${recent[0].level} each confirmed an important finding; take the design to the owner`, true);
-  }
-  return found;
 }
 
 /** Distinct lines worth comparing. A lone bracket proves nothing, unless a file has only such lines. */

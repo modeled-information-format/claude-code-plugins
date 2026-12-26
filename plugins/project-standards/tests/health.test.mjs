@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -572,20 +572,26 @@ test("a repeat that read nothing, or not everything, is no reason to go up", () 
   assert.ok(late.includes("core: pass again ran before these were fixed: F1"), late.join(" | "));
 });
 
-test("status runs no program from the repository's settings, and sees untracked files", () => {
-  const { root, git } = repository({ "a.ts": "one\n", ".gitattributes": "*.ts filter=tide\n" });
-  const mark = join(work, "ran");
-  git("config", "filter.tide.clean", `touch '${mark}'; cat`);
-  git("config", "filter.tide.required", "true");
+test("a clean worktree is clean where the repository sets a filter, and untracked files are seen", () => {
+  const { root, git } = repository({ "a.ts": "one\n" });
+  git("config", "filter.tide.clean", "tr a-z A-Z");
   git("config", "status.showUntrackedFiles", "no");
-  const about = () => JSON.parse(run("status", save(healthy()), "--repo", root).stdout).missing.map((gap) => gap.about);
+  writeFileSync(join(root, ".gitattributes"), "*.ts filter=tide\n");
+  git("add", "--renormalize", "-A");
+  git("add", "-A");
+  git("commit", "-q", "-m", "filter");
+  const about = () => {
+    // A new time on the file makes Git read it again.
+    utimesSync(join(root, "a.ts"), new Date(), new Date(Date.now() - 60_000));
+    return JSON.parse(run("status", save(healthy()), "--repo", root).stdout).missing.map((gap) => gap.about);
+  };
+  assert.equal(git("show", "HEAD:a.ts"), "ONE");
   assert.ok(!about().includes("tree"));
   writeFileSync(join(root, "new.md"), "new\n");
   assert.ok(about().includes("tree"));
   rmSync(join(root, "new.md"));
-  writeFileSync(join(root, "a.ts"), "two\n");
+  writeFileSync(join(root, "a.ts"), "three\n");
   assert.ok(about().includes("tree"));
-  assert.ok(!existsSync(mark), "the filter ran");
 });
 
 test("a base that shares no history with the branch is named, not reported as a defect", () => {
@@ -661,4 +667,78 @@ test("status runs no filter from a submodule's settings", () => {
   writeFileSync(join(root, "sub/x.ts"), "two\n");
   assert.equal(run("status", save(healthy()), "--repo", root).code, 1);
   assert.ok(!existsSync(mark), "the filter ran");
+});
+
+test("a file missed at one level cannot be made up after the part went up", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  const slices = [{ name: "core", risk: "normal", files }];
+  const passes = [pass("low"), pass("medium", { read: files }), pass("high", { read: files }), pass("low", { id: "late", read: ["src/b.ts"] })];
+  only(healthy({ slices, passes }), /was not read in full at low: src\/b\.ts/, repo({ files }));
+  assert.deepEqual(messages(healthy({ slices, passes: [passes[0], passes[3], passes[1], passes[2]] }), repo({ files })), []);
+});
+
+test("a file that the last fix created needs a look at the top level, of either kind", () => {
+  const files = ["src/a.ts", "src/new.ts"];
+  const blob = (commit, path) => (path === "src/new.ts" && commit < "c9" ? null : path);
+  const slices = [{ name: "core", risk: "normal", files }];
+  const passes = [pass("low", { commit: "c1" }), pass("medium", { commit: "c2" }), pass("high", { commit: "c5" })];
+  only(healthy({ slices, passes }), /has changed since its last pass at high: src\/new\.ts/, repo({ files, blob }));
+  passes.push(pass("high", { id: "look", kind: "fixes", read: ["src/new.ts"] }));
+  assert.deepEqual(messages(healthy({ slices, passes }), repo({ files, blob })), []);
+});
+
+test("a part is not finished while a fix from its top level has had no look", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  const slices = [{ name: "core", risk: "normal", files: ["src/a.ts"] }, { name: "web", risk: "normal", files: ["src/b.ts"] }];
+  const core = [pass("low", { commit: "c1" }), pass("medium", { commit: "c1" }), pass("high", { commit: "c1" })];
+  const later = ["web", "(seams)"].flatMap((slice) => climbed().map((entry) => ({ ...entry, id: `${slice}-${entry.id}`, slice, commit: "c5", read: ["src/b.ts"] })));
+  const look = pass("high", { id: "look", kind: "fixes", commit: "c3" });
+  const record = (passes) => healthy({ slices, seams: ["src/b.ts"], passes, findings: [finding({ pass: "high" })], merges: [{ slice: "core", head: "c3", commit: "c4" }] });
+  const view = repo({ files, blob: (commit, path) => path });
+  assert.deepEqual(messages(record([...core, look, ...later]), view), []);
+  assert.deepEqual(messages(record([...core, ...later, look]), view), ["web", "(seams)"].map((name) => `${name}: began before 'core' had finished its climb; finish one part before the next`));
+});
+
+test("a look that was split in two counts once towards three rounds", () => {
+  const passes = [pass("low", { commit: "c1" }), pass("medium", { commit: "c1" }), pass("high", { commit: "c1" }), pass("high", { id: "x", kind: "fixes", commit: "c5" }), pass("high", { id: "y", kind: "fixes", commit: "c5" })];
+  const findings = [["high", "c4"], ["x", "c6"], ["y", "c6"]].map(([id, fixed_in]) => finding({ id: `F-${id}`, pass: id, fixed_in }));
+  const design = () => messages(healthy({ passes, findings })).some((line) => /take the design to the owner/.test(line));
+  assert.ok(!design());
+  passes[4].commit = "c7";
+  assert.ok(design());
+});
+
+test("a pass where slices meet has no meaning in a record with one slice", () => {
+  const record = healthy({ passes: [...climbed(), pass("low", { id: "s", slice: "(seams)" })] });
+  only(record, /^s: is for the points where slices meet, and there is only one slice/);
+});
+
+test("init takes the whole repository when one of the paths is its root", () => {
+  const { root } = repository({ "src/a.ts": "one\n", "b.ts": "two\n" });
+  const out = join(work, "whole.json");
+  assert.equal(run("init", root, "--out", out, "--path", ".", "--path", "src").code, 0);
+  const record = JSON.parse(readFileSync(out, "utf8"));
+  assert.deepEqual([record.paths, record.slices[0].files], [[], ["b.ts", "src/a.ts"]]);
+});
+
+test("coverage of no files is refused, and so is a repository without a worktree", () => {
+  const { root, own } = repository({ "a.ts": "one\n" });
+  const log = join(work, "some.jsonl");
+  writeFileSync(log, row("one"));
+  const refused = run("coverage", save(healthy()), "--repo", root, "--slice", "(seams)", "--log", log);
+  assert.equal(refused.code, 4);
+  assert.match(refused.stderr, /names no files/);
+  const bare = `${root}-bare`;
+  execFileSync("git", ["clone", "-q", "--bare", own, bare], { stdio: "ignore" });
+  assert.equal(run("status", save(healthy()), "--repo", bare).code, 4);
+});
+
+test("the repository named is the one used, whatever GIT_DIR says", () => {
+  const { root, own } = repository({ "a.ts": "one\n" });
+  process.env.GIT_DIR = join(own, ".git");
+  try {
+    assert.equal(run("init", root, "--out", join(work, "git-dir.json")).code, 0);
+  } finally {
+    delete process.env.GIT_DIR;
+  }
 });

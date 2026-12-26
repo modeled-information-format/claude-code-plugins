@@ -80,22 +80,17 @@ function parse(args) {
   return options;
 }
 
-/** A repository's own Git settings can name a program to run. Never run it. */
+/**
+ * No hook and no file monitor is started, because nothing here needs one. A filter that the
+ * settings name does run, as in any `git status`: without it, clean files look changed.
+ */
 const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
 
-/** Turn off the filters that the repository itself sets. The user's own, such as Git LFS, stay. */
-function withoutFilters(attempt) {
-  const listed = attempt("", "config", "--includes", "--show-scope", "--name-only", "-z", "--get-regexp", "^filter\\.").split("\0");
-  const names = new Set();
-  for (let at = 0; at + 1 < listed.length; at += 2) if (["local", "worktree"].includes(listed[at])) names.add(listed[at + 1].slice(0, listed[at + 1].lastIndexOf(".")));
-  const settings = [...names].flatMap((name) => [[`${name}.clean`, ""], [`${name}.process`, ""], [`${name}.required`, "false"]]);
-  // Not -c, which would split a name that holds an equals sign. Added after any that are set already.
-  const first = Number(process.env.GIT_CONFIG_COUNT ?? 0);
-  return Object.fromEntries([["GIT_CONFIG_COUNT", String(first + settings.length)], ...settings.flatMap(([key, value], index) => [[`GIT_CONFIG_KEY_${first + index}`, key], [`GIT_CONFIG_VALUE_${first + index}`, value]])]);
-}
+/** Set by Git for its hooks. They would name another repository than the one asked for. */
+const ELSEWHERE = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE", "GIT_PREFIX"];
 
 function openGit(root) {
-  let env = process.env;
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.includes(name)));
   const git = (...args) => execFileSync("git", [...SAFE_GIT, "-C", root, ...args], { encoding: "utf8", env, maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
   const attempt = (otherwise, ...args) => {
     try {
@@ -106,8 +101,8 @@ function openGit(root) {
   };
   const top = attempt(null, "rev-parse", "--show-prefix");
   if (top === null) throw new InputError(`'${root}' is not a Git repository`);
+  if (git("rev-parse", "--is-inside-work-tree").trim() !== "true") throw new InputError(`'${root}' has no worktree; name a checkout of the repository`);
   if (top.trim() !== "") throw new InputError(`'${root}' is inside a repository; name its root folder`);
-  env = { ...env, ...withoutFilters(attempt) };
   const commitOf = (ref) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`).trim();
   const head = commitOf("HEAD");
   if (head === "") throw new InputError(`'${root}' has no commits`);
@@ -134,7 +129,7 @@ function openGit(root) {
       const counts = [head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(`refs/remotes/${ref}`)}`)));
       return { ref, count: Math.max(...counts), unknown: false };
     },
-    // Not the files inside a submodule: they are never in scope, and its own settings can name a program.
+    // Not the files inside a submodule: they are never in scope.
     clean: git("status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty").trim() === "",
     /** A branch is kept by name, so that merging it later moves the point compared with. */
     baseOf(ref) {
@@ -187,7 +182,8 @@ function init(options, io) {
   }
   if (unknown) io.stderr.write("Warning: the remote has no default branch on this computer, so whether the repository is behind is not known; fetch it and look\n");
   const base = options.base === undefined ? null : repo.baseOf(options.base);
-  const paths = options.path.map((path) => path.replace(/^\.\//, "").replace(/\/+$/, "")).filter((path) => path !== "" && path !== ".");
+  const named = options.path.map((path) => path.replace(/^\.\//, "").replace(/\/+$/, ""));
+  const paths = named.some((path) => path === "" || path === ".") ? [] : named;
   for (const path of paths) if (repo.scope([path], null).length === 0) throw new InputError(`no committed file matches --path '${path}'`);
   const files = repo.scope(paths, base);
   if (files.length === 0) throw new InputError("no committed file is in that scope");
@@ -220,6 +216,7 @@ function coverage(options, io) {
   const record = readRecord(options.target);
   const slice = options.slice === SEAMS ? { files: record.seams } : record.slices.find((entry) => entry.name === options.slice);
   if (slice === undefined) throw new InputError(`the record has no slice '${options.slice}'; it has ${record.slices.map((entry) => entry.name).join(", ")}`);
+  if (slice.files.length === 0) throw new InputError(`'${options.slice}' names no files, so there is nothing to compare`);
   const shown = new Set(options.log.flatMap((path) => [...linesShown(readText(path))]));
   const files = slice.files.map((path) => {
     const full = join(options.repo, path);
