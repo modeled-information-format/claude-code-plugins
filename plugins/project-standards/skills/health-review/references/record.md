@@ -50,8 +50,9 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `bar.by` | `owner` where the owner agrees the plan and answers questions, `auto` where they started it with `--auto` |
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
 | `bar.gate.passed_at` | The commit at which the gate last passed |
+| `bar.gate.none` | `true` where the project has no gate, which ends the review before its first pass. Leave it out otherwise |
 | `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
-| `fixed_in` | The one commit that holds the whole fix. If more turns out to be needed later, the fix had a defect: record that as a finding of its own, under the last pass that read the file |
+| `fixed_in` | The one commit that holds the whole fix. If more turns out to be needed later, the fix had a defect: record that as a finding of its own, under the last pass in the list, so that no pass before it is judged by a defect nobody knew of |
 | `excluded[].path` | A file, or a folder ending in `/` |
 | `slices[].files` | Files in scope, each in one slice. Links, submodules, and files that are binary or saved as UTF-16 (any file with a NUL byte) are never in scope, and neither are files that a changeset deletes. `init` names the last three kinds: save a source file as UTF-8, and look for what still needs a deleted one. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `seams` | The files where slices meet; needed when there is more than one slice |
@@ -79,6 +80,9 @@ and otherwise the part is done. Minor fixes made after that need no further look
 that changed in any commit other than a recorded fix does, and so does one whose reviewed
 commit has left the branch, after a reset for example. It is enough to read that file at
 the same level. Where such a commit deleted a file, read what used it, at that level.
+If the slice has no file left, record that pass with an empty `read` list. A commit that
+undoes a recorded fix counts as such a commit too, and so does a merge that changed a file
+in scope.
 
 **A pass that was not the next step does not count**, and `status` lists it with the reason.
 The reasons are a skipped level, an earlier defect that was still unfixed, a round that had

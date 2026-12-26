@@ -30,7 +30,8 @@ unfixed. Before that, only these can end it, because they are not yours to do:
 - a push, a pull request, a merge, a release, or a deployment. None of them is needed
   between parts: each part goes on from the one before, on the same branch
 - before the first pass: uncommitted work, a sync that is not a plain fast-forward, no
-  remote, a failed fetch, or no gate
+  remote, a failed fetch, no gate (set `bar.gate.none`), or a commit range that ends behind
+  the default branch, which only the owner can choose to review as it is
 - a gate that fails because of something outside the repository, such as a service that is
   down. Finish every fix first, and say what failed
 

@@ -71,6 +71,7 @@ function parse(args) {
     const value = rest.shift();
     if (value === undefined || value.startsWith("--")) throw new UsageError(`${arg} needs a value`);
     if (MANY.includes(name)) options[name].push(value);
+    else if (options[name] !== undefined) throw new UsageError(`${arg} is given twice`);
     else options[name] = value;
   }
   if (options.target === undefined || options.target.trim() === "") throw new UsageError(`${command} needs a ${command === "init" ? "repository" : "record"}`);
@@ -191,6 +192,36 @@ function openGit(root) {
     eachFile(head, files, (path, bytes) => bytes.includes(0) && binary.add(path));
     return { files: files.filter((path) => !binary.has(path)), binary: [...binary], deleted: deleted.filter(wanted) };
   });
+  /** The files that each commit changed. A merge is compared with the branch it was made on. */
+  const changes = (commits) => {
+    let listed;
+    try {
+      // Only full hashes go on: Git could take other text from the record for an option.
+      listed = start(["diff-tree", "--stdin", "--root", "-r", "-z", "--name-only", "--no-renames", "--diff-merges=first-parent"], { input: commits.map((commit) => `${commit}\n`).join(""), encoding: "utf8" });
+    } catch {
+      // An empty list would read as proof that a commit changed nothing.
+      throw new InputError(`Git cannot list the files that '${commits[0]}' changed; this needs Git 2.31 or later`);
+    }
+    const found = new Map(commits.map((commit) => [commit, []]));
+    let current;
+    for (const entry of split(listed)) {
+      if (found.has(entry.trim())) current = found.get(entry.trim());
+      else current.push(entry);
+    }
+    return found;
+  };
+  /** By path, the commits after `since` that changed it on this branch, asked for all files at once. */
+  const changedBy = once((since) => {
+    const byPath = new Map();
+    const from = commitOf(since);
+    if (from === "") return byPath;
+    const commits = git("rev-list", "--first-parent", `${from}..${head}`).split("\n").filter((commit) => commit !== "");
+    if (commits.length === 0) return byPath;
+    for (const [commit, paths] of changes(commits)) {
+      for (const path of paths) byPath.has(path) ? byPath.get(path).push(commit) : byPath.set(path, [commit]);
+    }
+    return byPath;
+  });
   const view = {
     head,
     commitOf,
@@ -249,18 +280,8 @@ function openGit(root) {
       return view.blob(commit, path) !== null && (point === "" || view.blob(commit, path) !== view.blob(point, path));
     },
     known: (commit) => /^[0-9a-f]{40,64}$/.test(commit) && commitOf(commit) === commit,
-    changedIn: once((commit) => {
-      const full = commitOf(commit);
-      const listed = full === "" ? null : attempt(null, "diff-tree", "--root", "-r", "-z", "--no-commit-id", "--name-only", "--no-renames", "--diff-merges=first-parent", full);
-      // An empty list would read as proof that every changed file was looked at.
-      if (listed === null) throw new InputError(`Git cannot list the files that '${commit}' changed; this needs Git 2.31 or later`);
-      return split(listed);
-    }),
-    commitsTo: once((since, path) => {
-      // Only full hashes go on: Git could take other text from the record for an option.
-      const [from, to] = [since, "HEAD"].map(commitOf);
-      return from === "" || to === "" ? [] : attempt("", "rev-list", `${from}..${to}`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== "");
-    }),
+    changedIn: (commit) => changes([commitOf(commit)]).get(commitOf(commit)) ?? [],
+    commitsTo: (since, path) => changedBy(since).get(path) ?? [],
     contains,
   };
   return view;
@@ -335,6 +356,7 @@ function init(options, io) {
 
 function coverage(options, io) {
   const record = readRecord(options.target);
+  if (!existsSync(options.repo)) throw new InputError(`there is no folder '${options.repo}'; name the repository with --repo`);
   const slice = options.slice === SEAMS ? { files: record.seams } : record.slices.find((entry) => entry.name === options.slice);
   if (slice === undefined) throw new InputError(`the record has no slice '${options.slice}'; it has ${record.slices.map((entry) => entry.name).join(", ")}`);
   if (slice.files.length === 0) throw new InputError(`'${options.slice}' names no files, so there is nothing to compare`);

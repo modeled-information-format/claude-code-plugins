@@ -35,10 +35,11 @@ export function validate(record) {
   if (record?.version !== 1) throw new InputError("the record's version is not 1");
   if (!text(record.subject)) throw new InputError("subject is empty");
   if (typeof record.bar?.gate !== "object" || record.bar.gate === null) throw new InputError("bar.gate is missing");
+  oneOf(record.bar.gate.none ?? false, text(record.bar.gate.command) ? [false] : [true, false], "bar.gate.none");
   const limit = record.bar.max_passes ?? null;
   if (limit !== null && !(Number.isInteger(limit) && limit > 0)) throw new InputError(`bar.max_passes is '${limit}'; use a whole number above 0`);
   const agreed = record.bar.agreed ?? null;
-  if (agreed !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(agreed) && !Number.isNaN(Date.parse(agreed)))) throw new InputError(`bar.agreed is '${agreed}'; use the date of the agreement, such as 2026-01-15, or null`);
+  if (agreed !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(agreed) && new Date(`${agreed}T00:00Z`).getUTCDate() === Number(agreed.slice(8)))) throw new InputError(`bar.agreed is '${agreed}'; use the date of the agreement, such as 2026-01-15, or null`);
   oneOf(record.bar.by ?? "owner", ["owner", "auto"], "bar.by");
   oneOf(record.bar.stage ?? "finished", ["finished", "building"], "bar.stage");
   for (const part of listOf(record.unfinished ?? [], "unfinished")) if (!text(part)) throw new InputError("unfinished holds an empty entry");
@@ -112,7 +113,8 @@ const isImportant = (finding) => finding.severity === "important";
  * `known(commit)`, whether it is the full hash of a commit that exists,
  * `contains(commit, older)`, whether a commit has another in its history,
  * `changedIn(commit)`, the files that a commit changed, and
- * `commitsTo(since, path)`, the commits after `since` that changed a file.
+ * `commitsTo(since, path)`, the commits after `since` that changed a file on this branch,
+ * where a merge counts as one commit.
  */
 export function gaps(record, repo) {
   const found = [];
@@ -221,7 +223,8 @@ export function nextStep(record, git) {
   // First, because a file that is not committed yet looks like one that is not in scope.
   if (of("tree").length > 0) return go("commit the changes, once the gate passes");
   if (of("record").length > 0) return go(correct());
-  if (!text(record.bar.gate.command)) return auto ? go("put the project's gate command in bar.gate and go on; only a project that has none ends here") : stop("put the project's gate command in bar.gate and go on; if it has none, propose one to the owner");
+  if (record.bar.gate.none === true) return stop("report that the project has no gate, and propose one");
+  if (!text(record.bar.gate.command)) return auto ? go("put the project's gate command in bar.gate and go on; if the project has none, set bar.gate.none to true") : stop("put the project's gate command in bar.gate and go on; if it has none, propose one to the owner");
   if (of("gate").length > 0) return go("run the gate at this commit, and fix what fails");
   if (isSettled(record, found)) return stop("report that it is settled");
   const limit = record.bar.max_passes ?? null;
@@ -313,9 +316,11 @@ function progress(record, repo, name, count = record.passes.length) {
         // What a level above the climb finds is not counted, so what it read is not either.
         if (CLIMB.includes(pass.level)) {
           for (const path of pass.read) readAt.set(path, pass.commit);
-          if (!joins) rounds.push({ level: pass.level, commits: [], read: new Set(), important: 0, ids: [] });
+          if (!joins) rounds.push({ level: pass.level, commits: [], at: null, read: new Set(), important: 0, ids: [] });
           const current = rounds.at(-1);
-          current.commits.push(pass.commit);
+          // A round that had read everything stays complete, whatever a later look at part of it finds there.
+          if (!joins || missed(current).length > 0) current.commits.push(pass.commit);
+          current.at = pass.commit;
           current.ids.push(pass.id);
           current.important += found.filter(isImportant).length;
           for (const path of pass.read) current.read.add(path);
@@ -330,26 +335,35 @@ function progress(record, repo, name, count = record.passes.length) {
 
   /** The pass that is needed next, or null. */
   function stillOpen() {
-    if (files.length === 0) return null;
+    if (files.length === 0) return last === undefined ? null : unexplained();
     if (last === undefined) return { level: "low", message: "has had no pass at low that counts" };
     const paths = missed(last);
     if (paths.length > 0) return { level: last.level, message: `was not read in full at ${last.level}: ${paths.join(", ")}` };
     const level = follows(last);
     if (level === last.level) return { level, message: `${level} confirmed ${last.important} important finding${last.important === 1 ? "" : "s"}, so it is repeated` };
     if (level !== null) return { level, message: last.important === 0 ? `goes up to ${level}: a clean ${last.level} is not enough` : `goes up to ${level}: ${last.level} confirmed ${last.important} important finding${last.important === 1 ? "" : "s"}` };
-    // The climb is over, so only a recorded fix may differ from what was read.
+    return unexplained();
+  }
+
+  /**
+   * Once the climb is over, every later commit on the branch that changed the part has to be
+   * a recorded fix, or to have been looked at. The commits decide, and not the content alone:
+   * code that is the same as what was read may be code that lost a fix. A file that is gone
+   * cannot be read, so the last look at the part stands for it.
+   */
+  function unexplained() {
     const fixes = new Set(record.findings.filter((finding) => finding.check === "confirmed" && finding.decision === "fix").map((finding) => finding.fixed_in));
     const isStrange = (path, since) => {
-      if (repo.blob(since, path) === repo.blob(repo.head, path)) return false;
+      const same = repo.blob(since, path) === repo.blob(repo.head, path);
       // Where the branch has lost that commit, the commits since do not show what was lost.
-      if (!repo.contains(repo.head, since)) return true;
+      if (!repo.contains(repo.head, since)) return !same;
       const commits = repo.commitsTo(since, path);
+      if (same && !commits.some((commit) => fixes.has(commit))) return false;
       return commits.length === 0 || commits.some((commit) => !fixes.has(commit));
     };
     const strange = files.filter((path) => isStrange(path, readAt.get(path) ?? last.commits[0]));
     if (strange.length > 0) return { level: last.level, message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
-    // A file that is gone cannot be read, so a look at the part without it is enough.
-    const gone = [...readAt.keys()].filter((path) => !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, last.commits.at(-1)));
+    const gone = [...readAt.keys()].filter((path) => !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, last.at));
     return gone.length === 0 ? null : { level: last.level, message: `no longer holds ${gone.join(", ")}, which no fix explains: look at what used it` };
   }
 
@@ -445,6 +459,8 @@ export function report(record) {
     for (const choice of choices) out.push(`- **${choice.about}:** ${choice.chosen} Passed over: ${choice.passed_over}`);
     if (choices.length > 0) out.push("");
   }
+  const redesigns = record.redesigns ?? [];
+  if (redesigns.length > 0) out.push(`## Redesigns (${redesigns.length})`, "", ...redesigns.map(({ after, chosen }) => `- After ${after}: ${chosen}`), "");
   const settled = (finding) => finding.check === "rejected";
   const sections = [
     ["Important", (finding) => !settled(finding) && finding.severity === "important"],
