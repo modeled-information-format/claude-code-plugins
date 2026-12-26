@@ -10,7 +10,9 @@ Work on one branch, and commit each group by itself. A later part goes on from t
 before it, so nothing waits for a merge. Until the review has finished, do not rebase or
 squash, and do not merge the fixes into the default branch: a rebase or a squash replaces
 the commits that the record names, and the passes that read them stop counting. Merging
-the default branch into this one is allowed, because it keeps every commit.
+the default branch into this one is allowed, because it keeps every commit. It has a cost:
+each file in scope that the merge changed has to be read again, and a new one needs a slice.
+So merge only what the work needs, and before a round rather than after the last one.
 
 ## When it has finished
 

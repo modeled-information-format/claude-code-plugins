@@ -109,7 +109,7 @@ const isImportant = (finding) => finding.severity === "important";
  * `level` it takes.
  *
  * `repo` answers: `head`, `clean`, `files` in scope, `blob(commit, path)`,
- * `wasInScope(commit, path)`, whether a file was there to review at a commit,
+ * `wasInScope(commit, path)`, whether a file with text was there to review at a commit,
  * `known(commit)`, whether it is the full hash of a commit that exists,
  * `contains(commit, older)`, whether a commit has another in its history,
  * `changedIn(commit)`, the files that a commit changed, and
@@ -250,7 +250,7 @@ const partsOf = (record) => [...record.slices, ...(record.slices.length > 1 ? [{
 
 /** Passes that proved nothing, each with the reason. Their findings still have to be fixed. */
 export const uncounted = (record, repo) => [
-  ...record.passes.filter((pass) => !partsOf(record).some((part) => part.name === pass.slice)).map((pass) => ({ about: pass.id, message: "it is for the points where slices meet, and there is only one slice" })),
+  ...record.passes.filter((pass) => pass.prior !== true && !partsOf(record).some((part) => part.name === pass.slice)).map((pass) => ({ about: pass.id, message: "it is for the points where slices meet, and there is only one slice" })),
   ...partsOf(record).flatMap((part) => progress(record, repo, part.name).uncounted),
 ];
 
@@ -269,6 +269,7 @@ function progress(record, repo, name, count = record.passes.length) {
   const rounds = [];
   const ignored = [];
   const readAt = new Map();
+  let looked; // The commit of the last pass that read anything.
   const confirmed = [];
 
   const missed = (round) => files.filter((path) => !round.read.has(path) && round.commits.some((commit) => repo.wasInScope(commit, path)));
@@ -316,11 +317,14 @@ function progress(record, repo, name, count = record.passes.length) {
         // What a level above the climb finds is not counted, so what it read is not either.
         if (CLIMB.includes(pass.level)) {
           for (const path of pass.read) readAt.set(path, pass.commit);
-          if (!joins) rounds.push({ level: pass.level, commits: [], at: null, read: new Set(), important: 0, ids: [] });
+          if (!joins) rounds.push({ level: pass.level, commits: [], lookedAt: null, read: new Set(), important: 0, ids: [] });
           const current = rounds.at(-1);
-          // A round that had read everything stays complete, whatever a later look at part of it finds there.
-          if (!joins || missed(current).length > 0) current.commits.push(pass.commit);
-          current.at = pass.commit;
+          // A round that had read everything stays complete, and a later look at part of it is
+          // judged by what that look found: what the round found was fixed before it.
+          const later = joins && pass.commit !== current.commits[0] && missed(current).length === 0;
+          if (!later) current.commits.push(pass.commit);
+          else if (pass.commit !== current.lookedAt) Object.assign(current, { lookedAt: pass.commit, important: 0 });
+          if (pass.read.length > 0) looked = pass.commit;
           current.ids.push(pass.id);
           current.important += found.filter(isImportant).length;
           for (const path of pass.read) current.read.add(path);
@@ -363,7 +367,7 @@ function progress(record, repo, name, count = record.passes.length) {
     };
     const strange = files.filter((path) => isStrange(path, readAt.get(path) ?? last.commits[0]));
     if (strange.length > 0) return { level: last.level, message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
-    const gone = [...readAt.keys()].filter((path) => !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, last.at));
+    const gone = [...readAt.keys()].filter((path) => !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, looked));
     return gone.length === 0 ? null : { level: last.level, message: `no longer holds ${gone.join(", ")}, which no fix explains: look at what used it` };
   }
 
@@ -479,7 +483,7 @@ export function report(record) {
     }
   }
   const parts = partsOf(record);
-  out.push(`## Passes (${passesUsed(record)} of ${record.bar.max_passes ?? "no agreed number"})`, "");
+  out.push(`## Passes (${passesUsed(record)} of ${record.bar.max_passes ?? "no agreed number"})`, "", "`status` says which of these count towards a level.", "");
   for (const { name, files } of parts) {
     const ran = record.passes.filter((pass) => pass.slice === name && pass.prior !== true);
     const unread = files.filter((path) => !isExcluded(record, path) && !ran.some((pass) => pass.read.includes(path)));

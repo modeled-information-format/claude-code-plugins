@@ -1,7 +1,7 @@
 // The command line of the health review record: arguments, files, and Git.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { coverageOf, gaps, hasOutput, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
@@ -76,7 +76,7 @@ function parse(args) {
   }
   if (options.target === undefined || options.target.trim() === "") throw new UsageError(`${command} needs a ${command === "init" ? "repository" : "record"}`);
   for (const name of NEEDS[command]) if (options[name] === undefined || options[name].length === 0) throw new UsageError(`${command} needs --${name}`);
-  if (options.passes !== undefined && !/^[1-9]\d{0,3}$/.test(options.passes)) throw new UsageError(`--passes is '${options.passes}'; use a whole number above 0`);
+  if (options.passes !== undefined && !/^[1-9]\d*$/.test(options.passes)) throw new UsageError(`--passes is '${options.passes}'; use a whole number above 0`);
   if (options.stage !== undefined && !["finished", "building"].includes(options.stage)) throw new UsageError(`unknown stage '${options.stage}'; use finished or building`);
   if (options.auto && options.stage === undefined) throw new UsageError("--auto needs --stage, because only the owner knows whether the project is finished");
   if (options.auto && options.passes === undefined) throw new UsageError("--auto needs --passes, because only the owner sets the limit");
@@ -192,6 +192,13 @@ function openGit(root) {
     eachFile(head, files, (path, bytes) => bytes.includes(0) && binary.add(path));
     return { files: files.filter((path) => !binary.has(path)), binary: [...binary], deleted: deleted.filter(wanted) };
   });
+  /** The plain files with text at a commit that HEAD holds in another form. */
+  const textIn = once((commit) => {
+    const found = new Set();
+    const changed = [...treeAt(commit)].filter(([path, { id }]) => treeAt(head).get(path)?.id !== id).map(([path]) => path);
+    eachFile(commit, changed, (path, bytes) => bytes.includes(0) || found.add(path));
+    return found;
+  });
   /** The files that each commit changed. A merge is compared with the branch it was made on. */
   const changes = (commits) => {
     let listed;
@@ -243,8 +250,9 @@ function openGit(root) {
         const local = commitOf(`refs/heads/${ref.slice(remote.length + 1)}`) || head;
         return Math.max(...[head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(`refs/remotes/${ref}`)}`))));
       };
+      const guessed = attempt("", "symbolic-ref", "--quiet", `refs/remotes/${found.remote}/HEAD`).trim() === "" ? found.remote : null;
       const ahead = rest.map((other) => ({ ref: other.ref, count: countOf(other) })).filter((other) => other.count > 0);
-      return { ref: found.ref, count: countOf(found), unknown: false, ahead };
+      return { ref: found.ref, count: countOf(found), unknown: false, ahead, guessed };
     },
     // Not the files inside a submodule: they are never in scope.
     clean: git("status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty").trim() === "",
@@ -274,10 +282,12 @@ function openGit(root) {
       const full = join(realpathSync.native(folder), basename(path));
       return within(full, realpathSync.native(root)) && attempt(null, "check-ignore", "--quiet", "--", full) === null;
     },
-    /** In a changeset, a file counts from the commit that first changed it. */
+    /** In a changeset, a file counts from the commit that first changed it, and it needs text. */
     wasInScope: (commit, path, base) => {
+      const same = view.blob(commit, path) === view.blob(head, path);
+      if (!(same ? treeAt(commit).get(path)?.plain : textIn(commit).has(path))) return false;
       const point = base === null ? "" : leftAt(base, commit);
-      return view.blob(commit, path) !== null && (point === "" || view.blob(commit, path) !== view.blob(point, path));
+      return point === "" || view.blob(commit, path) !== view.blob(point, path);
     },
     known: (commit) => /^[0-9a-f]{40,64}$/.test(commit) && commitOf(commit) === commit,
     changedIn: (commit) => changes([commitOf(commit)]).get(commitOf(commit)) ?? [],
@@ -310,7 +320,8 @@ function init(options, io) {
   const repo = openGit(options.target);
   if (!repo.linked) throw new RefusedError(`'${options.target}' is the repository's own checkout; add a worktree and review that`);
   if (repo.holds(options.out)) throw new RefusedError(`'${options.out}' is inside the worktree, where each change to the record would undo the gate; keep it outside`);
-  const { ref, count, unknown, ahead } = repo.behind();
+  const { ref, count, unknown, ahead, guessed } = repo.behind();
+  if (guessed) io.stderr.write(`Warning: the default branch of '${guessed}' is not known on this computer, so this compared with ${ref}; run git remote set-head ${guessed} --auto and look again\n`);
   if (count > 0 && options["behind-ok"] !== true) {
     throw new RefusedError(`'${options.target}' is ${count} commit${count === 1 ? "" : "s"} behind ${ref}; ask the owner to sync it, or to review it as it is with --behind-ok`);
   }
@@ -342,11 +353,17 @@ function init(options, io) {
     passes: [],
     findings: [],
   };
+  let file;
   try {
-    writeFileSync(options.out, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
+    file = openSync(options.out, "wx");
+    writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
   } catch (error) {
     if (error.code === "EEXIST") throw new RefusedError(`'${options.out}' exists; init never overwrites a record`);
+    // Half a record would stop the next try. This call made the file, so it may remove it.
+    if (file !== undefined) rmSync(options.out, { force: true });
     throw new InputError(`cannot write '${options.out}' (${error.code})`);
+  } finally {
+    if (file !== undefined) closeSync(file);
   }
   io.stdout.write(`${options.out}: ${files.length} files in scope at ${repo.head}\n`);
   if (binary.length > 0) io.stdout.write(`Left out, as ${noText}: ${binary.join(", ")}\n`);
@@ -368,9 +385,9 @@ function coverage(options, io) {
   const shown = shownBy();
   const at = options.commit === undefined ? null : openGit(options.repo);
   if (at !== null && at.commitOf(options.commit) === "") throw new InputError(`'${options.commit}' is not a commit in '${options.repo}'`);
-  // A file that a later fix created was not there for the pass to read.
-  const paths = at === null ? slice.files : slice.files.filter((path) => at.blob(options.commit, path) !== null);
-  if (paths.length === 0) throw new InputError(`no file of '${options.slice}' existed at '${options.commit}'`);
+  // As in status: a file that a later fix created or first changed was not there for the pass to read.
+  const paths = at === null ? slice.files : slice.files.filter((path) => at.wasInScope(options.commit, path, record.base));
+  if (paths.length === 0) throw new InputError(`no file of '${options.slice}' was in scope at '${options.commit}': ${slice.files.join(", ")}`);
   const known = [...new Set([...paths, ...record.slices.flatMap((entry) => entry.files), ...record.seams])];
   const then = at?.textsAt(options.commit, known);
   const sourceOf = (path) => {

@@ -332,7 +332,7 @@ test("a remote with another name counts, and one with no known branch gets a war
   git("update-ref", "refs/heads/main", head);
   git("remote", "add", "upstream", "https://example.invalid/tide.git");
   git("update-ref", "refs/remotes/upstream/main", newer);
-  assert.match(run("init", root, "--out", join(work, "upstream.json")).stderr, /is 1 commit behind upstream\/main/);
+  assert.match(run("init", root, "--out", join(work, "upstream.json")).stderr, /is 1 commit behind upstream\/main/m);
   git("update-ref", "-d", "refs/remotes/upstream/main");
   const unknown = run("init", root, "--out", join(work, "unknown.json"));
   assert.equal(unknown.code, 0);
@@ -607,7 +607,7 @@ test("coverage compares with the commit that the pass read", () => {
   assert.equal(at().code, 1);
   assert.match(at("--commit", "nope").stderr, /is not a commit/);
   const only = save(healthy({ slices: [{ name: "core", files: ["b.ts"] }] }));
-  assert.match(run("coverage", only, "--repo", root, "--slice", "core", "--log", log, "--commit", head).stderr, /no file of 'core' existed/);
+  assert.match(run("coverage", only, "--repo", root, "--slice", "core", "--log", log, "--commit", head).stderr, /no file of 'core' was in scope at .*: b\.ts/);
 });
 
 test("a problem with Git is told as it is", () => {
@@ -714,7 +714,7 @@ test("a folder in a slice, and an empty repository name, are named as mistakes",
   writeFileSync(log, row("one"));
   const refused = run("coverage", save(healthy({ slices: [{ name: "core", files: ["src"] }] })), "--repo", root, "--slice", "core", "--log", log, "--commit", head);
   assert.equal(refused.code, 4);
-  assert.match(refused.stderr, /'src' is not a file at/);
+  assert.match(refused.stderr, /no file of 'core' was in scope at .*: src/);
   assert.equal(run("init", "", "--out", join(work, "nowhere.json")).code, 2);
 });
 
@@ -886,7 +886,7 @@ test("init warns when another remote is ahead of the one it compared with", () =
   git("update-ref", "refs/heads/main", head);
   const shown = run("init", root, "--out", join(work, "fork.json"));
   assert.equal(shown.code, 0);
-  assert.match(shown.stderr, /^Warning: compared with origin\/main, but 1 commit behind upstream\/main/);
+  assert.match(shown.stderr, /^Warning: compared with origin\/main, but 1 commit behind upstream\/main/m);
 });
 
 test("a log with no tool output is named, and does not hide what the others prove", () => {
@@ -905,7 +905,7 @@ test("a log with no tool output is named, and does not hide what the others prov
 test("the report says which levels ran, and what no pass has read", () => {
   const slices = [{ name: "core", files: ["src/a.ts", "src/b.ts"] }, { name: "web", files: ["src/c.ts"] }];
   const shown = report(healthy({ slices, seams: ["src/a.ts"], passes: [pass("low", { id: "P0", prior: true }), ...climbed()] }));
-  assert.match(shown, /## Passes \(2 of 20\)\n\n- \*\*core:\*\* low \(low\), medium \(medium\)\. No pass has read: `src\/b\.ts`\n- \*\*web:\*\* no pass\. No pass has read: `src\/c\.ts`\n- \*\*\(seams\):\*\* no pass\. No pass has read: `src\/a\.ts`\n/);
+  assert.match(shown, /## Passes \(2 of 20\)\n\n`status` says which of these count towards a level\.\n\n- \*\*core:\*\* low \(low\), medium \(medium\)\. No pass has read: `src\/b\.ts`\n- \*\*web:\*\* no pass\. No pass has read: `src\/c\.ts`\n- \*\*\(seams\):\*\* no pass\. No pass has read: `src\/a\.ts`\n/);
 });
 
 test("the number of Git commands does not grow with the number of files", () => {
@@ -981,6 +981,53 @@ test("a wrong folder, and an option given twice, are named as mistakes", () => {
   assert.match(twice.stderr, /--slice is given twice/);
 });
 
+test("a file that had no text when a pass ran was not there for it to read", () => {
+  const { root, git, commit } = repository({ "a.ts": "one\n", "wide.ts": Buffer.from("\ufeffone\n", "utf16le") });
+  symlinkSync("a.ts", join(root, "link.ts"));
+  const old = commit({});
+  rmSync(join(root, "link.ts"));
+  const fix = commit({ "wide.ts": "one\n", "link.ts": "two\n" });
+  const record = healthy({ slices: [{ name: "core", files: ["a.ts", "link.ts", "wide.ts"] }], passes: climbed().map((entry) => ({ ...entry, commit: old, read: ["a.ts"] })), findings: [finding({ pass: "medium", severity: "minor", fixed_in: fix })] });
+  record.bar.gate.passed_at = fix;
+  const path = save(record);
+  assert.equal(JSON.parse(run("status", path, "--repo", root).stdout).healthy, true);
+  const log = join(work, "no-text.jsonl");
+  writeFileSync(log, row("one"));
+  assert.deepEqual(JSON.parse(run("coverage", path, "--repo", root, "--slice", "core", "--log", log, "--commit", old).stdout), { read: ["a.ts"], not_read: [] });
+  assert.equal(git("status", "--porcelain"), "");
+});
+
+test("coverage of a changeset asks only for what had changed by then", () => {
+  const { root, commit, head } = repository({ "a.ts": "one\n", "lib/x.ts": "const x = 1;\n" });
+  const first = commit({ "a.ts": "two\n" });
+  commit({ "lib/x.ts": "const x = 2;\n" });
+  const log = join(work, "changed.jsonl");
+  writeFileSync(log, row("two"));
+  const path = save(healthy({ base: head, slices: [{ name: "core", files: ["a.ts", "lib/x.ts"] }] }));
+  assert.deepEqual(JSON.parse(run("coverage", path, "--repo", root, "--slice", "core", "--log", log, "--commit", first).stdout), { read: ["a.ts"], not_read: [] });
+});
+
+test("init says when it had to guess the default branch", () => {
+  const { root, git, head } = repository({ "a.ts": "one\n" });
+  git("remote", "add", "origin", "https://example.invalid/tide.git");
+  git("update-ref", "refs/remotes/origin/main", head);
+  git("update-ref", "refs/heads/main", head);
+  const init = () => run("init", root, "--out", join(work, `guess-${(count += 1)}.json`), "--passes", "10000");
+  assert.match(init().stderr, /^Warning: .*not known.*origin\/main.*git remote set-head origin --auto/);
+  git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  assert.deepEqual([init().code, init().stderr], [0, ""]);
+});
+
+test("a record that could not be written in full is not left behind", (t) => {
+  const { root } = repository({ "a.ts": "one\n" });
+  const out = join(work, "full-disk.json");
+  const script = resolve(import.meta.dirname, "../skills/health-review/scripts/health.mjs");
+  const shown = spawnSync("sh", ["-c", 'trap "" XFSZ; ulimit -f 0; exec "$@"', "sh", process.execPath, script, "init", root, "--out", out], { encoding: "utf8" });
+  if (shown.signal !== null) return t.skip("the limit ended the process");
+  assert.equal(shown.status, 4, shown.stderr);
+  assert.ok(!existsSync(out));
+});
+
 const many = (count, more = {}) => Array.from({ length: count }, (_, index) => finding({ id: `${more.pass ?? "low"}-${index}`, ...more }));
 const goes = (level, slice = "core") => ({ may_stop: false, next: `run a review of '${slice}' at ${level}` });
 const ends = { may_stop: true, next: "report that it is healthy" };
@@ -1016,6 +1063,7 @@ test("a pass that was not the next step proves nothing, and spoils nothing", () 
     [[low, { ...medium, id: "early" }, { ...low, id: "again", commit: "c3" }, medium], many(3), "early: low was the next step after low"],
     [[low, { ...medium, id: "early", commit: "c1" }, medium], [finding({ severity: "minor" })], "early: F1 had to be fixed first"],
     [[{ ...low, read: [] }, { ...medium, id: "early" }, { ...low, id: "rest" }, medium], [], "early: low had not read src/a.ts"],
+    [[pass("low", { id: "older", slice: "(seams)", prior: true }), pass("low", { id: "lost-too", commit: "b".repeat(40) }), ...climbed()], [], "lost-too: its commit is no longer in this repository"],
     [[...climbed(), pass("low", { id: "s", slice: "(seams)" })], [], "s: it is for the points where slices meet, and there is only one slice"],
     [[pass("low", { id: "lost", commit: "a".repeat(40) }), low, medium], [], "lost: its commit is no longer in this repository"],
   ];
@@ -1156,7 +1204,7 @@ test("a slice whose files were all deleted without a recorded fix needs a look a
   const record = { slices, seams: ["src/b.ts"], passes };
   assert.deepEqual(next(healthy(record), view("c5")), goes("medium"));
   assert.deepEqual(next(healthy({ ...record, findings: [finding({ pass: "medium", severity: "minor", fixed_in: "c5" })] }), view("c5")), ends);
-  const look = pass("medium", { id: "look", commit: "c9", read: [] });
+  const look = pass("medium", { id: "look", commit: "c9", read: ["src/b.ts"] });
   assert.deepEqual(next(healthy({ ...record, passes: [...passes.slice(0, 2), look, ...passes.slice(2)] }), view("c5")), ends);
 });
 
@@ -1177,6 +1225,33 @@ test("a defect that is recorded late, under the last pass, cancels no pass over 
   const view = repo({ files: ["src/a.ts", "src/b.ts"], commitsTo: () => ["c3"] });
   assert.deepEqual(next(healthy({ slices, seams: ["src/a.ts"], passes, findings: [late] }), view), ends);
   assert.deepEqual(ignored(healthy({ slices, seams: ["src/a.ts"], passes, findings: [late] }), view), []);
+});
+
+test("a pass that read nothing is no look at what used a deleted file", () => {
+  const view = repo({ blob: (at, path) => (path === "src/guard.ts" && at >= "c5" ? null : `${path}@same`), commitsTo: (since, path) => (path === "src/guard.ts" && since < "c5" ? ["c5"] : []) });
+  const passes = climbed().map((entry) => ({ ...entry, commit: "c1", read: ["src/a.ts", "src/guard.ts"] }));
+  const step = (...more) => next(healthy({ passes: [...passes, ...more] }), view);
+  assert.deepEqual(step(), goes("medium"));
+  assert.deepEqual(step(pass("medium", { id: "cut", read: [] })), goes("medium"));
+  assert.deepEqual(step(pass("medium", { id: "look" })), ends);
+  // The same where the slice has no file left.
+  const empty = (...more) => next(healthy({ slices: [{ name: "core", files: [] }, { name: "web", files: ["src/a.ts"] }], seams: ["src/a.ts"], passes: [...passes, ...more, ...of("web", "src/a.ts"), ...of("(seams)", "src/a.ts")] }), view);
+  assert.deepEqual(empty(pass("medium", { id: "cut", read: [] })), goes("medium"));
+  assert.deepEqual(empty(pass("medium", { id: "look" })), ends);
+});
+
+test("a look after a finished round is judged by its own findings", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  const view = repo({ files, commitsTo: (since) => (since < "c5" ? ["c5"] : ["c7"]) });
+  const look = (id) => pass("low", { id, commit: "c6", read: ["src/a.ts"] });
+  const rest = pass("low", { id: "rest", commit: "c6", read: ["src/b.ts"] });
+  const step = (passes, findings) => {
+    const record = healthy({ slices: [{ name: "core", files }], passes: [pass("low", { commit: "c1", read: files }), ...passes], findings: [...many(2), ...findings] });
+    record.bar.stage = "building";
+    return next(record, view);
+  };
+  assert.deepEqual(step([look("look"), rest], many(1, { pass: "look", fixed_in: "c7" })), { may_stop: true, next: "report that it is settled" });
+  assert.deepEqual(step([look("look"), rest], [...many(2, { pass: "look", fixed_in: "c7" }), ...many(1, { pass: "rest", fixed_in: "c7" })]), goes("low"), "two looks at one commit add up");
 });
 
 test("three repeats in a row at one level put the design in question, once", () => {

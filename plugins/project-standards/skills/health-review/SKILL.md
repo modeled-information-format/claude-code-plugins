@@ -1,7 +1,7 @@
 ---
 name: health-review
 description: Bring a finished codebase or a large changeset to an agreed health bar with repeated runs of the built-in code-review skill that start at low effort, fix what they find, and raise the effort only while the findings call for it, with slices, coverage proof, checked findings, fixes for every confirmed defect, and a written stopping rule. Use when development is done and the owner wants the whole product reviewed and fixed, wants the design of a project still being built checked early, wants to resume such a review, or asks whether one is finished. Not for one ordinary pull request; use code-review for that.
-argument-hint: "<repository, folder, or commit range> [--stage finished|building] [--passes N] [--auto] | resume <record> [--passes N] | status <record>"
+argument-hint: "<repository, folder, or commit range> [--stage finished|building] [--passes N] [--auto] | resume <record> [--passes N] [--auto] | status <record>"
 disable-model-invocation: true
 ---
 
@@ -64,10 +64,10 @@ looks for weak design, and pauses once `low` settles.
    - **An existing codebase to improve:** a new branch from the synced default branch,
      with no `--base`. For a range `A..B`, a new branch from `B`, with `A` as `--base`.
 3. Do the setup steps that CI does, since a new worktree lacks fetched files. Then run
-   the project's own gate, and fix it first if it fails. If there is none, propose one.
-4. Run `init`, then put each file in a slice, by component. Keep a slice to about
-   30 files or 8,000 lines, the most that one pass has been seen to read whole.
-   Exclude a file only with a reason, such as "generated".
+   the project's own gate. If it fails, or there is none, say so in the plan, with the
+   repair you propose, and make that repair first once the plan is agreed.
+4. Run `init`, then put each file in a slice, by component, of at most about 30 files or
+   8,000 lines. Exclude a file only with a reason, such as "generated".
 5. Order the slices by what failure costs, the costliest first: security, untrusted
    input, data loss, public interfaces, releases.
 6. With more than one slice, list in `seams` the files where they meet: shared types,

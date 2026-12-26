@@ -54,7 +54,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
 | `fixed_in` | The one commit that holds the whole fix. If more turns out to be needed later, the fix had a defect: record that as a finding of its own, under the last pass in the list, so that no pass before it is judged by a defect nobody knew of |
 | `excluded[].path` | A file, or a folder ending in `/` |
-| `slices[].files` | Files in scope, each in one slice. Links, submodules, and files that are binary or saved as UTF-16 (any file with a NUL byte) are never in scope, and neither are files that a changeset deletes. `init` names the last three kinds: save a source file as UTF-8, and look for what still needs a deleted one. `status` names an entry that is not in scope, such as a deleted file; remove it |
+| `slices[].files` | Files in scope, each in one slice. Do not move files between slices, or take in an excluded one, once a pass over the slice has run: the passes would count as not having read them. Put a file that is taken in later in a slice of its own. Links, submodules, and files that are binary or saved as UTF-16 (any file with a NUL byte) are never in scope, and neither are files that a changeset deletes. `init` names the last three kinds: save a source file as UTF-8, and look for what still needs a deleted one. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `seams` | The files where slices meet; needed when there is more than one slice |
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences. They stay if the owner later wants to be asked again |
@@ -72,7 +72,8 @@ so what comes next.
 
 **A round** is the passes at one level that together read the whole part. A pass adds to
 the round before it when it read the same commit, or read only some files while that round
-was incomplete. A pass that read the whole part after fixes is a new round.
+was incomplete. A pass that read the whole part after fixes is a new round. After a complete
+round, a look at only some files is judged by what that look confirms.
 
 **What follows a round** depends on the important defects it confirmed. Three or more: the
 same level again. One or two: one level up, or `xhigh` again. None: `medium` after `low`,
@@ -80,7 +81,9 @@ and otherwise the part is done. Minor fixes made after that need no further look
 that changed in any commit other than a recorded fix does, and so does one whose reviewed
 commit has left the branch, after a reset for example. It is enough to read that file at
 the same level. Where such a commit deleted a file, read what used it, at that level.
-If the slice has no file left, record that pass with an empty `read` list. A commit that
+Its `read` list
+holds the files that were read for it, also where the slice itself has no file left. A pass
+that read nothing is no such look. A commit that
 undoes a recorded fix counts as such a commit too, and so does a merge that changed a file
 in scope.
 
@@ -133,7 +136,8 @@ also refuses a checkout that is not a linked worktree: add one with `git worktre
 add`. It refuses a record inside the worktree, unless Git ignores it. And it refuses a
 repository that is behind its remote's default branch, as last fetched. Ask the owner to
 sync it, or give `--behind-ok` if they chose not to. It only warns when a
-remote has no default branch to compare with; fetch it and look. It compares with `origin`
+remote has no default branch to compare with; fetch it and look. It also warns when it had
+to guess the default branch. It compares with `origin`
 where there is one, and warns when another remote, such as the source of a fork, is ahead.
 
 ### input-unreadable
