@@ -42,7 +42,17 @@ something they said.
 | 33 | Where the owner has a repository template, a new repository starts from it and is then audited. The CI and release templates in these skills are for a repository with no template and no central workflows to call | Owner, 2026-12-24 |
 | 34 | A release attests provenance, an SBOM, a signature, a vulnerability report, and the verdict of each gate, and verification reads the verdict. The audit reports, as advice, a workflow that publishes with no attestation or verification step in sight | Owner, 2026-12-24: release attestations are in scope, and the audit check is advice because it reads text. The list of what is attested is derived from the owner's release workflows |
 | 35 | A sample is not the project: the audit skips eval data, test data, and a skill's files for copying | Derived, after the audit reported its own templates as defects |
-| 36 | Everything else in these skills | Derived |
+| 36 | A finished product is reviewed from low effort upward: fix what a round finds, and raise the effort only as findings diminish, until it is healthy. No level is ever skipped | Owner, 2026-12-26 |
+| 37 | In a health review every confirmed defect is fixed, whatever its severity. The owner agrees the plan, is asked only how to fix an important defect where there is a real choice, and is never brought a minor one | Owner, 2026-12-26 |
+| 38 | A part goes up a level when a round confirms fewer than three important findings, and otherwise repeats the level | Owner, 2026-12-26; the number was proposed to them as untested |
+| 39 | A health review has a pass budget, agreed with the plan. Running out with work open stops the review and is not health | The limit: Owner, 2026-12-26. The rest: Derived |
+| 40 | A health review asks the owner to sync a repository that is behind its remote, before it does anything else | Owner, 2026-12-26 |
+| 41 | Every health review runs in a worktree: on the branch of finished work that will become a pull request, or on a new branch from the synced default branch when the aim is to improve an existing codebase | Owner, 2026-12-26 |
+| 42 | Pull requests from a health review are never stacked: one for each part, merged before the next part starts. Fixes to finished work go into its own pull request | Owner, 2026-12-26 |
+| 43 | A health review can run without questions, only when the owner starts it so and sets the pass limit. It takes its own recommendations, lists each one with what it passed over, and still stops for anything published, merged, or left unfixed | Owner, 2026-12-26 |
+| 44 | A health review asks whether the project is finished or still being built. One still being built gets its design checked: `low` repeats until it settles, shared causes are sought after every round, and the higher levels wait until it is finished | Owner, 2026-12-26 |
+| 45 | Every change gets a `low` code review, with every real finding fixed, before it is pushed and its pull request is opened. The description says what that review found. If `health-review` was not used, it is suggested before the pull request is opened. If the pull request is open without one, `/code-review medium` is suggested. Once a `health-review` has reached its stopping point, no other review is suggested, except `medium` for program code or workflows it did not cover | Owner, 2026-12-26; to be judged after about ten pull requests |
+| 46 | Everything else in these skills | Derived |
 
 ## Gaps filled
 
@@ -60,3 +70,4 @@ the rest. They are the weakest rules here. Correct them freely.
 | About 150 lines as the size of a `SKILL.md` | `claude-plugins` |
 | `persist-credentials: false` on every checkout | `ci-security` |
 | When to write a spec set ("more than a day or so") | `planning` |
+| Slices of about 30 files or 8,000 lines, 95% of lines as proof of a read, `xhigh` as the top for high-risk slices, and three rounds at one level before the design is questioned | `health-review` |

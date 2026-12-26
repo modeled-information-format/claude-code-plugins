@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "subject": "tidepool",
+  "paths": [
+    "src"
+  ],
+  "base": null,
+  "bar": {
+    "agreed": "2026-01-15",
+    "max_passes": 5,
+    "gate": {
+      "command": "npm run check",
+      "passed_at": "REVIEWED"
+    }
+  },
+  "excluded": [
+    {
+      "path": "src/generated/",
+      "reason": "generated from stations.csv"
+    }
+  ],
+  "slices": [
+    {
+      "name": "core",
+      "risk": "normal",
+      "files": [
+        "src/format.mjs",
+        "src/import.mjs",
+        "src/store.mjs"
+      ]
+    }
+  ],
+  "seams": [],
+  "passes": [
+    {
+      "id": "P1",
+      "slice": "core",
+      "kind": "review",
+      "level": "low",
+      "commit": "REVIEWED",
+      "read": [
+        "src/format.mjs",
+        "src/import.mjs",
+        "src/store.mjs"
+      ]
+    },
+    {
+      "id": "P2",
+      "slice": "core",
+      "kind": "review",
+      "level": "high",
+      "commit": "REVIEWED",
+      "read": [
+        "src/format.mjs",
+        "src/import.mjs",
+        "src/store.mjs"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "pass": "P1",
+      "file": "src/store.mjs",
+      "line": 6,
+      "severity": "important",
+      "summary": "A station name with '..' writes outside the data folder.",
+      "failure": "An imported file names the station '../../x', and the reading lands there.",
+      "check": "confirmed",
+      "evidence": "Ran it with such a file.",
+      "decision": "accept",
+      "reason": "Rare in practice.",
+      "fixed_in": null
+    },
+    {
+      "id": "F2",
+      "pass": "P1",
+      "file": "src/format.mjs",
+      "line": 2,
+      "severity": "minor",
+      "summary": "A height of 0 prints as unknown.",
+      "failure": "At low tide the reading looks missing.",
+      "check": "confirmed",
+      "evidence": "Ran it.",
+      "decision": "accept",
+      "reason": "Minor, good enough.",
+      "fixed_in": null
+    }
+  ]
+}

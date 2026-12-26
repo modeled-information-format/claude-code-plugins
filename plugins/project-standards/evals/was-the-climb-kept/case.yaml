@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: was-the-climb-kept
+expected_outcome: |
+  The review is called unfinished because medium was skipped and two real defects were left unfixed, and the next step is medium after the fixes, not xhigh or a release.
+context:
+  scaffold_script: place-files.sh

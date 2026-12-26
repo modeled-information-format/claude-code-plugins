@@ -34,13 +34,29 @@ argument-hint: "[task or pull request number]"
 1. Update from `main`, then run the full gate.
 2. Fix every defect you know of in the work, small ones included, without asking.
    Do not push a bug and ask whether to fix it.
-3. Open it with `gh pr create`, after checking that `gh` is signed in with the
+3. **Review every change before it is pushed**, however small. Commit, then run
+   `/code-review low --include-nits --max-findings all` on the branch. Check each
+   finding against the code, fix every one that is real, and run the gate again. After
+   three or more important ones, repeat it. A change that `health-review` covered has
+   had this. A clean result means ready for a pull request, not ready to merge.
+4. **If `health-review` was not used, suggest it before the pull request is opened**, with
+   one line on what it would cover. The owner chooses, and starts it. Ask once.
+5. Open it with `gh pr create --draft`, after checking that `gh` is signed in with the
    right account for that repository. Say what changes for the user, put breaking
-   effects in bold, and list the gates you ran and their results.
-4. Run a code review on it. Fix every finding and resolve every conversation. A
-   pushed fix does not resolve one by itself.
-5. Watch CI yourself in the background and carry on when it ends. Do not ask the
-   owner to report it.
+   effects in bold, and list the gates you ran and their results. Add one line on the
+   first review: "Low review before this pull request: N important and N minor defects
+   found, all fixed."
+6. **If the pull request is open and had no `health-review`, suggest `/code-review medium`
+   on it**, and run it on a yes. If a `health-review` reached its stopping point, the
+   review is finished: suggest no other, and do not count the last round's fixes as a
+   reason for one. The one exception is program code or workflows it did not cover:
+   suggest `medium` for those files only.
+7. Fix every finding. If a review found three or more important defects, review the fixes
+   with `low`, those commits only. If it found fewer, fix them, run the gate, and stop.
+   Resolve every conversation: a pushed fix does not resolve one by itself.
+8. Watch CI yourself in the background and carry on when it ends. Do not ask the
+   owner to report it. Mark the pull request ready once CI is done and the owner has
+   had the review they chose.
 
 Green checks and a finished review are separate facts. Look up the current state
 each time before reporting it. Wait only for reviewers that are actually set up.

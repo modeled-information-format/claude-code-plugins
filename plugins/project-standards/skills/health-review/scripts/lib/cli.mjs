@@ -1,0 +1,264 @@
+// The command line of the health review record: arguments, files, and Git.
+
+import { execFileSync } from "node:child_process";
+import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+
+import { coverageOf, gaps, InputError, isSettled, linesShown, passesUsed, report, SEAMS, validate, within } from "./record.mjs";
+
+export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
+                       [--stage STAGE] [--passes N] [--behind-ok | --auto]
+       health.mjs coverage RECORD --repo REPO --slice NAME --log LOG [--log LOG]...
+       health.mjs status RECORD --repo REPO
+       health.mjs report RECORD
+
+Keep the record of a health review. Only init writes, and only a new record.
+
+  init       write a record that lists the files in scope, all still unsorted
+  coverage   say which files of a slice a review pass was shown in full
+  status     list what is missing before the subject is healthy
+  report     print every finding in full, as Markdown
+
+  --stage STAGE     finished, or building for a project that is not (default:
+                    finished)
+  --passes N        the most review passes the owner allows
+  --auto            the owner started this review to run without questions;
+                    needs --passes and --stage
+  --behind-ok       let init record a repository that is behind its remote
+  --format FORMAT   pretty or json, for coverage and status (default: pretty on
+                    a terminal, else json)
+  --help            show this text
+
+Exit codes: 0 done or healthy, 1 not healthy or not all read, 2 usage, 3
+refused, 4 a file or the repository cannot be read, 70 internal.
+`;
+
+class UsageError extends Error {}
+class RefusedError extends Error {}
+
+const FLAGS = {
+  init: ["out", "path", "base", "stage", "passes", "behind-ok", "auto"],
+  coverage: ["repo", "slice", "log", "format"],
+  status: ["repo", "format"],
+  report: [],
+};
+const NEEDS = { init: ["out"], coverage: ["repo", "slice", "log"], status: ["repo"], report: [] };
+const MANY = ["path", "log"];
+const SWITCHES = ["behind-ok", "auto"];
+
+function parse(args) {
+  if (args.includes("--help") || args.includes("-h")) return { command: "help" };
+  const [command, ...rest] = args;
+  if (!Object.hasOwn(FLAGS, command ?? "")) throw new UsageError(`unknown command '${command ?? ""}'; use ${Object.keys(FLAGS).join(", ")}`);
+  const options = { command, target: undefined, path: [], log: [] };
+  while (rest.length > 0) {
+    const arg = rest.shift();
+    if (!arg.startsWith("-")) {
+      if (options.target !== undefined) throw new UsageError(`unexpected argument '${arg}'`);
+      options.target = arg;
+      continue;
+    }
+    const name = arg.replace(/^--/, "");
+    if (!FLAGS[command].includes(name)) throw new UsageError(`${command} has no option '${arg}'`);
+    if (SWITCHES.includes(name)) {
+      options[name] = true;
+      continue;
+    }
+    const value = rest.shift();
+    if (value === undefined) throw new UsageError(`${arg} needs a value`);
+    if (MANY.includes(name)) options[name].push(value);
+    else options[name] = value;
+  }
+  if (options.target === undefined) throw new UsageError(`${command} needs a ${command === "init" ? "repository" : "record"}`);
+  for (const name of NEEDS[command]) if (options[name] === undefined || options[name].length === 0) throw new UsageError(`${command} needs --${name}`);
+  if (options.passes !== undefined && !/^[1-9]\d{0,3}$/.test(options.passes)) throw new UsageError(`--passes is '${options.passes}'; use a whole number above 0`);
+  if (options.stage !== undefined && !["finished", "building"].includes(options.stage)) throw new UsageError(`unknown stage '${options.stage}'; use finished or building`);
+  if (options.auto && options.stage === undefined) throw new UsageError("--auto needs --stage, because only the owner knows whether the project is finished");
+  if (options.auto && options.passes === undefined) throw new UsageError("--auto needs --passes, because only the owner sets the limit");
+  if (options.auto && options["behind-ok"]) throw new UsageError("--auto cannot be used with --behind-ok, which is the owner's choice to make");
+  if (options.format !== undefined && !["pretty", "json"].includes(options.format)) throw new UsageError(`unknown format '${options.format}'; use pretty or json`);
+  return options;
+}
+
+/** A repository's own Git settings can name a program to run. Never run it. */
+const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+
+function openGit(root) {
+  const git = (...args) => execFileSync("git", [...SAFE_GIT, "-C", root, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+  const attempt = (otherwise, ...args) => {
+    try {
+      return git(...args);
+    } catch {
+      return otherwise;
+    }
+  };
+  const top = attempt(null, "rev-parse", "--show-prefix");
+  if (top === null) throw new InputError(`'${root}' is not a Git repository`);
+  if (top.trim() !== "") throw new InputError(`'${root}' is inside a repository; name its root folder`);
+  const commitOf = (ref) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`).trim();
+  const head = commitOf("HEAD");
+  if (head === "") throw new InputError(`'${root}' has no commits`);
+  const split = (listed) => listed.split("\0").filter((path) => path !== "");
+  return {
+    head,
+    commitOf,
+    /** Whether this is a linked worktree, and not the repository's own checkout. */
+    linked: resolve(root, git("rev-parse", "--git-dir").trim()) !== resolve(root, git("rev-parse", "--git-common-dir").trim()),
+    /**
+     * How far HEAD, or the local copy of the default branch, is behind the remote's
+     * default branch, as last fetched. The local copy counts because a worktree made
+     * from the newer commits would otherwise hide that the owner's copy is old.
+     */
+    behind() {
+      const named = attempt("", "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD").trim();
+      const ref = [named, "origin/main", "origin/master"].find((name) => name !== "" && commitOf(name) !== "");
+      if (ref === undefined) return { ref: null, count: 0 };
+      const local = commitOf(`refs/heads/${ref.replace(/^origin\//, "")}`) || head;
+      const counts = [head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(ref)}`)));
+      return { ref, count: Math.max(...counts) };
+    },
+    clean: git("status", "--porcelain").trim() === "",
+    scope(paths, base) {
+      let files = split(git("ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"));
+      if (base !== null) {
+        if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
+        const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", `${commitOf(base)}...HEAD`)));
+        files = files.filter((path) => changed.has(path));
+      }
+      return paths.length === 0 ? files : files.filter((path) => paths.some((entry) => within(path, entry)));
+    },
+    blob: (commit, path) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`).trim() || null,
+    contains: (commit, older) => commitOf(commit) !== "" && commitOf(older) !== "" && attempt(null, "merge-base", "--is-ancestor", commitOf(older), commitOf(commit)) !== null,
+  };
+}
+
+function readText(path) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch (error) {
+    throw new InputError(`cannot read '${path}' (${error.code})`);
+  }
+}
+
+function readRecord(path) {
+  let record;
+  try {
+    record = JSON.parse(readText(path));
+  } catch (error) {
+    if (error instanceof InputError) throw error;
+    throw new InputError(`'${path}' is not valid JSON: ${error.message}`);
+  }
+  return validate(record);
+}
+
+function init(options, io) {
+  const repo = openGit(options.target);
+  if (!repo.linked) throw new RefusedError(`'${options.target}' is the repository's own checkout; add a worktree and review that`);
+  const { ref, count } = repo.behind();
+  if (count > 0 && options["behind-ok"] !== true) {
+    throw new RefusedError(`'${options.target}' is ${count} commit${count === 1 ? "" : "s"} behind ${ref}; ask the owner to sync it, or to review it as it is with --behind-ok`);
+  }
+  const base = options.base === undefined ? null : repo.commitOf(options.base) || options.base;
+  const paths = options.path.map((path) => path.replace(/^\.\//, "").replace(/\/+$/, "")).filter((path) => path !== "" && path !== ".");
+  const files = repo.scope(paths, base);
+  if (files.length === 0) throw new InputError("no committed file is in that scope");
+  const record = {
+    version: 1,
+    subject: basename(resolve(options.target)),
+    paths,
+    base,
+    bar: { agreed: null, stage: options.stage ?? "finished", by: options.auto ? "auto" : "owner", max_passes: options.passes === undefined ? null : Number(options.passes), gate: { command: null, passed_at: null } },
+    excluded: [],
+    slices: [{ name: "unsorted", risk: "normal", files }],
+    seams: [],
+    unfinished: [],
+    choices: [],
+    merges: [],
+    passes: [],
+    findings: [],
+  };
+  try {
+    writeFileSync(options.out, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
+  } catch (error) {
+    if (error.code === "EEXIST") throw new RefusedError(`'${options.out}' exists; init never overwrites a record`);
+    throw new InputError(`cannot write '${options.out}' (${error.code})`);
+  }
+  io.stdout.write(`${options.out}: ${files.length} files in scope at ${repo.head}\n`);
+  return 0;
+}
+
+function coverage(options, io) {
+  const record = readRecord(options.target);
+  const slice = options.slice === SEAMS ? { files: record.seams } : record.slices.find((entry) => entry.name === options.slice);
+  if (slice === undefined) throw new InputError(`the record has no slice '${options.slice}'; it has ${record.slices.map((entry) => entry.name).join(", ")}`);
+  const shown = new Set(options.log.flatMap((path) => [...linesShown(readText(path))]));
+  const files = slice.files.map((path) => {
+    const full = join(options.repo, path);
+    // A symbolic link may lead outside the repository, so it is never followed.
+    if (!existsSync(full) || !lstatSync(full).isFile()) throw new InputError(`'${path}' is not a file in '${options.repo}'`);
+    return { path, ...coverageOf(readText(full), shown) };
+  });
+  const missing = files.filter((file) => !file.read);
+  print(options, io, { read: files.filter((file) => file.read).map((file) => file.path), not_read: missing.map(({ path, share }) => ({ path, share })) }, () => [
+    ...missing.map((file) => `not read: ${file.path} (${Math.floor(file.share * 100)}% of its lines were shown)`),
+    `${files.length - missing.length} of ${files.length} files read`,
+  ]);
+  return missing.length === 0 ? 0 : 1;
+}
+
+function status(options, io) {
+  const record = readRecord(options.target);
+  const repo = openGit(options.repo);
+  const missing = gaps(record, { ...repo, files: repo.scope(record.paths, record.base) });
+  const passes = { used: passesUsed(record), max: record.bar.max_passes ?? null };
+  const settled = isSettled(record, missing);
+  print(options, io, { healthy: missing.length === 0, settled, commit: repo.head, passes, missing }, () => [
+    ...missing.map((gap) => `${gap.about}: ${gap.message}`),
+    `Passes: ${passes.used} of ${passes.max ?? "no agreed number"}`,
+    missing.length === 0 ? `Healthy at ${repo.head}` : settled ? `Settled at ${repo.head}: pause here until the project is finished` : `Not healthy yet: ${missing.length} open`,
+  ]);
+  return missing.length === 0 ? 0 : 1;
+}
+
+function print(options, io, data, pretty) {
+  const machine = options.format === "json" || (options.format === undefined && !io.stdout.isTTY);
+  io.stdout.write(machine ? `${JSON.stringify(data, null, 2)}\n` : `${pretty().join("\n")}\n`);
+}
+
+const PROBLEMS = [
+  [UsageError, "usage", "The command line is not valid", 400, 2, "run with --help to see the commands"],
+  [RefusedError, "refused", "The record was not written", 409, 3, "do what the message says, then run init again"],
+  [InputError, "input-unreadable", "An input cannot be used", 422, 4, "correct what the message names"],
+];
+
+function problem(error) {
+  const known = PROBLEMS.find(([type]) => error instanceof type);
+  const [, slug, title, code, exitCode, fix] = known ?? [null, "internal", "The command failed", 500, 70, "report this with the command you ran"];
+  return {
+    type: `https://github.com/modeled-information-format/claude-code-plugins/blob/main/plugins/project-standards/skills/health-review/references/record.md#${slug}`,
+    title,
+    status: code,
+    detail: error.message,
+    exit_code: exitCode,
+    retry_after: null,
+    suggested_fix: { description: fix, applicability: "unspecified" },
+    code_actions: [],
+  };
+}
+
+/** Run one command. `io` holds the streams, so tests can read what was written. */
+export function main(args, io) {
+  try {
+    const options = parse(args);
+    if (options.command === "help") io.stdout.write(HELP);
+    else if (options.command === "report") io.stdout.write(report(readRecord(options.target)));
+    else return { init, coverage, status }[options.command](options, io);
+    return 0;
+  } catch (error) {
+    const details = problem(error);
+    const format = args.includes("--format") ? args[args.indexOf("--format") + 1] : undefined;
+    const machine = format === "json" || (format !== "pretty" && !io.stderr.isTTY);
+    io.stderr.write(machine ? `${JSON.stringify(details)}\n` : `Error: ${details.detail}\n  Fix: ${details.suggested_fix.description}\n`);
+    return details.exit_code;
+  }
+}

@@ -1,0 +1,109 @@
+# The health review record
+
+`init` writes the file. Edit it as the review goes on; `status` reads it and never
+writes. An unknown value is an error, so a typing mistake cannot pass for health.
+
+```json
+{
+  "version": 1,
+  "subject": "tidepool",
+  "paths": ["src"],
+  "base": null,
+  "bar": {
+    "agreed": "2026-01-15",
+    "stage": "finished",
+    "by": "owner",
+    "max_passes": 5,
+    "gate": { "command": "npm run check", "passed_at": "<full commit>" }
+  },
+  "excluded": [{ "path": "src/generated/", "reason": "generated from the schema" }],
+  "slices": [{ "name": "storage", "risk": "high", "files": ["src/store.ts"] }],
+  "seams": [],
+  "unfinished": [],
+  "choices": [],
+  "merges": [],
+  "passes": [
+    {
+      "id": "P1", "slice": "storage", "kind": "review", "level": "low",
+      "commit": "<full commit>", "read": ["src/store.ts"]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1", "pass": "P1", "file": "src/store.ts", "line": 42,
+      "severity": "important",
+      "summary": "A failed write leaves half a file.",
+      "failure": "The disk fills during a save, and the next start cannot read it.",
+      "check": "confirmed", "evidence": "Reproduced with a full disk image.",
+      "decision": "fix", "reason": null, "fixed_in": "<full commit>"
+    }
+  ]
+}
+```
+
+| Field | Values |
+|---|---|
+| `paths` | Folders or files in scope; empty means the whole repository |
+| `base` | Set for a changeset: only files changed since this commit are in scope |
+| `bar.agreed` | The date the owner agreed the plan, or that an `auto` review showed it and started; else `null` |
+| `bar.stage` | `finished`, or `building` for a project that is not; see [stages.md](stages.md) |
+| `bar.by` | `owner` where the owner agrees the plan and answers questions, `auto` where they started it with `--auto` |
+| `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
+| `bar.gate.passed_at` | The commit at which the gate last passed |
+| `excluded[].path` | A file, or a folder ending in `/` |
+| `slices[].risk` | `normal` climbs to `high`; `high` climbs to `xhigh` |
+| `seams` | The files where slices meet; needed when there is more than one slice |
+| `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
+| `choices[]` | Only with `auto`: each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences |
+| `merges[]` | One entry for each merged part: its `slice`, the `head` of its branch, and the `commit` that the merge put on the default branch |
+| `passes[].slice` | A slice's name, or `(seams)` for the pass where slices meet |
+| `passes[].kind` | `review` for a round over the whole slice, `fixes` for a last look at the fixes made after the top level |
+| `passes[].level` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
+| `passes[].prior` | `true` for a pass run before the plan was agreed. It is kept for its findings only: it uses no budget and proves no level. Leave it out otherwise |
+| `passes[].read` | The files that `coverage` proved were read. For `fixes`: the files changed in the range that the pass read |
+| `findings[].severity` | `important` or `minor`. It sets the order of work and the climb, never whether a defect is fixed |
+| `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
+| `findings[].decision` | `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one. `accept` only when the owner said to leave it, with their words in `reason` |
+
+List passes in the order they ran. `status` checks the climb from that order: every
+part starts at `low`, skips no level, is read in full at each, has everything a round
+confirmed fixed before the next, and goes up only after a round that confirmed fewer
+than three important findings. A pass counts as part of the round before it when it
+only makes up for files that one missed, or when it read the same commit.
+
+## How coverage is proved
+
+`coverage` compares each file's lines with the text that the reviewer's tools
+returned, as recorded in the log. A file counts as read when at least 95% of its
+distinct lines are there. It proves that the reviewer was shown the text, not that
+it thought about it. A `fixes` pass usually reads only the changed parts, so use
+its list of changed files, not this command.
+
+The log is Claude Code's own and its format may change. If `coverage` finds no
+tool output in it, it fails rather than report that nothing was read.
+
+## Exit codes and errors
+
+`status` exits 0 when healthy and 1 when not. A project still being built is never
+healthy: `settled` says when to pause, and `later` marks what waits until then. `coverage` exits 0 when each file of
+the slice was read and 1 when one was not. The rest are errors.
+
+### usage
+
+Exit 2. The command line is not valid. Run it with `--help`.
+
+### refused
+
+Exit 3. `init` never overwrites a record: resume that one, or name another file. It
+also refuses a checkout that is not a linked worktree: add one with `git worktree
+add`. And it refuses a repository that is behind its remote's default branch, as last
+fetched. Ask the owner to sync it, or give `--behind-ok` if they chose not to.
+
+### input-unreadable
+
+Exit 4. The record, the log, or the repository cannot be used. The message names
+the field or file to correct.
+
+### internal
+
+Exit 70. A defect in the script. Report it with the command you ran.

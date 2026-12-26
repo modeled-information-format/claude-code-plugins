@@ -30,7 +30,8 @@ Ask for the work as usual. Claude loads the skills that fit: writing Rust loads
 
 To call one yourself, type its name and an argument, such as
 `/project-standards:project-start audit .`. Each skill shows a hint of what it
-accepts.
+accepts. `health-review` never loads by itself: only you can start it, because it can
+use much of your plan.
 
 | Area | Skills |
 |---|---|
@@ -38,7 +39,7 @@ accepts.
 | Languages | `rust`, `typescript`, `python`, `shell` |
 | Repository | `repo-layout`, `documentation`, `decision-records`, `planning` |
 | Interfaces | `cli-design`, `config-and-folders`, `error-reporting`, `mcp-servers`, `observability`, `data-handling` |
-| Quality and delivery | `testing`, `ci-security`, `releases`, `git-workflow` |
+| Quality and delivery | `testing`, `ci-security`, `releases`, `git-workflow`, `health-review` |
 | Claude Code | `claude-plugins` |
 
 The audit also runs by itself. It only reads files, and needs Git and Node 22 or
