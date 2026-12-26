@@ -1022,7 +1022,8 @@ test("a record that could not be written in full is not left behind", (t) => {
   const { root } = repository({ "a.ts": "one\n" });
   const out = join(work, "full-disk.json");
   const script = resolve(import.meta.dirname, "../skills/health-review/scripts/health.mjs");
-  const shown = spawnSync("sh", ["-c", 'trap "" XFSZ; ulimit -f 0; exec "$@"', "sh", process.execPath, script, "init", root, "--out", out], { encoding: "utf8" });
+  // Node gives every child its coverage folder. An empty file there would break the report.
+  const shown = spawnSync("sh", ["-c", 'unset NODE_V8_COVERAGE; trap "" XFSZ; ulimit -f 0; exec "$@"', "sh", process.execPath, script, "init", root, "--out", out], { encoding: "utf8" });
   if (shown.signal !== null) return t.skip("the limit ended the process");
   assert.equal(shown.status, 4, shown.stderr);
   assert.ok(!existsSync(out));
