@@ -30,6 +30,12 @@ const objectsOf = (value, where) => {
 };
 const text = (value) => typeof value === "string" && value.trim() !== "";
 
+const isDate = (value) => /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00Z`).getUTCDate() === Number(value.slice(8));
+/** A defect that the owner chose to leave: with their words, and the day they said them. */
+const isAccepted = (finding) => finding.decision === "accept" && text(finding.reason) && (finding.accepted_on ?? null) !== null;
+/** The confirmed defects that the owner chose to leave. */
+export const accepted = (record) => record.findings.filter((finding) => finding.check === "confirmed" && isAccepted(finding));
+
 /** Refuse a record that a typing mistake could make look healthy. */
 export function validate(record) {
   if (record?.version !== 1) throw new InputError("the record's version is not 1");
@@ -39,7 +45,7 @@ export function validate(record) {
   const limit = record.bar.max_passes ?? null;
   if (limit !== null && !(Number.isInteger(limit) && limit > 0)) throw new InputError(`bar.max_passes is '${limit}'; use a whole number above 0`);
   const agreed = record.bar.agreed ?? null;
-  if (agreed !== null && !(/^\d{4}-\d{2}-\d{2}$/.test(agreed) && new Date(`${agreed}T00:00Z`).getUTCDate() === Number(agreed.slice(8)))) throw new InputError(`bar.agreed is '${agreed}'; use the date of the agreement, such as 2026-01-15, or null`);
+  if (agreed !== null && !isDate(agreed)) throw new InputError(`bar.agreed is '${agreed}'; use the date of the agreement, such as 2026-01-15, or null`);
   oneOf(record.bar.by ?? "owner", ["owner", "auto"], "bar.by");
   oneOf(record.bar.stage ?? "finished", ["finished", "building"], "bar.stage");
   for (const part of listOf(record.unfinished ?? [], "unfinished")) if (!text(part)) throw new InputError("unfinished holds an empty entry");
@@ -82,6 +88,7 @@ export function validate(record) {
     oneOf(finding.pass, [...passes], `the pass of finding ${finding.id}`);
     oneOf(finding.severity, ["important", "minor"], `the severity of finding ${finding.id}`);
     oneOf(finding.check, ["unchecked", "confirmed", "rejected"], `the check of finding ${finding.id}`);
+    if ((finding.accepted_on ?? null) !== null && !isDate(finding.accepted_on)) throw new InputError(`accepted_on of finding ${finding.id} is '${finding.accepted_on}'; use the date on which the owner said to leave it`);
     if (finding.check === "confirmed" || (finding.decision ?? null) !== null) oneOf(finding.decision, ["pending", "fix", "accept"], `the decision of finding ${finding.id}`);
   }
   return record;
@@ -95,7 +102,7 @@ export const within = (path, entry) => path === entry || path.startsWith(entry.e
 
 const isExcluded = (record, path) => record.excluded.some((entry) => (entry.path.endsWith("/") ? path.startsWith(entry.path) : path === entry.path));
 
-const confirmedIn = (record, passes) => record.findings.filter((finding) => finding.check === "confirmed" && finding.decision !== "accept" && passes.some((pass) => pass.id === finding.pass));
+const confirmedIn = (record, passes) => record.findings.filter((finding) => finding.check === "confirmed" && !isAccepted(finding) && passes.some((pass) => pass.id === finding.pass));
 const isImportant = (finding) => finding.severity === "important";
 
 /**
@@ -125,6 +132,8 @@ export function gaps(record, repo) {
 
   if (!text(record.bar.agreed)) add("plan", "bar", record.bar.by === "auto" ? "the plan has not been shown and started" : "the owner has not agreed the plan");
   if (!text(record.bar.gate.command)) add("gate", "gate", "no gate command is recorded");
+  // Running the gate again would not help where only the hash is wrong.
+  else if (text(record.bar.gate.passed_at) && !repo.known(record.bar.gate.passed_at)) add("record", "gate", `names the commit '${record.bar.gate.passed_at}', which is not the full hash of a commit in this repository`);
   else if (record.bar.gate.passed_at !== repo.head) add("gate", "gate", `'${record.bar.gate.command}' has not passed at the current commit`);
   if (!repo.clean) add("tree", "tree", "there are uncommitted changes, which no pass has seen");
 
@@ -153,7 +162,7 @@ export function gaps(record, repo) {
       const mine = !isImportant(finding) || record.bar.by === "auto";
       add(mine ? "fix" : "ask", finding.id, !isImportant(finding) ? "is minor, so choose the fix yourself; never put it to the owner" : record.bar.by === "auto" ? "is not fixed; choose the fix yourself, and log it in choices" : "waits for the owner's answer");
     }
-    if (finding.decision === "accept" && !text(finding.reason)) add("fix", finding.id, "is left unfixed without the owner's own words");
+    if (finding.decision === "accept" && !isAccepted(finding)) add("fix", finding.id, "is left unfixed without the owner's own words and the date, in reason and accepted_on");
     if (finding.decision === "fix") {
       const seen = record.passes.find((pass) => pass.id === finding.pass).commit;
       if (!text(finding.fixed_in)) add("fix", finding.id, "is to be fixed and is not");
@@ -261,9 +270,10 @@ export const uncounted = (record, repo) => [
  * findings decide what follows: three or more repeat the level; one or two go up; none
  * goes up from low, where few findings are reported, and ends the climb at any other
  * level. A pass that was not the next step proves nothing, so it costs a pass and spoils
- * nothing. `count` limits how many of the record's passes are looked at.
+ * nothing. `count` and `head` give the answer as it was after that many passes, at that
+ * commit.
  */
-function progress(record, repo, name, count = record.passes.length) {
+function progress(record, repo, name, count = record.passes.length, head = repo.head) {
   const building = record.bar.stage === "building";
   const files = partsOf(record).find((part) => part.name === name).files.filter((path) => repo.files.includes(path) && !isExcluded(record, path));
   const rounds = [];
@@ -272,8 +282,18 @@ function progress(record, repo, name, count = record.passes.length) {
   let looked; // The commit of the last pass that read anything.
   const confirmed = [];
 
-  const missed = (round) => files.filter((path) => !round.read.has(path) && round.commits.some((commit) => repo.wasInScope(commit, path)));
-  const isDone = (round) => files.length === 0 || (round !== undefined && missed(round).length === 0 && follows(round) === null);
+  /**
+   * Whether a file that a round could not see took the place of one it had not read. A file
+   * that another part read is left out, and so is one that is still there.
+   */
+  const replaced = (round, path) =>
+    round.commits.every((commit) => !repo.wasInScope(commit, path)) &&
+    round.commits.some((commit) =>
+      repo.commitsTo(commit, path).some((change) =>
+        repo.changedIn(change).some((old) => !repo.files.includes(old) && !isExcluded(record, old) && !round.read.has(old) && repo.wasInScope(commit, old) && !record.passes.some((pass) => pass.slice !== name && pass.read.includes(old))),
+      ),
+    );
+  const missed = (round) => files.filter((path) => !round.read.has(path) && (round.commits.some((commit) => repo.wasInScope(commit, path)) || replaced(round, path)));
   const isFixed = (finding, commit) => text(finding.fixed_in) && repo.contains(commit, finding.fixed_in);
   /** The level after a round that read everything, or null when the climb ends with it. */
   function follows({ level, important }) {
@@ -289,8 +309,8 @@ function progress(record, repo, name, count = record.passes.length) {
     if (name === SEAMS) {
       const at = record.passes.indexOf(pass);
       const waits = record.slices.filter((slice) => {
-        const part = progress(record, repo, slice.name, at);
-        return !part.done || part.confirmed.some((finding) => !isFixed(finding, pass.commit));
+        const part = progress(record, repo, slice.name, at, pass.commit);
+        return part.open !== null || part.confirmed.some((finding) => !isFixed(finding, pass.commit));
       });
       if (waits.length > 0) return `${waits.map((slice) => `'${slice.name}'`).join(", ")} had to be finished first`;
     }
@@ -311,7 +331,7 @@ function progress(record, repo, name, count = record.passes.length) {
       const round = rounds.at(-1);
       const whole = missed({ read: new Set(pass.read), commits: [pass.commit] }).length === 0;
       // Another look at the commit that a round began with, or a partial one that adds to it.
-      const joins = round !== undefined && pass.level === round.level && (pass.commit === round.commits[0] || (!whole && (missed(round).length > 0 || follows(round) === null)));
+      const joins = round !== undefined && pass.level === round.level && ([round.commits[0], round.lookedAt].includes(pass.commit) || (!whole && (missed(round).length > 0 || follows(round) === null)));
       const why = joins || !CLIMB.includes(pass.level) ? null : refused(pass, round);
       if (why !== null) ignored.push({ about: pass.id, message: why });
       else {
@@ -336,7 +356,7 @@ function progress(record, repo, name, count = record.passes.length) {
   }
 
   const last = rounds.at(-1);
-  return { done: isDone(last), confirmed, open: stillOpen(), design: inQuestion(), uncounted: ignored };
+  return { confirmed, open: stillOpen(), design: inQuestion(), uncounted: ignored };
 
   /** The pass that is needed next, or null. */
   function stillOpen() {
@@ -359,10 +379,10 @@ function progress(record, repo, name, count = record.passes.length) {
   function unexplained() {
     const fixes = new Set(record.findings.filter((finding) => finding.check === "confirmed" && finding.decision === "fix").map((finding) => finding.fixed_in));
     const isStrange = (path, since) => {
-      const same = repo.blob(since, path) === repo.blob(repo.head, path);
+      const same = repo.blob(since, path) === repo.blob(head, path);
       // Where the branch has lost that commit, the commits since do not show what was lost.
-      if (!repo.contains(repo.head, since)) return !same;
-      const commits = repo.commitsTo(since, path);
+      if (!repo.contains(head, since)) return !same;
+      const commits = repo.commitsTo(since, path).filter((commit) => repo.contains(head, commit));
       if (same && !commits.some((commit) => fixes.has(commit))) return false;
       return commits.length === 0 || commits.some((commit) => !fixes.has(commit));
     };
@@ -448,7 +468,8 @@ export function coverageOf(source, shown, shared = new Set(), opened = () => sho
   const own = lines.filter((line) => !shared.has(line));
   const shareOf = (list, seen) => (list.length === 0 ? 1 : list.filter((line) => seen.has(line)).length / list.length);
   const share = own.length === 0 ? shareOf(lines, opened()) : Math.min(shareOf(lines, shown), shareOf(own, shown));
-  return { share, read: share >= READ_SHARE };
+  const read = share >= READ_SHARE;
+  return { share, read, ...(own.length === 0 && !read ? { needs_read_tool: true } : {}) };
 }
 
 /** Every finding in full, for the owner to decide on. */
@@ -479,7 +500,7 @@ export function report(record) {
       out.push(`### ${finding.id}. \`${finding.file}${finding.line ? `:${finding.line}` : ""}\``, "", finding.summary, "");
       if (text(finding.failure)) out.push(`- **What goes wrong:** ${finding.failure}`);
       out.push(`- **Check:** ${finding.check}${text(finding.evidence) ? `. ${finding.evidence}` : ""}`);
-      if (!settled(finding) && text(finding.decision)) out.push(`- **Decision:** ${finding.decision}${text(finding.reason) ? `. ${finding.reason}` : ""}${text(finding.fixed_in) ? ` (${finding.fixed_in})` : ""}`);
+      if (!settled(finding) && text(finding.decision)) out.push(`- **Decision:** ${finding.decision}${text(finding.reason) ? `. ${finding.reason}` : ""}${isAccepted(finding) ? ` (${finding.accepted_on})` : ""}${text(finding.fixed_in) ? ` (${finding.fixed_in})` : ""}`);
       out.push("");
     }
   }

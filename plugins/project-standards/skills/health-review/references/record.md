@@ -65,14 +65,14 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `passes[].read` | The files that `coverage` proved were read |
 | `findings[].severity` | `important` or `minor`. It sets the order of work and what follows a round, never whether a defect is fixed |
 | `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
-| `findings[].decision` | Needed once a finding is `confirmed`; otherwise leave it out, or `null`. `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason`; the finding then no longer counts towards what follows |
+| `findings[].decision` | Needed once a finding is `confirmed`; otherwise leave it out, or `null`. `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason` and the date they said so in `accepted_on`; the finding then no longer counts towards what follows, and `status` lists it under `accepted` each time |
 
 List passes in the order they ran. `status` works out from them what has been proved, and
 so what comes next.
 
 **A round** is the passes at one level that together read the whole part. A pass adds to
 the round before it when it read the same commit, or read only some files while that round
-was incomplete. A pass that read the whole part after fixes is a new round. After a complete
+was incomplete. A file that a fix moved before the round had read it still has to be read. A pass that read the whole part after fixes is a new round. After a complete
 round, a look at only some files is judged by what that look confirms.
 
 **What follows a round** depends on the important defects it confirmed. Three or more: the
@@ -108,7 +108,8 @@ least 95% of its distinct lines are there, and of the lines that no other file i
 slices holds. So a near-copy of a file that was read does not count, and an exact copy
 does. A file with no line of its own, such as a copy with one line removed, counts only
 when the Read tool opened it, or an exact copy of it. If it is reported as not read,
-review it again and say to open it with that tool. Coverage proves that the
+review it again and say to open it with that tool. The answer marks such a file with
+`needs_read_tool`. Coverage proves that the
 reviewer was shown the text, not that it thought about it.
 
 The logs are Claude Code's own and their format may change. If `coverage` finds no
@@ -123,8 +124,9 @@ first, about the plan or how to fix an important defect. Otherwise it never does
 finding unchecked or a confirmed defect unfixed, even when the passes are used. A defect
 whose `fixed_in` names a wrong commit counts as unfixed, and so does one left without
 the owner's words. A project still being built is never healthy: `settled` says when to
-pause, and `later` marks what waits until then. `coverage` exits 0 when each file of the slice was read and 1 when one
-was not. The rest are errors.
+pause, and `later` marks what waits until then. `coverage` exits 0 when each file of the slice that was in scope at that commit was read,
+and 1 when one was not. It lists the others under `not_there`: check those for typing
+mistakes. The rest are errors.
 
 ### usage
 

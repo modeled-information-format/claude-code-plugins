@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { coverageOf, gaps, hasOutput, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
+import { accepted, coverageOf, gaps, hasOutput, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
                        [--stage STAGE] [--passes N] [--behind-ok | --auto]
@@ -393,6 +393,7 @@ function coverage(options, io) {
   if (at !== null && at.commitOf(options.commit) === "") throw new InputError(`'${options.commit}' is not a commit in '${options.repo}'`);
   // As in status: a file that a later fix created or first changed was not there for the pass to read.
   const paths = at === null ? slice.files : slice.files.filter((path) => at.wasInScope(options.commit, path, record.base));
+  const absent = slice.files.filter((path) => !paths.includes(path));
   if (paths.length === 0) throw new InputError(`no file of '${options.slice}' was in scope at '${options.commit}': ${slice.files.join(", ")}`);
   const known = [...new Set([...paths, ...record.slices.flatMap((entry) => entry.files), ...record.seams])];
   const then = at?.textsAt(options.commit, known);
@@ -416,8 +417,9 @@ function coverage(options, io) {
     return { path, ...coverageOf(source, shown, shared, () => shownBy(opened(source))) };
   });
   const missing = files.filter((file) => !file.read);
-  print(options, io, { read: files.filter((file) => file.read).map((file) => file.path), not_read: missing.map(({ path, share }) => ({ path, share })) }, () => [
-    ...missing.map((file) => `not read: ${file.path} (${Math.floor(file.share * 100)}% of its lines were shown)`),
+  print(options, io, { read: files.filter((file) => file.read).map((file) => file.path), not_read: missing.map(({ path: name, read: _, ...rest }) => ({ path: name, ...rest })), not_there: absent }, () => [
+    ...missing.map((file) => `not read: ${file.path} (${file.needs_read_tool ? "it has no line of its own, so only opening it with the Read tool proves a read" : `${Math.floor(file.share * 100)}% of its lines were shown`})`),
+    ...absent.map((path) => `not there to read at ${options.commit}: ${path}`),
     `${files.length - missing.length} of ${files.length} files read`,
   ]);
   return missing.length === 0 ? 0 : 1;
@@ -432,9 +434,11 @@ function status(options, io) {
   const passes = { used: passesUsed(record), max: record.bar.max_passes ?? null };
   const settled = isSettled(record, missing);
   const ignored = uncounted(record, view);
-  print(options, io, { healthy: missing.length === 0, settled, ...step, commit: repo.head, passes, missing: missing.map(({ about, message, later }) => ({ about, message, later })), uncounted: ignored }, () => [
+  const left = accepted(record).map(({ id, reason, accepted_on }) => ({ about: id, reason, accepted_on }));
+  print(options, io, { healthy: missing.length === 0, settled, ...step, commit: repo.head, passes, missing: missing.map(({ about, message, later }) => ({ about, message, later })), uncounted: ignored, accepted: left }, () => [
     ...missing.map((gap) => `${gap.about}: ${gap.message}`),
     ...ignored.map(({ about, message }) => `${about} does not count: ${message}`),
+    ...left.map(({ about, reason, accepted_on }) => `${about} is left unfixed, by the owner on ${accepted_on}: ${reason}`),
     `Passes: ${passes.used} of ${passes.max ?? "no agreed number"}`,
     missing.length === 0 ? `Healthy at ${repo.head}` : settled ? `Settled at ${repo.head}: pause here until the project is finished` : `Not healthy yet: ${missing.length} open`,
     `Next: ${step.next}`,

@@ -37,8 +37,8 @@ node "$H" status <record> --repo <repo>
 node "$H" report <record>
 ```
 
-Where `CLAUDE_PLUGIN_ROOT` is not set, use the `scripts/health.mjs` beside this
-file. `init` refuses a checkout that is not a worktree, and a repository that is behind
+Set `H` again in each call, as the shell forgets it. Without `CLAUDE_PLUGIN_ROOT`, use the
+`scripts/health.mjs` beside this file. `init` refuses a checkout that is not a worktree, and a repository that is behind
 its remote; give `--behind-ok` only when the owner chose to review it as it is.
 `status` decides the next step and whether the review is finished. Do not decide it yourself.
 
@@ -137,7 +137,7 @@ Merge duplicates. Correct a severity that the evidence contradicts.
    behavior that people rely on or has real alternatives. Mark it `pending`, ask at
    most once a round, all together, with a recommendation. Never ask whether a defect
    is worth fixing. Use `accept` only when the owner, unprompted, says to leave one,
-   with their words as the reason.
+   with their words and the date.
 3. Add a test that fails without the fix. For a kind of defect that recurs, add a lint
    rule, or a line in the repository's `REVIEW.md`, which `/code-review` reads.
 4. Run the gate. Commit each group of related fixes by itself, and put the commit in
