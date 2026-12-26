@@ -32,7 +32,9 @@ Releases before this file was added, up to 0.7.2, are described on the
   finished codebase or a large changeset to an agreed health bar. It starts
   `/code-review` at low effort, fixes everything it finds, and lets the findings
   decide what follows: three or more important defects repeat the level, one or two
-  raise it, and none at `medium` or above ends the review. The fixes become small
+  raise it, and none at `medium` or above means the work is healthy. The owner closes
+  every review: they get the facts and a judgement, and choose to go ahead, add passes,
+  or hold. The fixes become small
   stacked pull requests. `--passes` sets the most passes it may use, and `--auto` lets it take its own recommendations and list them.
   For a project still being built, it checks the design and pauses once `low` settles. Its script keeps the record, proves from the review's log
   which files were read, and says what is still missing. A pass budget, agreed with

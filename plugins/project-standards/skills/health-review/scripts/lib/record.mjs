@@ -7,6 +7,10 @@ export const SEAMS = "(seams)";
 const CLIMB = LEVELS.slice(0, LEVELS.indexOf("xhigh") + 1);
 /** A round that confirms this many important findings is repeated at the same level. */
 const REPEAT_FROM = 3;
+/** After this many rounds at medium or above that found important defects, the owner is asked whether to go on. */
+const STALLED = 3;
+/** What the owner can answer when a review is closed. Only `more passes` lets it go on. */
+const CLOSINGS = ["go ahead", "more passes", "hold"];
 /** This many repeats in a row at one level put the design in question. */
 const REPEATS = 3;
 const READ_SHARE = 0.95;
@@ -62,6 +66,11 @@ export function validate(record) {
   for (const entry of objectsOf(record.redesigns ?? [], "redesigns")) {
     if (!text(entry.after) || !text(entry.chosen)) throw new InputError("each entry in redesigns needs after and chosen");
     oneOf(entry.after, record.passes.map((pass) => pass?.id), "after in redesigns");
+  }
+  for (const entry of objectsOf(record.closings ?? [], "closings")) {
+    oneOf(entry.after, record.passes.map((pass) => pass?.id), "after in closings");
+    oneOf(entry.decision, CLOSINGS, "decision in closings");
+    if (!text(entry.words) || !text(entry.commit) || !isDate(entry.on)) throw new InputError("each entry in closings needs the owner's words, the commit, and the date in on, such as 2026-01-15");
   }
   for (const slice of objectsOf(record.slices, "slices")) {
     if (!text(slice.name) || slice.name === SEAMS || names.has(slice.name)) throw new InputError(`slice name '${slice.name}' is empty, reserved, or used twice`);
@@ -202,7 +211,8 @@ export const isSettled = (record, found) => record.bar.stage === "building" && f
  * The one thing to do now, and whether the review may stop here. It may not while a
  * finding is unchecked or a confirmed defect is unfixed: a fix uses no pass, so a spent
  * budget is no reason to leave one. Only a question for the owner waits, and never in a
- * review started with `--auto`. Everything here is read from `gaps`, by its kind.
+ * review started with `--auto`. `ready` is there when everything found is fixed and the
+ * owner is to decide how the review closes.
  */
 export function nextStep(record, git) {
   const found = gaps(record, git);
@@ -228,7 +238,10 @@ export function nextStep(record, git) {
   if (of("fix").length > 0) return go(`correct fixed_in of ${names(of("fix"))}, or fix it now: status says what is wrong with the commit it names`);
   if (of("ask").length > 0) return stop(`ask the owner how to fix ${names(of("ask"))}, all together, with a recommendation`);
 
-  if (found.length === 0) return stop("report that it is healthy");
+  const closed = closing(record, git);
+  if (closed !== null) return stop(`report that the owner closed the review on ${closed.on}: ${closed.decision}`);
+  const close = (why, more = "") => ({ ...stop(`share the facts and ask the owner how to close the review: ${why}${more}`), ready: true });
+  if (found.length === 0) return close("it is healthy");
   // First, because a file that is not committed yet looks like one that is not in scope.
   if (of("tree").length > 0) return go("commit the changes, once the gate passes");
   if (of("record").length > 0) return go(correct());
@@ -238,9 +251,11 @@ export function nextStep(record, git) {
   if (isSettled(record, found)) return stop("report that it is settled");
   const limit = record.bar.max_passes ?? null;
   if (limit === null) return stop("ask the owner for the number of passes");
-  if (found.every((gap) => gap.kind === "budget" || gap.later)) return stop("report that nothing is open but the budget: more passes ran than were agreed, and only the owner can raise the number");
-  if (passesUsed(record) >= limit) return stop("report that everything found is fixed, that the passes are used, and that the review is not finished: name the levels and fixes that no pass has looked at");
+  if (found.every((gap) => gap.kind === "budget" || gap.later)) return close("nothing is open but the budget, as more passes ran than were agreed");
+  if (passesUsed(record) >= limit) return close("everything found is fixed, and the passes are used");
   const [design] = of("design");
+  const stalled = auto ? undefined : partsOf(record).find((part) => troubled(record, git, part.name) >= STALLED);
+  if (stalled !== undefined) return close(`everything found is fixed, but round after round of '${stalled.name}' finds important defects`, design === undefined ? "" : `; more passes would start with a redesign, so say which one you recommend, and log it in redesigns, with '${design.after}' as after`);
   if (design !== undefined) {
     const log = `log it in redesigns, with '${design.after}' as after`;
     return auto ? go(`look for the shared cause in '${design.about}', make the redesign you recommend, and ${log}`) : stop(`ask the owner to choose a redesign of '${design.about}', with a recommendation, and ${log}`);
@@ -256,6 +271,23 @@ export function nextStep(record, git) {
 
 /** The slices, and the points where they meet when there is more than one. */
 const partsOf = (record) => [...record.slices, ...(record.slices.length > 1 ? [{ name: SEAMS, files: record.seams }] : [])];
+
+/**
+ * The owner's answer that closed the review, or null. It holds for the code it was given
+ * for: another pass, or a change to a file in the slices, opens the review again.
+ */
+export function closing(record, repo) {
+  const last = (record.closings ?? []).at(-1);
+  if (last === undefined || last.decision === "more passes" || last.after !== record.passes.at(-1).id || !repo.known(last.commit)) return null;
+  const files = new Set([...repo.files.filter((path) => !isExcluded(record, path)), ...partsOf(record).flatMap((part) => part.files)]);
+  return [...files].every((path) => repo.blob(last.commit, path) === repo.blob(repo.head, path)) ? last : null;
+}
+
+/** How many rounds at medium or above found important defects since the owner last chose to go on. */
+function troubled(record, repo, name) {
+  const since = record.passes.findIndex((pass) => pass.id === (record.closings ?? []).at(-1)?.after);
+  return progress(record, repo, name).rounds.filter((round) => round.level !== "low" && round.important > 0 && record.passes.findIndex((pass) => pass.id === round.ids.at(-1)) > since).length;
+}
 
 /** Passes that proved nothing, each with the reason. Their findings still have to be fixed. */
 export const uncounted = (record, repo) => [
@@ -356,7 +388,7 @@ function progress(record, repo, name, count = record.passes.length, head = repo.
   }
 
   const last = rounds.at(-1);
-  return { confirmed, open: stillOpen(), design: inQuestion(), uncounted: ignored };
+  return { confirmed, rounds, open: stillOpen(), design: inQuestion(), uncounted: ignored };
 
   /** The pass that is needed next, or null. */
   function stillOpen() {
@@ -485,6 +517,13 @@ export function report(record) {
     for (const choice of choices) out.push(`- **${choice.about}:** ${choice.chosen} Passed over: ${choice.passed_over}`);
     if (choices.length > 0) out.push("");
   }
+  const closings = record.closings ?? [];
+  if (closings.length > 0) out.push("## How the owner closed it", "", ...closings.map(({ after, decision, on, words }) => `- After ${after}, on ${on}: ${decision}. "${words}"`), "");
+  const counted = (pass) => {
+    const found = record.findings.filter((finding) => finding.pass === pass.id && finding.check === "confirmed");
+    const important = found.filter(isImportant).length;
+    return `${important} important, ${found.length - important} minor`;
+  };
   const redesigns = record.redesigns ?? [];
   if (redesigns.length > 0) out.push(`## Redesigns (${redesigns.length})`, "", ...redesigns.map(({ after, chosen }) => `- After ${after}: ${chosen}`), "");
   const settled = (finding) => finding.check === "rejected";
@@ -509,7 +548,7 @@ export function report(record) {
   for (const { name, files } of parts) {
     const ran = record.passes.filter((pass) => pass.slice === name && pass.prior !== true);
     const unread = files.filter((path) => !isExcluded(record, path) && !ran.some((pass) => pass.read.includes(path)));
-    out.push(`- **${name}:** ${ran.length === 0 ? "no pass" : ran.map((pass) => `${pass.level} (${pass.id})`).join(", ")}.${unread.length === 0 ? "" : ` No pass has read: ${unread.map((path) => `\`${path}\``).join(", ")}`}`);
+    out.push(`- **${name}:** ${ran.length === 0 ? "no pass" : ran.map((pass) => `${pass.level} (${pass.id}: ${counted(pass)})`).join(", ")}.${unread.length === 0 ? "" : ` No pass has read: ${unread.map((path) => `\`${path}\``).join(", ")}`}`);
   }
   out.push("");
   out.push(`## Excluded (${record.excluded.length})`, "", ...record.excluded.map((entry) => `- \`${entry.path}\`: ${entry.reason}`));

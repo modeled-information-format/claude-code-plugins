@@ -50,6 +50,7 @@ lowest.
 
 ## No other review
 
-The rounds are the review. Once a part is settled or healthy, suggest no other review on
+The rounds are the review. Once a part is settled or healthy, or the owner has closed
+the review, suggest no other review on
 its pull requests; the last round's fixes are not a reason for one. The one exception is
 program code or workflows outside the slices: suggest `medium` for those files only.

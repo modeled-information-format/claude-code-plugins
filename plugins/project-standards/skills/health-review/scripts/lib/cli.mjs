@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-import { accepted, coverageOf, gaps, hasOutput, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
+import { accepted, closing, coverageOf, gaps, hasOutput, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
                        [--stage STAGE] [--passes N] [--behind-ok | --auto]
@@ -356,6 +356,7 @@ function init(options, io) {
     unfinished: [],
     choices: [],
     redesigns: [],
+    closings: [],
     passes: [],
     findings: [],
   };
@@ -434,17 +435,18 @@ function status(options, io) {
   const passes = { used: passesUsed(record), max: record.bar.max_passes ?? null };
   const settled = isSettled(record, missing);
   const ignored = uncounted(record, view);
+  const closed = missing.some((gap) => ["check", "fix", "ask"].includes(gap.kind)) ? null : closing(record, view);
   const left = accepted(record).map(({ id, reason, accepted_on }) => ({ about: id, reason, accepted_on }));
-  print(options, io, { healthy: missing.length === 0, settled, ...step, commit: repo.head, passes, missing: missing.map(({ about, message, later }) => ({ about, message, later })), uncounted: ignored, accepted: left }, () => [
+  print(options, io, { healthy: missing.length === 0, settled, closed, ready: false, ...step, commit: repo.head, passes, missing: missing.map(({ about, message, later }) => ({ about, message, later })), uncounted: ignored, accepted: left }, () => [
     ...missing.map((gap) => `${gap.about}: ${gap.message}`),
     ...ignored.map(({ about, message }) => `${about} does not count: ${message}`),
     ...left.map(({ about, reason, accepted_on }) => `${about} is left unfixed, by the owner on ${accepted_on}: ${reason}`),
     `Passes: ${passes.used} of ${passes.max ?? "no agreed number"}`,
-    missing.length === 0 ? `Healthy at ${repo.head}` : settled ? `Settled at ${repo.head}: pause here until the project is finished` : `Not healthy yet: ${missing.length} open`,
+    closed !== null ? `Closed by the owner on ${closed.on}: ${closed.decision}` : missing.length === 0 ? `Healthy at ${repo.head}` : settled ? `Settled at ${repo.head}: pause here until the project is finished` : step.ready ? `Ready for the owner's decision at ${repo.head}: everything found is fixed` : `Still open: ${missing.length}`,
     `Next: ${step.next}`,
     `May stop: ${step.may_stop ? "yes" : "no"}`,
   ]);
-  return missing.length === 0 ? 0 : 1;
+  return missing.length === 0 || closed?.decision === "go ahead" ? 0 : 1;
 }
 
 function print(options, io, data, pretty) {

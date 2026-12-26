@@ -22,6 +22,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
   "unfinished": [],
   "choices": [],
   "redesigns": [],
+  "closings": [],
   "passes": [
     {
       "id": "P1", "slice": "storage", "level": "low",
@@ -59,11 +60,12 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences. They stay if the owner later wants to be asked again |
 | `redesigns[]` | One entry for each redesign that `status` asked for after three repeats: `after`, the id of the last pass of those rounds, and `chosen`, what was decided. The count of three starts again after it |
+| `closings[]` | One entry for each time the owner answered the closing question: `after`, the id of the last pass, `commit`, the code they were asked about, `on`, the date, `decision`, which is `go ahead`, `more passes`, or `hold`, and `words`, what they said. Never write one for them |
 | `passes[].slice` | A slice's name, or `(seams)` for the pass where slices meet |
 | `passes[].level` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
 | `passes[].prior` | `true` for a pass run before the plan was agreed. It is kept for its findings only: it uses no budget and proves no level. Leave it out otherwise |
 | `passes[].read` | The files that `coverage` proved were read |
-| `findings[].severity` | `important` or `minor`. It sets the order of work and what follows a round, never whether a defect is fixed |
+| `findings[].severity` | `important` where normal use could run into it, or where it could lose data, open a security hole, or publish something wrong; otherwise `minor`. Set it when you check the finding, with the reason in `evidence`. It decides what follows a round, never whether a defect is fixed |
 | `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
 | `findings[].decision` | Needed once a finding is `confirmed`; otherwise leave it out, or `null`. `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason` and the date they said so in `accepted_on`; the finding then no longer counts towards what follows, and `status` lists it under `accepted` each time |
 
@@ -121,8 +123,12 @@ without any gets a warning.
 `status` exits 0 when healthy and 1 when not. `next` is the one thing to do now, and
 `may_stop` says whether the turn may end here. It may where the owner has to answer
 first, about the plan or how to fix an important defect. Otherwise it never does with a
-finding unchecked or a confirmed defect unfixed, even when the passes are used. A defect
-whose `fixed_in` names a wrong commit counts as unfixed, and so does one left without
+finding unchecked or a confirmed defect unfixed, even when the passes are used. `ready`
+is true once everything found is fixed and the owner is to be asked how to close: the work
+is healthy, the passes are used, or, without `auto`, three rounds of a part at `medium` or
+above found important defects since they were last asked. `closed` holds the answer that
+closed it, and `status` exits 0 after `go ahead` too. Another pass, or a change to a file
+in the slices, opens it again. A defect whose `fixed_in` names a wrong commit counts as unfixed, and so does one left without
 the owner's words. A project still being built is never healthy: `settled` says when to
 pause, and `later` marks what waits until then. `coverage` exits 0 when each file of the slice that was in scope at that commit was read,
 and 1 when one was not. It lists the others under `not_there`: check those for typing

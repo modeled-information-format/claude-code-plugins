@@ -8,19 +8,19 @@ disable-model-invocation: true
 # Health review
 
 **Start at low effort, fix everything it finds, and raise the effort only while the
-findings call for it, until the subject is healthy.** These are the owner's rules:
+findings call for it, until the work is healthy or the owner closes the review.** These are the owner's rules:
 
 - **The findings decide the effort.** Every part starts at `low`, and what a round
   confirms decides whether it repeats, goes up, or stops. No level is skipped on the way.
 - **Every confirmed defect is fixed, whatever its severity.** A minor bug is a bug.
   Severity sets the order of work, not whether it is done. "Good enough" is no reason.
-- **The review does not stop early.** Run `status` before you end any turn. While it says
-  `may_stop` is false, do what `next` says and go on. "Not healthy yet" is work to do, not
-  a result to report. The only wait is for a pass that is running in the background.
+- **Every review is closed by the owner.** Run `status` before you end any turn. While
+  `may_stop` is false, do what `next` says; the only wait is for a running pass. When it
+  says `ready`, share the facts and ask. The review serves the work, not itself.
 
-Only the owner starts this, as it can use much of their plan. With `resume`, run `status` on
-that record and go on; its `subject` is the name of its worktree's folder. With `status`, run
-it, report, and change nothing. `--passes N` sets the budget, used passes included; an N not
+Only the owner starts this, as it can use much of their plan. With `resume`, run `status` and
+go on; the record's `subject` names its worktree's folder. With `status`, run it, report, and
+change nothing. `--passes N` sets the budget, used passes included; an N not
 above those means N more. With `--auto`, read [references/auto.md](references/auto.md) first.
 
 ## The record
@@ -37,15 +37,15 @@ node "$H" status <record> --repo <repo>
 node "$H" report <record>
 ```
 
-Set `H` again in each call, as the shell forgets it. Without `CLAUDE_PLUGIN_ROOT`, use the
-`scripts/health.mjs` beside this file. `init` refuses a checkout that is not a worktree, and a repository that is behind
+Set `H` again in each call. Without `CLAUDE_PLUGIN_ROOT`, use the `scripts/health.mjs`
+beside this file. `init` refuses a checkout that is not a worktree, and a repository that is behind
 its remote; give `--behind-ok` only when the owner chose to review it as it is.
 `status` decides the next step and whether the review is finished. Do not decide it yourself.
 
 ## 1. Agree the bar
 
-First tell the owner that you are preparing a plan, that the gate is the slow part, and
-that no review starts before the plan is agreed (with `--auto`, before it is shown).
+First tell the owner that you are preparing a plan, and that no review starts before it
+is agreed (with `--auto`, shown).
 Unless `--stage` says it, ask whether the project is finished or still being built. If it
 is still being built, read [references/stages.md](references/stages.md): the review then
 looks for weak design, and pauses once `low` settles.
@@ -63,21 +63,18 @@ looks for weak design, and pauses once `low` settles.
      with the owner's yes. Give `init` the default branch as `--base`.
    - **An existing codebase to improve:** a new branch from the synced default branch,
      with no `--base`. For a range `A..B`, a new branch from `B`, with `A` as `--base`.
-3. Do the setup steps that CI does, since a new worktree lacks fetched files. Then run
-   the project's own gate. If it fails, or there is none, say so in the plan, with the
-   repair you propose, and make that repair first once the plan is agreed.
+3. Do the setup steps that CI does, then run the project's own gate. If it fails, or there
+   is none, put the repair you propose in the plan, and make it first once that is agreed.
 4. Run `init`, then put each file in a slice, by component, of at most about 30 files or
    8,000 lines. Exclude a file only with a reason, such as "generated".
-5. Order the slices by what failure costs, the costliest first: security, untrusted
-   input, data loss, public interfaces, releases.
+5. Put the slices where failure costs most first: security, data loss, releases.
 6. With more than one slice, list in `seams` the files where they meet: shared types,
    commands, messages, and the callers of each.
 7. Set `max_passes`, unless the owner gave it: four for each part, seams included. It is
    a limit, not a target. For fewer passes, take fewer slices.
-8. **Stop.** Show the owner the slices, exclusions, gate, rounds, and budget, and
-   say what will count as finished: the conditions in step 5, in plain words. If any
-   of it departs from what they asked for, say so in the first line. Start no review
-   until they agree.
+8. **Stop.** Show the owner the slices, exclusions, gate, rounds, and budget, and say when
+   they will be asked to close it, as in step 5. If any of it departs from what they asked
+   for, say so in the first line. Start no review until they agree.
 
 ## 2. Climb, part by part
 
@@ -103,21 +100,19 @@ Run one pass at a time, with the slice's files or folder as the target:
 /code-review <level> --include-pre-existing --include-nits --max-findings all <target> (read every file whole, in ranges small enough that no output is cut off; change nothing)
 ```
 
-- `--include-pre-existing`: without it, defects older than the change can be
-  hidden, and in finished code that is all of them.
-- `--include-nits`: without it, minor findings are dropped with no word that they
-  exist, and they are to be fixed too.
+- `--include-pre-existing` and `--include-nits`: without them, older defects and minor
+  ones are left out, and they are to be fixed too.
 - Not `--fix`: you make every fix yourself in step 4, once the finding is checked.
 
 After each pass, run `coverage` with the commit it read and its log, which is the output
 file named in its completion notice, and those of any reviewers it started. Put only the
-files it proves were read in the pass's `read` list, and review only the others again. If there is
-no log, tell the owner that coverage cannot be shown.
+files it proves were read in the pass's `read` list, and review only the others again. If
+there is no log, say so.
 
 Record every pass, incomplete ones too, since each counts against the budget. Tell the
 owner in a line or two what it found and fixed, and how many passes are left; the list
 waits for the end. **A spent budget ends the passes, not the fixing**: fix everything
-found, run the gate, then say what no pass has looked at. That is never health.
+found, run the gate, then close.
 
 ## 3. Check every finding
 
@@ -125,7 +120,12 @@ These levels may report findings nobody has verified. Open the code and try to
 disprove each one: look for a guard elsewhere, a setting that prevents it, a caller
 that never does it. Run a small reproduction where you can. Mark it `confirmed` or
 `rejected`, with the evidence; "minor" or "unlikely" does not reject a real defect.
-Merge duplicates. Correct a severity that the evidence contradicts.
+Merge duplicates.
+
+Then set the severity yourself, since it decides how far the review goes. `important`
+means that normal use could run into it, or that it could lose data, open a security
+hole, or publish something wrong. A rare case with limited harm is `minor`. Say why in
+`evidence`. Never lower one to end a review sooner.
 
 ## 4. Fix all of it
 
@@ -147,13 +147,13 @@ Merge duplicates. Correct a severity that the evidence contradicts.
 After three rounds in a row at one level that each had to be repeated, look for the shared
 cause and redesign. The owner chooses it; with `--auto`, you do. Log it in `redesigns`.
 
-## 5. Finish
+## 5. Close
 
-Run `status`. It exits 0 only when the plan was agreed and the budget kept, the gate
-passed at this commit, every confirmed defect is fixed, the last round of each part read
-all of it at `medium` or above and confirmed no important defect, and only recorded fixes
-came after. It judges what the passes have proved: one taken out of turn does not count,
-and costs only itself.
+`status` says `ready` when everything found is fixed and one of these is true: the work is
+healthy, the passes are used, or three rounds at `medium` or above each found important
+defects. Healthy means that the last round of each part read all of it at `medium` or
+above and confirmed no important defect, and that only recorded fixes came after.
 
-Then tell the owner in a few lines: healthy or not, how many defects were fixed, any choice
-worth knowing, and what was excluded. Save `report`, with every finding in full, as a file.
+Read [references/closing.md](references/closing.md). Save `report` as a file, share the
+facts, say what you judge best, and ask the owner once: go ahead, more passes, or hold.
+Record the answer in `closings`. Unless they chose more passes, the review is over.

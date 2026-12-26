@@ -6,8 +6,8 @@ the owner sets the limit and knows whether the project is finished.
 
 ## Answer every question yourself
 
-The owner is away. Take your own recommendation for **any** question, go on, and never end
-a turn to ask. If no way is clearly best, take the one that is easiest to reverse.
+The owner is away. Take your own recommendation for **any** question but the last, go on, and
+never end a turn to ask. If no way is clearly best, take the one that is easiest to reverse.
 
 | Where the skill says to ask | Do this |
 |---|---|
@@ -15,7 +15,7 @@ a turn to ask. If no way is clearly best, take the one that is easiest to revers
 | Agree the plan | Show the plan, put today's date in `bar.agreed`, and start |
 | How to fix an important defect | Take your own recommendation. Never mark it `pending` |
 | Three rounds in a row at one level had to be repeated | Look for the shared cause, make the redesign you recommend, log it in `redesigns` too, and go on |
-| The passes are used | Fix everything found, run the gate, and finish with the report |
+| How to close the review | Do not answer this one. It is the owner's, and it comes at the end |
 
 Add an entry to `choices` for each one as you make it, with the way you passed over, so
 that the owner can reverse it. Never write a choice as if the owner had made it. A
@@ -39,5 +39,5 @@ unfixed. Before that, only these can end it, because they are not yours to do:
 
 ## At the end
 
-Say what you chose first, before the result: each choice in a line, with the way you
+Close the review as [closing.md](closing.md) says. Say what you chose first, before the facts: each choice in a line, with the way you
 passed over. `report` puts the same list at its top.
