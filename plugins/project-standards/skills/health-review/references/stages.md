@@ -27,7 +27,9 @@ Every confirmed defect is still fixed, and no level is skipped: the higher ones 
    redesign. A patch for each is the wrong fix.
 4. Repeat `low` until a round confirms fewer than three important findings. Fix those.
 5. `status` then says `settled`. **Stop there**, with passes left or not. Say that the
-   project is settled, not that it is healthy, and which levels have not run.
+   project is settled, not that it is healthy, and which levels have not run. Code that
+   changed since it was read, other than in a commit named in `fixed_in`, needs another
+   look at `low` first.
 
 When the project is finished, start a new record at `low`, with its own budget: the code
 has changed, so the old passes no longer show that it was read.

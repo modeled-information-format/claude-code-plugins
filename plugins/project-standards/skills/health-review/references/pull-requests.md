@@ -24,8 +24,11 @@ in the description which levels ran and what is unreviewed.
    says. Wait for the merge: do not begin the next part on top of open work.
 2. Keep the commits that the record names, because a squash merge replaces them and
    Git may later delete them:
-   `git update-ref refs/health-review/<slice> <head of the merged branch>`
+   `git update-ref refs/health-review/<record>/<slice> <head of the merged branch>`.
+   `<record>` is the record's file name without `.json`, so that two reviews never share a
+   ref. In both names, put a hyphen for anything but letters, digits, and hyphens.
 3. Add the part to `merges`, with that `head` and the `commit` the merge made.
 4. Fetch, and start a new branch for the next part from the default branch. Run the gate.
 
-`status` lists a part that began before an earlier part's fixes were merged.
+`status` lists a part that began before an earlier part had finished its climb, or before
+its fixes were merged.

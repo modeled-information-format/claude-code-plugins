@@ -65,7 +65,7 @@ function parse(args) {
       continue;
     }
     const value = rest.shift();
-    if (value === undefined) throw new UsageError(`${arg} needs a value`);
+    if (value === undefined || value.startsWith("--")) throw new UsageError(`${arg} needs a value`);
     if (MANY.includes(name)) options[name].push(value);
     else options[name] = value;
   }
@@ -83,8 +83,20 @@ function parse(args) {
 /** A repository's own Git settings can name a program to run. Never run it. */
 const SAFE_GIT = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
 
+/** Turn off the filters that the repository itself sets. The user's own, such as Git LFS, stay. */
+function withoutFilters(attempt) {
+  const listed = attempt("", "config", "--includes", "--show-scope", "--name-only", "-z", "--get-regexp", "^filter\\.").split("\0");
+  const names = new Set();
+  for (let at = 0; at + 1 < listed.length; at += 2) if (["local", "worktree"].includes(listed[at])) names.add(listed[at + 1].slice(0, listed[at + 1].lastIndexOf(".")));
+  const settings = [...names].flatMap((name) => [[`${name}.clean`, ""], [`${name}.process`, ""], [`${name}.required`, "false"]]);
+  // Not -c, which would split a name that holds an equals sign. Added after any that are set already.
+  const first = Number(process.env.GIT_CONFIG_COUNT ?? 0);
+  return Object.fromEntries([["GIT_CONFIG_COUNT", String(first + settings.length)], ...settings.flatMap(([key, value], index) => [[`GIT_CONFIG_KEY_${first + index}`, key], [`GIT_CONFIG_VALUE_${first + index}`, value]])]);
+}
+
 function openGit(root) {
-  const git = (...args) => execFileSync("git", [...SAFE_GIT, "-C", root, ...args], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+  let env = process.env;
+  const git = (...args) => execFileSync("git", [...SAFE_GIT, "-C", root, ...args], { encoding: "utf8", env, maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
   const attempt = (otherwise, ...args) => {
     try {
       return git(...args);
@@ -95,6 +107,7 @@ function openGit(root) {
   const top = attempt(null, "rev-parse", "--show-prefix");
   if (top === null) throw new InputError(`'${root}' is not a Git repository`);
   if (top.trim() !== "") throw new InputError(`'${root}' is inside a repository; name its root folder`);
+  env = { ...env, ...withoutFilters(attempt) };
   const commitOf = (ref) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${ref}^{commit}`).trim();
   const head = commitOf("HEAD");
   if (head === "") throw new InputError(`'${root}' has no commits`);
@@ -121,7 +134,7 @@ function openGit(root) {
       const counts = [head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(`refs/remotes/${ref}`)}`)));
       return { ref, count: Math.max(...counts), unknown: false };
     },
-    clean: git("status", "--porcelain").trim() === "",
+    clean: git("status", "--porcelain", "--untracked-files=normal").trim() === "",
     /** A branch is kept by name, so that merging it later moves the point compared with. */
     baseOf(ref) {
       const name = attempt("", "rev-parse", "--symbolic-full-name", "--verify", "--quiet", "--end-of-options", ref).trim().split("\n").at(-1);
@@ -132,12 +145,15 @@ function openGit(root) {
       let files = split(git("ls-tree", "-r", "-z", "--full-tree", "HEAD")).filter((entry) => entry.startsWith("100")).map((entry) => entry.slice(entry.indexOf("\t") + 1));
       if (base !== null) {
         if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
+        if (attempt(null, "merge-base", commitOf(base), "HEAD") === null) throw new InputError(`the base '${base}' shares no history with the current commit; name another, or fetch the full history`);
         const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", `${commitOf(base)}...HEAD`)));
         files = files.filter((path) => changed.has(path));
       }
       return paths.length === 0 ? files : files.filter((path) => paths.some((entry) => within(path, entry)));
     },
     blob: (commit, path) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`).trim() || null,
+    known: (commit) => /^[0-9a-f]{40,64}$/.test(commit) && commitOf(commit) === commit,
+    commitsTo: (since, path) => attempt("", "log", "--format=%H", `${since}..HEAD`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== ""),
     contains: (commit, older) => commitOf(commit) !== "" && commitOf(older) !== "" && attempt(null, "merge-base", "--is-ancestor", commitOf(older), commitOf(commit)) !== null,
   };
 }

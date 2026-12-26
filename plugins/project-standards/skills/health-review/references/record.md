@@ -50,6 +50,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `bar.by` | `owner` where the owner agrees the plan and answers questions, `auto` where they started it with `--auto` |
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
 | `bar.gate.passed_at` | The commit at which the gate last passed |
+| `commit`, `fixed_in`, `head` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
 | `excluded[].path` | A file, or a folder ending in `/` |
 | `slices[].files` | Files in scope, each in one slice. Links and submodules are never in scope. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `slices[].risk` | `normal` climbs to `high`; `high` climbs to `xhigh` |
@@ -70,7 +71,9 @@ List passes in the order they ran. `status` checks the climb from that order: ev
 part starts at `low`, skips no level, is read in full at each, has everything a round
 confirmed fixed before the next, and goes up only after a round that confirmed fewer
 than three important findings. A pass counts as part of the round before it when it
-only makes up for files that one missed, or when it read the same commit.
+only makes up for files that one missed, or when it read the same commit. A repeat must
+read every file before the part goes up. After the top level, only a `fixes` pass at that
+level counts for its fixes.
 
 ## How coverage is proved
 

@@ -31,7 +31,7 @@ a new session. Keep it where the owner keeps reviews, outside the repository.
 ```bash
 H="${CLAUDE_PLUGIN_ROOT}/skills/health-review/scripts/health.mjs"
 node "$H" init <repo> --out <record> [--path FOLDER]... [--base REF] [--stage STAGE] [--passes N] [--behind-ok | --auto]
-node "$H" coverage <record> --repo <repo> --slice NAME --log <log>...
+node "$H" coverage <record> --repo <repo> --slice NAME --log <log> [--log <log>]...
 node "$H" status <record> --repo <repo>
 node "$H" report <record>
 ```
@@ -86,9 +86,9 @@ decides the next one:
 
 | The round confirmed | Next round, once all of it is fixed |
 |---|---|
-| Three or more important findings | the same level again |
-| Fewer than three | one level up |
-| Anything at all, at the top level | review the fixes, at the top level |
+| Three or more important findings, below the top level | the same level again |
+| Fewer than three, below the top level | one level up |
+| Anything at all, at the top level, however many | review the fixes, at the top level |
 | Nothing, at the top level | the part is done |
 
 A `normal` slice tops out at `high`, a `high` risk one at `xhigh`. When the slices are
