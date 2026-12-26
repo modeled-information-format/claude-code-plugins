@@ -134,7 +134,8 @@ function openGit(root) {
       const counts = [head, local].map((commit) => Number(git("rev-list", "--count", `${commit}..${commitOf(`refs/remotes/${ref}`)}`)));
       return { ref, count: Math.max(...counts), unknown: false };
     },
-    clean: git("status", "--porcelain", "--untracked-files=normal").trim() === "",
+    // Not the files inside a submodule: they are never in scope, and its own settings can name a program.
+    clean: git("status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty").trim() === "",
     /** A branch is kept by name, so that merging it later moves the point compared with. */
     baseOf(ref) {
       const name = attempt("", "rev-parse", "--symbolic-full-name", "--verify", "--quiet", "--end-of-options", ref).trim().split("\n").at(-1);
@@ -153,7 +154,7 @@ function openGit(root) {
     },
     blob: (commit, path) => attempt("", "rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}:${path}`).trim() || null,
     known: (commit) => /^[0-9a-f]{40,64}$/.test(commit) && commitOf(commit) === commit,
-    commitsTo: (since, path) => attempt("", "log", "--format=%H", `${since}..HEAD`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== ""),
+    commitsTo: (since, path) => attempt("", "rev-list", `${since}..HEAD`, "--", `:(literal)${path}`).split("\n").filter((commit) => commit !== ""),
     contains: (commit, older) => commitOf(commit) !== "" && commitOf(older) !== "" && attempt(null, "merge-base", "--is-ancestor", commitOf(older), commitOf(commit)) !== null,
   };
 }

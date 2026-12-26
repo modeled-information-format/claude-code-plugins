@@ -149,9 +149,9 @@ test("the last fixes need a pass at the top level", () => {
   passes[2].commit = "c5";
   const record = healthy({ passes, findings: [finding({ pass: "high", severity: "minor", fixed_in: "c9" })] });
   passes[1].commit = "c4";
-  assert.deepEqual(messages(record, view), ["core: has changed since its last pass at high: src/a.ts", "core: its last pass confirmed a finding; review the fix"]);
+  assert.deepEqual(messages(record, view), ["core: has changed since its last pass at high: src/a.ts", "core: no pass at high has looked at the fix of: F1"]);
   passes.push(pass("medium", { id: "P4", kind: "fixes" }));
-  assert.deepEqual(messages(record, view), ["core: has changed since its last pass at high: src/a.ts", "core: its last pass confirmed a finding; review the fix"]);
+  assert.deepEqual(messages(record, view), ["core: has changed since its last pass at high: src/a.ts", "core: no pass at high has looked at the fix of: F1"]);
   passes[3].level = "high";
   assert.deepEqual(messages(record, view), []);
 });
@@ -288,7 +288,7 @@ test("an excluded folder covers its files, and an excluded file only itself", ()
 test("a record with a mistake is refused, not read as healthy", () => {
   const bad = [
     { version: 2 }, { subject: "" }, { findings: [finding({ summary: undefined })] }, { findings: [finding({ file: "" })] }, { bar: {} }, { paths: "src" }, { paths: [""] }, { excluded: [{ path: "x" }] }, { slices: [{ name: "(seams)", risk: "normal", files: [] }] },
-    { slices: [{ name: "core", risk: "hihg", files: [] }] }, { seams: undefined }, { seams: [""] }, { passes: [pass("hi")] }, { passes: [pass("low", { slice: "cor" })] },
+    { slices: [{ name: "core", risk: "hihg", files: [] }] }, { slices: [{ name: "core", risk: "normal", files: [null] }] }, { passes: [pass("low", { read: [null] })] }, { seams: undefined }, { seams: [""] }, { passes: [pass("hi")] }, { passes: [pass("low", { slice: "cor" })] },
     { passes: [pass("low", { commit: "" })] }, { passes: [pass("low", { prior: "yes" })] }, { passes: [pass("low"), pass("low")] },
     { bar: { ...healthy().bar, by: "me" } }, { choices: [{ about: "F1", chosen: "x", passed_over: "y" }] },
     { bar: { ...healthy().bar, by: "auto" }, choices: [{ about: "F1", chosen: "x" }] }, { merges: [{ slice: "cor", head: "a", commit: "b" }] }, { merges: [{ slice: "core", head: "a" }] },
@@ -412,9 +412,9 @@ test("each pass of the last round counts, and a fix needs a later pass that had 
   const files = { blob: (commit, path) => path };
   // The fix is in a file outside the part, so no file of the part changed.
   const record = healthy({ passes, findings: [finding({ pass: "high", severity: "minor", file: "lib/b.ts", fixed_in: "c7" })] });
-  only(record, /its last pass confirmed a finding; review the fix/, repo(files));
+  only(record, /no pass at high has looked at the fix of: F1/, repo(files));
   passes.push(pass("high", { id: "early", kind: "fixes", commit: "c6" }));
-  only(record, /its last pass confirmed a finding; review the fix/, repo(files));
+  only(record, /no pass at high has looked at the fix of: F1/, repo(files));
   passes[4].commit = "c8";
   assert.deepEqual(messages(record, repo(files)), []);
 });
@@ -560,7 +560,7 @@ test("a repeat that read nothing, or not everything, is no reason to go up", () 
   const passes = [pass("low", { commit: "c1", read: files }), pass("low", { id: "again", commit: "c3", read: [] }), pass("medium", { read: files }), pass("high", { read: files })];
   const findings = ["F1", "F2", "F3"].map((id) => finding({ id }));
   const slices = [{ name: "core", risk: "normal", files }];
-  const up = /pass medium went up to medium although the last round at low did not read: /;
+  const up = /pass medium went up to medium although low confirmed 3 important findings; repeat low first/;
   only(healthy({ slices, passes, findings }), up, repo({ files }));
   passes[1].read = ["src/a.ts"];
   only(healthy({ slices, passes, findings }), up, repo({ files }));
@@ -594,4 +594,71 @@ test("a base that shares no history with the branch is named, not reported as a 
   const refused = run("init", root, "--out", join(work, "alone.json"), "--base", alone);
   assert.equal(refused.code, 4);
   assert.match(refused.stderr, /shares no history/);
+});
+
+test("a repeat that did not read everything does not settle a project still being built", () => {
+  const files = ["src/a.ts", "src/b.ts"];
+  const many = ["F1", "F2", "F3"].map((id) => finding({ id, fixed_in: "c9" }));
+  const record = healthy({ slices: [{ name: "core", risk: "normal", files }], passes: [pass("low", { commit: "c1", read: files }), pass("low", { id: "again", read: [] })], findings: many });
+  record.bar.stage = "building";
+  const settled = () => isSettled(record, gaps(validate(record), repo({ files })));
+  assert.equal(settled(), false);
+  record.passes[1].read = ["src/a.ts"];
+  assert.equal(settled(), false);
+  record.passes[1].read = files;
+  assert.equal(settled(), true);
+});
+
+test("a fix outside the part needs a look, whichever pass found the defect", () => {
+  const same = repo({ blob: (commit, path) => path });
+  const open = /no pass at high has looked at the fix of: F1/;
+  const late = finding({ file: "lib/b.ts", fixed_in: "c9" });
+  const passes = [pass("low", { commit: "c1" }), pass("medium", { commit: "c2" }), pass("high", { commit: "c5" })];
+  only(healthy({ passes: [pass("low", { id: "old", commit: "c1", prior: true }), ...passes], findings: [{ ...late, pass: "old" }] }), open, same);
+  // An empty repeat at the top is no look, and a full one is.
+  const again = pass("high", { id: "again", read: [] });
+  only(healthy({ passes: [...passes, again], findings: [{ ...late, pass: "high" }] }), open, same);
+  assert.deepEqual(messages(healthy({ passes: [...passes, { ...again, read: ["src/a.ts"] }], findings: [{ ...late, pass: "high" }] }), same), []);
+  // A look found it, and the next round began before it was fixed.
+  const look = pass("high", { id: "look", kind: "fixes", commit: "c6" });
+  const found = messages(healthy({ passes: [...passes, look, pass("high", { id: "next", commit: "c7" })], findings: [{ ...late, pass: "look" }] }), same);
+  assert.deepEqual(found, ["core: pass next ran before these were fixed: F1", "core: no pass at high has looked at the fix of: F1"]);
+});
+
+test("looks at the fixes count towards three rounds in a row", () => {
+  const passes = [pass("low", { commit: "c1" }), pass("medium", { commit: "c2" }), pass("high", { commit: "c3" }), pass("high", { id: "L1", kind: "fixes", commit: "c5" }), pass("high", { id: "L2", kind: "fixes", commit: "c7" })];
+  const findings = ["high", "L1", "L2"].map((id, index) => finding({ id: `F${index}`, pass: id, fixed_in: `c${index * 2 + 4}` }));
+  const design = () => messages(healthy({ passes, findings })).some((line) => /take the design to the owner/.test(line));
+  assert.ok(design());
+  passes.push(pass("high", { id: "L3", kind: "fixes" }));
+  assert.ok(!design());
+});
+
+test("a setting that shows signatures does not disturb the list of commits", () => {
+  const { root, git, commit, head } = repository({ "a.ts": "one\n" });
+  const mark = join(work, "gpg-ran");
+  const gpg = join(work, "gpg.sh");
+  writeFileSync(gpg, `#!/bin/sh\ntouch '${mark}'\necho 'gpg: a line that is no commit' >&2\n`, { mode: 0o755 });
+  commit({ "a.ts": "two\n" });
+  const signed = git("cat-file", "commit", "HEAD").replace("\n\n", "\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n aaaa\n -----END PGP SIGNATURE-----\n\n");
+  const fix = execFileSync("git", ["-C", root, "hash-object", "-t", "commit", "-w", "--stdin"], { input: `${signed}\n`, encoding: "utf8" }).trim();
+  git("reset", "-q", "--hard", fix);
+  git("config", "log.showSignature", "true");
+  git("config", "gpg.program", gpg);
+  const record = healthy({ slices: [{ name: "core", risk: "normal", files: ["a.ts"] }], passes: [pass("low", { commit: head, read: ["a.ts"] })], findings: [finding({ fixed_in: fix })] });
+  Object.assign(record.bar, { stage: "building", gate: { command: "x", passed_at: fix } });
+  assert.equal(JSON.parse(run("status", save(record), "--repo", root).stdout).settled, true);
+  assert.ok(!existsSync(mark), "gpg ran");
+});
+
+test("status runs no filter from a submodule's settings", () => {
+  const inner = repository({ "x.ts": "one\n", ".gitattributes": "*.ts filter=tide\n" });
+  const { root, git } = repository({ "a.ts": "one\n" });
+  git("-c", "protocol.file.allow=always", "submodule", "add", "-q", inner.root, "sub");
+  git("commit", "-q", "-m", "sub");
+  const mark = join(work, "sub-ran");
+  git("-C", join(root, "sub"), "config", "filter.tide.clean", `touch '${mark}'; cat`);
+  writeFileSync(join(root, "sub/x.ts"), "two\n");
+  assert.equal(run("status", save(healthy()), "--repo", root).code, 1);
+  assert.ok(!existsSync(mark), "the filter ran");
 });

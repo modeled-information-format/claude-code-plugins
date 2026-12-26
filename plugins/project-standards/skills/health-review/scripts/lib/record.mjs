@@ -49,7 +49,7 @@ export function validate(record) {
     if (!text(slice.name) || slice.name === SEAMS || names.has(slice.name)) throw new InputError(`slice name '${slice.name}' is empty, reserved, or used twice`);
     names.add(slice.name);
     oneOf(slice.risk, ["normal", "high"], `the risk of slice '${slice.name}'`);
-    listOf(slice.files, `the files of slice '${slice.name}'`);
+    for (const path of listOf(slice.files, `the files of slice '${slice.name}'`)) if (!text(path)) throw new InputError(`the files of slice '${slice.name}' hold an empty path`);
   }
   for (const path of listOf(record.seams, "seams")) if (!text(path)) throw new InputError("seams holds an empty path");
   for (const merge of objectsOf(record.merges ?? [], "merges")) {
@@ -64,7 +64,7 @@ export function validate(record) {
     oneOf(pass.kind, ["review", "fixes"], `the kind of pass ${pass.id}`);
     oneOf(pass.level, LEVELS, `the level of pass ${pass.id}`);
     if (!text(pass.commit)) throw new InputError(`pass ${pass.id} has no commit`);
-    listOf(pass.read, `the read list of pass ${pass.id}`);
+    for (const path of listOf(pass.read, `the read list of pass ${pass.id}`)) if (!text(path)) throw new InputError(`the read list of pass ${pass.id} holds an empty path`);
     oneOf(pass.prior ?? false, [true, false], `prior of pass ${pass.id}`);
   }
   const ids = new Set();
@@ -92,6 +92,7 @@ const isExcluded = (record, path) => record.excluded.some((entry) => (entry.path
 const topOf = (part) => (part.risk === "high" ? "xhigh" : "high");
 const atLeast = (level, wanted) => LEVELS.indexOf(level) >= LEVELS.indexOf(wanted);
 const confirmedIn = (record, passes) => record.findings.filter((finding) => finding.check === "confirmed" && finding.decision !== "accept" && passes.some((pass) => pass.id === finding.pass));
+const importantIn = (record, passes) => confirmedIn(record, passes).filter((finding) => finding.severity === "important");
 
 /**
  * What still stands between the subject and its bar, as a list of
@@ -235,6 +236,13 @@ function climb(record, repo, part, files) {
   const passes = record.passes.filter((pass) => pass.slice === part.name && pass.prior !== true);
   const reviews = passes.filter((pass) => pass.kind === "review");
   const rounds = roundsOf(reviews);
+  const complete = (round) => files.every((path) => round.read.has(path) || repo.blob(round.passes.at(-1).commit, path) === null);
+  // A repeat that did not read everything adds to the round before it, and does not replace it.
+  const importantAt = (index) => {
+    let from = index;
+    while (from > 0 && rounds[from - 1].level === rounds[index].level && !complete(rounds[from])) from -= 1;
+    return importantIn(record, rounds.slice(from, index + 1).flatMap((round) => round.passes)).length;
+  };
 
   rounds.forEach((round, index) => {
     const id = round.passes[0].id;
@@ -246,11 +254,9 @@ function climb(record, repo, part, files) {
     const before = rounds[index - 1];
     const rise = step - LEVELS.indexOf(before.level);
     if (rise > 1) out.push(`pass ${id} jumps from ${before.level} to ${round.level}; no level is skipped`);
-    const important = confirmedIn(record, before.passes).filter((finding) => finding.severity === "important").length;
+    const important = importantAt(index - 1);
     if (rise > 0 && important >= CLIMB_BELOW) out.push(`pass ${id} went up to ${round.level} although ${before.level} confirmed ${important} important findings; repeat ${before.level} first`);
-    const partial = files.filter((path) => !before.read.has(path) && repo.blob(before.passes.at(-1).commit, path) !== null);
-    if (rise > 0 && rounds[index - 2]?.level === before.level && partial.length > 0) out.push(`pass ${id} went up to ${round.level} although the last round at ${before.level} did not read: ${partial.join(", ")}`);
-    const late = confirmedIn(record, rounds.slice(0, index).flatMap((entry) => entry.passes)).filter((finding) => !text(finding.fixed_in) || !repo.contains(round.passes[0].commit, finding.fixed_in));
+    const late = confirmedIn(record, passes.slice(0, passes.indexOf(round.passes[0]))).filter((finding) => !text(finding.fixed_in) || !repo.contains(round.passes[0].commit, finding.fixed_in));
     if (late.length > 0) out.push(`pass ${id} ran before these were fixed: ${late.map((finding) => finding.id).join(", ")}`);
   });
 
@@ -265,19 +271,21 @@ function climb(record, repo, part, files) {
   if (final.length > 0) {
     const changed = files.filter((path) => !final.some((pass) => pass.read.includes(path) && repo.blob(pass.commit, path) === repo.blob(repo.head, path)));
     if (changed.length > 0) out.push(`has changed since its last pass at ${top}: ${changed.join(", ")}`, true);
+    // A fix can be outside the part's files, so its own look is asked for, whichever pass found
+    // the defect: a pass of kind `fixes`, or a later round that read everything.
+    const unseen = confirmedIn(record, record.passes.filter((pass) => pass.slice === part.name)).filter((finding) => text(finding.fixed_in)).filter((finding) => {
+      const foundAt = record.passes.findIndex((pass) => pass.id === finding.pass);
+      return !final.some((pass) => {
+        const round = rounds.find((entry) => entry.passes.includes(pass));
+        const looked = round === undefined ? pass.read.length > 0 : complete(round) && !round.passes.some((entry) => entry.id === finding.pass);
+        return looked && record.passes.indexOf(pass) > foundAt && repo.contains(pass.commit, finding.fixed_in);
+      });
+    });
+    if (unseen.length > 0) out.push(`no pass at ${top} has looked at the fix of: ${unseen.map((finding) => finding.id).join(", ")}`, true);
   }
-  // The last round, and any look at its fixes since it began: part of a round may be
-  // read after the first fixes were looked at.
-  const lastRound = rounds.at(-1)?.passes ?? [];
-  const looks = passes.slice(passes.indexOf(lastRound[0]) + 1).filter((pass) => pass.kind === "fixes");
-  const unseen = confirmedIn(record, [...lastRound, ...looks]).filter((finding) => {
-    const foundAt = passes.findIndex((pass) => pass.id === finding.pass);
-    return !looks.some((look) => atLeast(look.level, top) && passes.indexOf(look) > foundAt && text(finding.fixed_in) && repo.contains(look.commit, finding.fixed_in));
-  });
-  if (unseen.length > 0) out.push("its last pass confirmed a finding; review the fix", true);
   if (record.bar.stage === "building" && rounds.length > 0) {
     const last = rounds.at(-1);
-    const important = confirmedIn(record, last.passes).filter((finding) => finding.severity === "important").length;
+    const important = importantAt(rounds.length - 1);
     // Only the fixes may differ from what was read. The higher levels wait, so nothing else would see it.
     const explained = new Set([...record.findings.map((finding) => finding.fixed_in), ...(record.merges ?? []).map((merge) => merge.commit)]);
     const unread = files.filter((path) => {
@@ -289,9 +297,10 @@ function climb(record, repo, part, files) {
     if (unread.length > 0) out.push(`holds code that no pass has read and no fix explains: ${unread.join(", ")}`);
     if (important >= CLIMB_BELOW) out.push(`its last round, at ${last.level}, confirmed ${important} important findings; look for a shared cause, then repeat ${last.level}`);
   }
-  const recent = rounds.slice(-SAME_LEVEL_ROUNDS);
-  const cleared = looks.length > 0 && atLeast(looks.at(-1).level, recent[0]?.level ?? top) && confirmedIn(record, passes.slice(passes.indexOf(looks.at(-1)))).length === 0;
-  if (!cleared && recent.length === SAME_LEVEL_ROUNDS && recent.every((round) => round.level === recent[0].level && confirmedIn(record, round.passes).some((finding) => finding.severity === "important"))) {
+  // At the top level a look at the fixes is a round too: patch after patch shows there.
+  const looks = passes.filter((pass) => pass.kind === "fixes").map((pass) => ({ level: pass.level, passes: [pass] }));
+  const recent = [...rounds, ...looks].sort((a, b) => passes.indexOf(a.passes[0]) - passes.indexOf(b.passes[0])).slice(-SAME_LEVEL_ROUNDS);
+  if (recent.length === SAME_LEVEL_ROUNDS && recent.every((round) => round.level === recent[0].level && importantIn(record, round.passes).length > 0)) {
     out.push(`${SAME_LEVEL_ROUNDS} rounds in a row at ${recent[0].level} each confirmed an important finding; take the design to the owner`, true);
   }
   return found;

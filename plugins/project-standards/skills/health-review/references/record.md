@@ -71,9 +71,10 @@ List passes in the order they ran. `status` checks the climb from that order: ev
 part starts at `low`, skips no level, is read in full at each, has everything a round
 confirmed fixed before the next, and goes up only after a round that confirmed fewer
 than three important findings. A pass counts as part of the round before it when it
-only makes up for files that one missed, or when it read the same commit. A repeat must
-read every file before the part goes up. After the top level, only a `fixes` pass at that
-level counts for its fixes.
+only makes up for files that one missed, or when it read the same commit. A repeat
+that did not read every file adds to the round before it, and does not replace it. Once
+the top level has run, each fix needs a later look at that level: a `fixes` pass, or a
+round that read every file.
 
 ## How coverage is proved
 
