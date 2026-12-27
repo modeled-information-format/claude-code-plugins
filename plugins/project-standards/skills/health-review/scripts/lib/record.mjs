@@ -16,7 +16,7 @@ const CLOSINGS = ["go ahead", "more passes", "hold"];
 /** This many repeats in a row at one level put the design in question. */
 const REPEATS = 3;
 const READ_SHARE = 0.95;
-const FULL_HASH = /^[0-9a-f]{40,64}$/;
+export const FULL_HASH = /^[0-9a-f]{40,64}$/;
 
 /** The record, the log, or the repository cannot be used. */
 export class InputError extends Error {}
@@ -92,6 +92,7 @@ export function validate(record) {
   }
   for (const path of listOf(record.seams, "seams")) if (!text(path)) throw new InputError("seams holds an empty path");
   for (const move of objectsOf(record.moved ?? [], "moved")) {
+    for (const name of listOf(move.lost, "lost in moved")) if (!FULL_HASH.test(name)) throw new InputError("lost in moved needs full hashes; only the moved command writes it");
     for (const kind of ["same", "changed"]) {
       const pairs = Object.entries(typeof move[kind] === "object" && move[kind] !== null ? move[kind] : { "": "" });
       if (pairs.some((names) => !names.every((name) => FULL_HASH.test(name)))) throw new InputError("each entry in moved needs same and changed, with full hashes; only the moved command writes them");

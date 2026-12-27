@@ -1,12 +1,13 @@
 // The command line of the health review record: arguments, files, and Git.
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { STEPS } from "./change.mjs";
 import { namesFrom, pair, printOf } from "./moves.mjs";
-import { accepted, closing, coverageOf, gaps, hasOutput, InputError, isChange, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
+import { accepted, closing, coverageOf, FULL_HASH, gaps, hasOutput, InputError, isChange, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
                        [--stage STAGE] [--steps STEPS] [--older OLDER]
@@ -169,6 +170,15 @@ function openGit(root, moved = []) {
   /** One name for all those of the same change. */
   const nameOf = (commit) => names.aliases(commit).filter((name) => commitOf(name) !== "").sort()[0] ?? commit;
   /**
+   * Where a commit and a branch part. For a commit from before a rebase, Git finds a point that
+   * lies too far back, so the last of its commits that the branch holds under a newer name counts.
+   */
+  const pointOf = (ref, commit) => {
+    const point = attempt("", "merge-base", commitOf(ref), commitOf(commit)).trim();
+    if (moved.length === 0 || point === "") return point;
+    return linesOf(git("rev-list", "--first-parent", commitOf(commit), `^${point}`)).find((one) => contains(ref, one)) ?? point;
+  };
+  /**
    * Where a commit left its base, or nothing where the base already has it. The local copy
    * of a branch may be older than the remote's, which was merged in, so the later point of
    * the two counts. A copy that the branch was merged into shows no point any more.
@@ -178,7 +188,7 @@ function openGit(root, moved = []) {
     // A base that is a commit of a lower part moves with that part.
     const own = names.successors(base).find((one) => holds(commit, one)) ?? base;
     const copies = name === undefined ? [] : remotes().map((remote) => `refs/remotes/${remote}/${name}`).filter((ref) => commitOf(ref) !== "");
-    return [own, ...copies].filter((ref) => !holds(ref, commit)).map((ref) => attempt("", "merge-base", commitOf(ref), commitOf(commit)).trim()).filter((point) => point !== "").reduce((best, point) => (best === "" || holds(point, best) ? point : best), "");
+    return [own, ...copies].filter((ref) => !holds(ref, commit)).map((ref) => pointOf(ref, commit)).filter((point) => point !== "").reduce((best, point) => (best === "" || holds(point, best) ? point : best), "");
   });
   const linesOf = (listed) => listed.split("\n").filter((line) => line !== "");
   const split = (listed) => listed.split("\0").filter((path) => path !== "");
@@ -269,7 +279,7 @@ function openGit(root, moved = []) {
   });
   /** The files whose changes a commit had in its history, and another one lacks. */
   const lostIn = once((commit, since) => {
-    const commits = linesOf(git("rev-list", commitOf(since), `^${commitOf(commit)}`)).filter((one) => !contains(commit, one));
+    const commits = linesOf(git("rev-list", commitOf(since), `^${commitOf(commit)}`)).filter((one) => !names.aliases(one).some((name) => holds(commit, name)));
     return new Set(commits.length === 0 ? [] : [...changes(commits).values()].flat());
   });
   /** What each of these commits changed, and who wrote it when, to know it again under another name. */
@@ -282,7 +292,8 @@ function openGit(root, moved = []) {
       if (patches.has(line)) current = patches.get(line);
       else current?.push(line);
     }
-    const origins = new Map(split(start(["log", "--stdin", "--no-walk=unsorted", "-z", "--format=%H%n%an%n%ae%n%at%n%B"], { input, encoding: "utf8" })).map((entry) => [entry.slice(0, entry.indexOf("\n")), entry.slice(entry.indexOf("\n") + 1).trim()]));
+    const origins = new Map(split(start(["log", "--stdin", "--no-walk=unsorted", "--no-show-signature", "-z", "--format=%H%n%an%n%ae%n%at%n%B"], { input, encoding: "utf8" })).map((entry) => [entry.slice(0, entry.indexOf("\n")), entry.slice(entry.indexOf("\n") + 1).trim()]));
+    if (commits.some((id) => !origins.has(id))) throw new InputError("Git does not say who wrote each commit, so they cannot be followed");
     return commits.map((id) => ({ id, print: patches.get(id).join("").trim() === "" ? null : printOf(patches.get(id).join("\n").trimEnd()), origin: origins.get(id) }));
   };
   const view = {
@@ -368,7 +379,7 @@ function openGit(root, moved = []) {
       const list = (from, not) => described(linesOf(git("rev-list", "--reverse", "--topo-order", from, `^${not}`)));
       return pair(list(old, head), list(head, old));
     },
-    subjectOf: (commit) => git("log", "-1", "--format=%h %s", commit).trim(),
+    subjectOf: (commit) => git("log", "-1", "--no-show-signature", "--format=%h %s", commit).trim(),
     keep: (commit, name) => git("update-ref", `refs/health-review/${name}/${commit}`, commit),
   };
   return view;
@@ -557,7 +568,7 @@ function scoped(repo, record) {
   if (below.size === 0) return repo;
   return {
     ...repo,
-    scope: (paths, base) => [...new Set([...repo.scope(paths, base), ...repo.scope([...below.keys()], null).filter((path) => below.has(path))])],
+    scope: (paths, base) => [...new Set([...repo.scope(paths, base), ...repo.scope([...below.keys()], null).filter((path) => below.has(path) && (paths.length === 0 || paths.some((entry) => within(path, entry))))])],
     wasInScope: (commit, path, base) => repo.wasInScope(commit, path, base) || (below.get(path) ?? []).some((fix) => repo.contains(commit, fix) && repo.wasInScope(commit, path, null)),
   };
 }
@@ -568,26 +579,40 @@ function moved(options, io) {
   const repo = openGit(options.repo, record.moved);
   if (repo.rebasing()) throw new RefusedError("a rebase has stopped half way; finish it with gh stack rebase --continue, or undo it with --abort");
   if (!repo.clean) throw new RefusedError("there are uncommitted changes; commit them first, so that the branch is what the next pass will read");
-  const named = [...record.passes.map((pass) => pass.commit), ...record.findings.map((finding) => finding.fixed_in), ...(/^[0-9a-f]{40,64}$/.test(record.base ?? "") ? [record.base] : [])];
-  const old = [...new Set(named)].filter((commit) => repo.known(commit ?? "") && !namesFrom(record.moved).aliases(commit).some((name) => repo.isIn(repo.head, name)));
-  const move = { same: {}, changed: {} };
-  const lost = new Set();
-  const place = basename(options.target).replace(/\.json$/, "").replace(/[^A-Za-z0-9-]+/g, "-");
-  for (const commit of old) {
+  const known = record.moved ?? [];
+  const move = { same: {}, changed: {}, lost: [] };
+  const onBranch = (list) => list.find((name) => repo.isIn(repo.head, name));
+  const names = () => namesFrom([...known, move]);
+  const isLost = (commit) => [...known, move].some((entry) => entry.lost.includes(commit));
+  // The latest first: what is known about its commits then also holds for the passes before it.
+  const named = [...record.findings.map((finding) => finding.fixed_in), ...record.passes.map((pass) => pass.commit), ...(FULL_HASH.test(record.base ?? "") ? [record.base] : [])].reverse();
+  const place = `${basename(options.target).replace(/\.json$/, "").replace(/[^A-Za-z0-9-]+/g, "-")}-${createHash("sha256").update(realpathSync(options.target)).digest("hex").slice(0, 8)}`;
+  for (const commit of new Set(named)) {
+    if (!repo.known(commit ?? "") || onBranch(names().successors(commit)) !== undefined) continue;
     const found = repo.follow(commit);
-    Object.assign(move.same, found.same);
-    Object.assign(move.changed, found.changed);
-    for (const one of found.lost) lost.add(one);
+    for (const [old, now] of Object.entries(found.same)) if (onBranch(names().aliases(old)) === undefined) move.same[old] = now;
+    for (const [old, now] of Object.entries(found.changed)) if (onBranch(names().successors(old)) === undefined) move.changed[old] = now;
+    move.lost.push(...found.lost.filter((old) => !isLost(old) && onBranch(names().successors(old)) === undefined));
     repo.keep(commit, place);
   }
-  if (Object.keys({ ...move.same, ...move.changed }).length > 0) {
-    record.moved = [...(record.moved ?? []), move];
-    for (const finding of record.findings) finding.fixed_in = move.same[finding.fixed_in] ?? finding.fixed_in;
-    writeFileSync(`${options.target}.new`, `${JSON.stringify(record, null, 2)}\n`);
-    renameSync(`${options.target}.new`, options.target);
+  if (Object.keys({ ...move.same, ...move.changed }).length + move.lost.length > 0) {
+    const { aliases } = names();
+    for (const finding of record.findings) if (repo.known(finding.fixed_in ?? "")) finding.fixed_in = onBranch(aliases(finding.fixed_in)) ?? finding.fixed_in;
+    record.moved = [...known, move];
+    const next = `${options.target}.${process.pid}.new`;
+    let made = false;
+    try {
+      closeSync(openSync(next, "wx"));
+      made = true;
+      writeFileSync(next, `${JSON.stringify(record, null, 2)}\n`);
+      renameSync(next, options.target);
+    } catch (error) {
+      // Only what this call made is removed.
+      if (made) rmSync(next, { force: true });
+      throw new InputError(`cannot write '${options.target}' (${error.code}); it is as it was`);
+    }
   }
-  const describe = ([from, to]) => ({ was: repo.subjectOf(from), is: repo.subjectOf(to) });
-  const view = { same: Object.keys(move.same).length, changed: Object.entries(move.changed).map(describe), lost: [...lost].map(repo.subjectOf) };
+  const view = { same: Object.keys(move.same).length, changed: Object.entries(move.changed).map(([from, to]) => ({ was: repo.subjectOf(from), is: repo.subjectOf(to) })), lost: move.lost.map(repo.subjectOf) };
   print(options, io, view, () => [
     `${view.same} commit${view.same === 1 ? "" : "s"} moved with the same change`,
     ...view.changed.map(({ was, is }) => `changed on the way, so to be read again: ${was}, now ${is}`),

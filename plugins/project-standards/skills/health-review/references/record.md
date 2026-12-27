@@ -54,7 +54,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
 | `bar.gate.passed_at` | The commit at which the gate last passed |
 | `bar.gate.none` | `true` where the project has no gate, which ends the review before its first pass. Leave it out otherwise |
-| `moved[]` | Only `moved` writes it, after a rebase: which commits took the place of others, as `same`, with the same change, or `changed`. A pass keeps the commit that it read; `fixed_in` changes to the new name |
+| `moved[]` | Only `moved` writes it, after a rebase: which commits took the place of others, as `same`, with the same change, or `changed`, and which are `lost`. A pass keeps the commit that it read; `fixed_in` changes to the new name |
 | `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
 | `fixed_in` | The one commit that holds the whole fix. If more turns out to be needed later, the fix had a defect: record that as a finding of its own, under the last pass in the list, so that no pass before it is judged by a defect nobody knew of |
 | `excluded[].path` | A file, or a folder ending in `/` |

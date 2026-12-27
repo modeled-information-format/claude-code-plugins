@@ -50,7 +50,8 @@ of the fixes are in what it reads.
    with the same change still counts as read. One whose change became another, as after a conflict, does not:
    `moved` names it and exits 1, and `status` asks for the files to be read again. So put fixes for the same
    lines into the same part, and settle each conflict with care: a second look costs a pass.
-5. Make all fixes of a round first, then rebase once, and never while a pass runs.
+5. Make all fixes of a round first, then rebase once, and never while a pass runs. With fixes in several parts,
+   check out the **lowest** of them for the rebase: it moves only the parts above the one that is checked out.
 
 Do not bring in the default branch during the review: `--no-trunk` prevents it. If the work needs it, do it before a
 round and not after the last one. Each file in scope that it changes has to be read again, and a new one needs a slice.

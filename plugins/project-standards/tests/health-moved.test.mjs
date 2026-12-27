@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -94,7 +94,7 @@ test("a fix in a lower part keeps the passes that ran before it", (t) => {
   assert.match(about(status()), /^core: goes up to medium: low confirmed 1 important finding$/);
   read("P2", "medium");
   assert.equal(status().healthy, true);
-  assert.equal(git("rev-parse", `refs/health-review/tidepool-review/${tip}`), tip, "Git keeps what the first pass read");
+  assert.match(git("for-each-ref", "refs/health-review", "--format=%(refname)"), new RegExp(`^refs/health-review/tidepool-review-[0-9a-f]{8}/${tip}$`), "Git keeps what the first pass read");
 
   // A second rebase: the fix that is now in the middle, and both passes, move on.
   const minor = below("one", "one.js", "// one, better\n", "a minor fix");
@@ -105,7 +105,7 @@ test("a fix in a lower part keeps the passes that ran before it", (t) => {
   assert.equal(moved().json.same, 0, "nothing is left to follow");
   assert.equal(load().moved.length, 2);
   assert.equal(git("status", "--porcelain"), "");
-  assert.equal(existsSync(join(root, "tidepool.review.json.new")), false);
+  assert.deepEqual(readdirSync(join(root, "..")).sort(), ["tidepool", "tidepool.review.json"], "nothing else is left behind");
 });
 
 test("without moved, a rebase never makes a review look finished", (t) => {
@@ -147,7 +147,7 @@ test("a fix keeps its name through a rebase that moves the fix itself", (t) => {
 });
 
 test("a commit whose change became another one is read again, and still counts as the fix", (t) => {
-  const { commit, git, read, found, moved, status, save } = review(t);
+  const { commit, git, read, found, moved, status, save, load } = review(t);
   save((record) => {
     record.slices[0].files.push("shared.js");
     record.paths.push("shared.js");
@@ -173,6 +173,7 @@ test("a commit whose change became another one is read again, and still counts a
   const { missing, uncounted } = status();
   assert.deepEqual(uncounted, [], "the pass after the fix still counts");
   assert.deepEqual(missing.map((gap) => gap.message), ["holds code that no pass has read and no fix explains: shared.js"]);
+  assert.deepEqual([moved().code, load().moved.length], [0, 1], "said once");
   read("P3", "medium", ["shared.js"]);
   assert.equal(status().healthy, true, about(status()));
 });
@@ -189,7 +190,7 @@ test("a commit that a rebase left out is named, and what it changed is read agai
   assert.deepEqual([code, json.same, json.lost.length], [1, 1, 1]);
   assert.match(json.lost[0], /more of two/);
   assert.match(about(status()), /^core: holds code that no pass has read and no fix explains: two\.js$/);
-  assert.match(moved("--format", "pretty").out, /^0 commits moved with the same change\n/);
+  assert.deepEqual([moved("--format", "pretty").out, moved().code], ["0 commits moved with the same change\n", 0], "said once");
 });
 
 test("in a change, a fix that went into a part below it is part of the review", (t) => {
@@ -218,8 +219,9 @@ test("moved refuses what is not finished, and a record that was changed by hand"
   const { root, moved, load } = review(t);
   writeFileSync(join(root, "one.js"), "// not committed\n");
   assert.match(moved().error.detail, /uncommitted changes/);
-  assert.throws(() => validate({ ...load(), moved: [{ same: { abc: "def" }, changed: {} }] }), /only the moved command writes them/);
-  assert.throws(() => validate({ ...load(), moved: [{ same: {} }] }), /full hashes/);
+  assert.throws(() => validate({ ...load(), moved: [{ same: { abc: "def" }, changed: {}, lost: [] }] }), /only the moved command writes them/);
+  assert.throws(() => validate({ ...load(), moved: [{ same: {}, lost: [] }] }), /full hashes/);
+  assert.throws(() => validate({ ...load(), moved: [{ same: {}, changed: {}, lost: ["abc"] }] }), /full hashes/);
 });
 
 test("commits are paired by their change, and then by who wrote them when", () => {
@@ -260,4 +262,97 @@ test("the guide's commands put a later fix into the part of its cause, and the r
   assert.deepEqual([run("moved", path, "--repo", root).json.same, gitIn(root, "branch", "--show-current")], [1, "fix/path"]);
   const { healthy, missing } = run("status", path, "--repo", root).json;
   assert.deepEqual([healthy, missing], [true, []]);
+});
+
+test("a part of a change that was dropped in a conflict has to be read again, behind a recorded fix too", (t) => {
+  const { commit, git, root, read, found, moved, status } = review(t);
+  const both = (one, two) => {
+    writeFileSync(join(root, "one.js"), one);
+    return commit("two.js", two, "both");
+  };
+  commit("two.js", lines(), "long");
+  both("// one, by both\n", lines([2, "early"]));
+  read("P1", "low");
+  read("P2", "medium");
+  found("F1", "P2", "two.js", commit("two.js", lines([2, "early"], [17, "late"]), "late"), { severity: "minor" });
+  assert.equal(status().healthy, true, about(status()));
+  const [tip, fix] = [git("rev-parse", "three~2"), git("rev-parse", "three")];
+  // The first of the two commits comes back without its change to two.js; the second as it was.
+  git("reset", "-q", "--hard", tip);
+  writeFileSync(join(root, "one.js"), "// one, by both\n");
+  git("add", "-A");
+  git("commit", "-qm", "both", "--date", git("log", "-1", "--format=%aI", `${fix}~1`));
+  writeFileSync(join(root, "two.js"), lines([17, "late"]));
+  git("add", "-A");
+  git("commit", "-qm", "late", "--date", git("log", "-1", "--format=%aI", fix));
+  assert.equal(moved().code, 1);
+  read("P3", "medium", ["one.js"]);
+  assert.match(about(status()), /no fix explains: two\.js/);
+});
+
+test("a setting that shows signatures does not hide that a commit was dropped", (t) => {
+  const { folder, commit, git, read, found, moved, status } = review(t);
+  read("P1", "low");
+  execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(folder, "key")]);
+  git("config", "gpg.format", "ssh");
+  git("config", "user.signingkey", join(folder, "key"));
+  git("config", "log.showSignature", "true");
+  const sign = () => git("commit", "-q", "--amend", "--no-edit", "-S") + git("rev-parse", "HEAD");
+  commit("two.js", "// two, fixed\n", "the fix");
+  found("F1", "P1", "two.js", sign());
+  read("P2", "medium");
+  assert.equal(status().healthy, true);
+  git("reset", "-q", "--hard", "three~1");
+  commit("three.js", "// three, by another\n", "not the fix");
+  sign();
+  const { json } = moved();
+  assert.deepEqual([json.changed, json.lost.length], [[], 1]);
+  assert.match(json.lost[0], /the fix$/);
+  assert.match(about(status()), /F1: is fixed in .* does not contain/);
+});
+
+test("what a pass had to read is judged by where its branch below stood then", (t) => {
+  const { below, commit, git, read, moved, status, save } = review(t, { base: "refs/heads/two", bar: { steps: "phase", older: "all" } });
+  // Part two changes shared.js, and part three changes it back.
+  below("two", "shared.js", lines([5, "five, by two"]), "two changes it");
+  commit("shared.js", lines(), "three changes it back");
+  save((record) => {
+    record.paths = [];
+    record.slices[0].files = ["three.js", "shared.js"];
+  });
+  read("P1", "low", ["three.js"], { kind: "review" });
+  assert.match(about(status()), /core: was not read in full at low: shared\.js/);
+  // A commit in the middle of part two gets another change on the way up.
+  const old = git("rev-parse", "two");
+  git("switch", "-q", "two");
+  git("reset", "-q", "--hard", "two~2");
+  commit("two.js", "// two, otherwise\n", "change two.js");
+  git("cherry-pick", old);
+  git("rebase", "-q", "--onto", "two", old, "three");
+  assert.equal(moved().json.lost.length, 1);
+  assert.match(about(status()), /core: was not read in full at low: shared\.js/);
+});
+
+test("a fix below the change stays out of a review that is only of other folders", (t) => {
+  const { below, read, found, moved, status, save } = review(t, { base: "refs/heads/two", bar: { steps: "phase", older: "all" } });
+  save((record) => {
+    record.paths = ["three.js"];
+    record.slices[0].files = ["three.js"];
+  });
+  read("P1", "low", ["three.js"], { kind: "review" });
+  found("F1", "P1", "one.js", below("one", "one.js", "// one, fixed\n"), { origin: "change", severity: "minor" });
+  moved();
+  assert.doesNotMatch(about(status()), /one\.js/);
+});
+
+test("a record that cannot be written stays as it is", (t) => {
+  const { below, read, moved, path } = review(t);
+  read("P1", "low");
+  below("one", "one.js", "// one, fixed\n");
+  const before = readFileSync(path, "utf8");
+  mkdirSync(`${path}.${process.pid}.new`);
+  const { code, error } = moved();
+  assert.equal(code, 4);
+  assert.match(error.detail, /cannot write .*; it is as it was/);
+  assert.equal(readFileSync(path, "utf8"), before);
 });
