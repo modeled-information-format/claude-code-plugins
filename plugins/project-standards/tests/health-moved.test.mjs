@@ -392,3 +392,19 @@ test("a commit that undoes a fix is found, although another commit changed on th
   commit("two.js", lines([2, "early"]), "undo it");
   assert.match(about(status()), /no fix explains: .*two\.js/);
 });
+
+test("the code that the owner closed the review on is kept too", (t) => {
+  const { below, commit, git, read, found, moved, status, save } = review(t);
+  read("P1", "low");
+  read("P2", "medium");
+  found("F1", "P2", "two.js", commit("two.js", "// two, fixed\n"), { severity: "minor" });
+  commit("notes.md", "not in scope\n");
+  const asked = git("rev-parse", "three");
+  save((record) => (record.closings = [{ after: "P2", commit: asked, on: "2026-01-16", decision: "go ahead", words: "Yes, close it." }]));
+  const before = status().closed;
+  assert.notEqual(before ?? null, null);
+  below("one", "other.md", "nor is this\n");
+  assert.equal(moved().code, 0);
+  assert.match(git("for-each-ref", "refs/health-review", "--format=%(objectname)"), new RegExp(asked));
+  assert.deepEqual(status().closed, before);
+});

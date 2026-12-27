@@ -605,6 +605,8 @@ function moved(options, io) {
     move.lost.push(...found.lost.filter((old) => !isLost(old) && onBranch(names().successors(old)) === undefined));
     repo.keep(commit, place);
   }
+  // The owner's answer holds for the code they were asked about, so that has to stay as well.
+  for (const { commit } of record.closings ?? []) if (repo.known(commit) && !repo.isIn(repo.head, commit)) repo.keep(commit, place);
   if (Object.keys({ ...move.same, ...move.changed }).length + move.lost.length > 0) {
     const { aliases } = names();
     for (const finding of record.findings) if (repo.known(finding.fixed_in ?? "")) finding.fixed_in = onBranch(aliases(finding.fixed_in)) ?? finding.fixed_in;

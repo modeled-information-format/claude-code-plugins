@@ -15,6 +15,7 @@ never end a turn to ask. If no way is clearly best, take the one that is easiest
 | Agree the plan | Show the plan, put today's date in `bar.agreed`, and start |
 | How to fix an important defect | Take your own recommendation. Never mark it `pending` |
 | Three rounds in a row at one level had to be repeated, or two checks of the fixes of a change found bad ones | Look for the shared cause, make the redesign you recommend, log it in `redesigns` too, and go on |
+| `gh stack` is missing, and `stacked-prs` says to ask whether to install it | Do not install it. Keep one commit for each fix on one branch, and log the choice in `choices` |
 | How to close the review | Do not answer this one. It is the owner's, and it comes at the end |
 
 Add an entry to `choices` for each one as you make it, with the way you passed over, so

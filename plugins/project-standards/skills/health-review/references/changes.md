@@ -46,6 +46,11 @@ Name the branch below, and not its commit: a branch moves with the stack. A defe
 phase is fixed in that phase's part, as [pull-requests.md](pull-requests.md) says. The files of such a fix join
 the scope, so add them to a slice.
 
+The branch below then holds the fix, so the diff from there does not show it. In the next `review` or `full` pass,
+name those files in a second range, with the commit that the last pass read: "and `<that commit>..HEAD` in
+`<those files>`". Then run `coverage` twice, the second time with `--since <that commit>`, and put the files that
+either run names as read in `passes[].read`.
+
 ## The plan
 
 - Ask nothing about `--stage`: it is for a whole project.
@@ -74,7 +79,8 @@ For `fixes`, with the commit that the last pass read:
 Run `coverage` after each pass, on each slice that holds those files. It compares only the
 changed lines, so an older file with a small change stays in its slice: never exclude one to
 save reading. After a `fixes` pass, add `--since` with the commit that the last pass read.
-Never add it after another kind: it would leave out most of the change. The limit on the
+After another kind, use it only in the second run for a fix in an earlier phase, as above: alone, it would
+leave out most of the change. The limit on the
 size of a slice counts changed lines.
 
 ## Where each defect came from

@@ -45,7 +45,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | Field | Values |
 |---|---|
 | `paths` | Folders or files in scope; empty means the whole repository |
-| `base` | Set for a changeset: only files changed since it left this branch or commit are in scope. `init` keeps a branch by name, so merging that branch in later adds nothing to the scope. Where it is a commit, update it after such a merge. A file that a later fix changes for the first time joins the scope then; add it to a slice, and only later passes have to read it |
+| `base` | Set for a changeset: only files changed since it left this branch or commit are in scope. `init` keeps a branch by name, so bringing that branch in later, by a rebase and `moved`, adds nothing to the scope. Never merge it into a stack, which has to stay linear. Where `base` is a commit, or the fixes are on one branch without a stack and you did merge, update it afterwards. A file that a later fix changes for the first time joins the scope then; add it to a slice, and only later passes have to read it |
 | `bar.agreed` | The date, as YYYY-MM-DD, on which the owner agreed the plan, or that an `auto` review showed it and started; else `null` |
 | `bar.stage` | `finished`, or `building` for a project that is not; see [stages.md](stages.md) |
 | `bar.steps` | Only for the review of a change: `all`, `phase`, or `full`; see [changes.md](changes.md). `init` sets it with `--base`. A record that has a base but no `bar.steps` was made before 0.5.0, and follows the rounds below |
