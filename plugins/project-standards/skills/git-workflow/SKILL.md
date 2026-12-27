@@ -13,7 +13,8 @@ argument-hint: "[task or pull request number]"
   origin <branch>`. A stale local reference gives no error. With no remote or no
   commits yet, say so and carry on.
 - **Never commit to `main`**, even to fix a mistake made there.
-- Use a worktree for isolated work, one branch each, outside the main clone.
+- Use a worktree for isolated work, one branch each, outside the main clone. The branches
+  of a stack share one.
   Never run something destructive or experimental in the main clone. Read all of
   a dry run's output before running it for real.
 
@@ -30,6 +31,9 @@ argument-hint: "[task or pull request number]"
 - Crediting Claude as co-author is fine.
 
 ## Pull requests
+
+**Where parts of the work build on each other, plan the parts first and use `stacked-prs`**, before the
+first commit. Steps 1 to 3 then come before the stack is published, and 4 to 8 hold for each part.
 
 1. Update from `main`, then run the full gate.
 2. Fix every defect you know of in the work, small ones included, without asking.
@@ -61,8 +65,7 @@ argument-hint: "[task or pull request number]"
 Green checks and a finished review are separate facts. Look up the current state
 each time before reporting it. Wait only for reviewers that are actually set up.
 
-Squash merge. Work in parts that build on each other is a stack, merged once with a squash
-for each part: use `stacked-prs`. Once the merge is confirmed, remove the branch and the worktree. If
+Squash merge, for the parts of a stack too: they are merged once, together. Once the merge is confirmed, remove the branch and the worktree. If
 you cannot confirm it, ask before removing anything.
 
 ## What needs an explicit yes
