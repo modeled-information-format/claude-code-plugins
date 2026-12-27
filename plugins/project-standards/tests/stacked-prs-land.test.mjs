@@ -134,3 +134,16 @@ test("the stand-in never carries out a command that is only asked for its help",
   for (const command of [["stack", "merge"], ["stack", "submit", "--auto"], ["stack", "sync"], ["pr", "merge", "1"], ["pr", "ready", "1", "--undo"], ["pr", "create"]]) assert.match(gh(...command, "--help"), /Usage:/);
   assert.deepEqual(server().prs, before);
 });
+
+test("after the lower part has landed, the stand-in leaves a stack that can still be changed", NEEDS_PROGRAM, (t) => {
+  const { root, gh, server } = published(t);
+  server((state) => delete state.stack);
+  gh("stack", "init", "--base", "main", "one", "two", "three");
+  gh("stack", "merge", "1", "--yes", "--squash");
+  gh("stack", "sync", "--prune");
+  assert.equal(git(root, "branch", "--format=%(refname:short)"), "main\nthree\ntwo");
+  git(root, "switch", "-q", "two");
+  const changed = commit(root, "two", "changed\n");
+  gh("stack", "rebase", "--upstack", "--no-trunk");
+  assert.equal(git(root, "merge-base", "two", "three"), changed);
+});

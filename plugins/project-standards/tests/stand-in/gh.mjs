@@ -127,6 +127,10 @@ const pass = (done) => {
   process.stderr.write(done.stderr ?? "");
   return done.status ?? fail(`the real gh-stack is needed at ${program}`);
 };
+const must = (...list) => {
+  const done = real(...list);
+  if (done.status !== 0) process.exit(pass(done));
+};
 const localStack = () => {
   // A test can give the stack itself, so that it needs no gh-stack program.
   const done = server.stack ? { status: 0, stdout: JSON.stringify(server.stack) } : real("view", "--json");
@@ -179,14 +183,15 @@ function stack([command, ...rest]) {
     const { trunk, branches } = localStack();
     const left = branches.filter((branch) => !branch.isMerged).map((branch) => branch.name);
     git("fetch", "-q", "origin");
+    // gh-stack refuses to work where no branch is checked out, so leave the branch only after this.
+    must("unstack", "--local");
     git("switch", "-q", "--detach", `origin/${left.at(-1) ?? trunk}`);
-    real("unstack", "--local");
     for (const name of left) git("branch", "-f", name, `origin/${name}`);
     if (start("git", ["fetch", "-q", "origin", `${trunk}:${trunk}`]).status !== 0) process.stderr.write(`Could not update local ${trunk}\n`);
     if (flag("--prune")) for (const { name, isMerged } of branches) if (isMerged) git("branch", "-D", name);
     if (left.length > 0) {
       git("switch", "-q", left.at(-1));
-      real("init", "--base", trunk, ...left);
+      must("init", "--base", trunk, ...left);
     }
     return process.stdout.write("Stack synced\n");
   }
