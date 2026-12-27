@@ -86,8 +86,7 @@ puts every branch back; then ask. For a part in the middle, another order, or ot
 3. Open the drafts, then give each its title and description:
 
    ```bash
-   node "$S" guard submit
-   gh stack submit --auto                         # drafts, linked as a stack
+   node "$S" guard submit && gh stack submit --auto         # drafts, linked as a stack
    gh pr edit <pr> --title <title> --body-file <file>       # for each part
    ```
 
@@ -95,12 +94,12 @@ puts every branch back; then ask. For a part in the middle, another order, or ot
    Say in the body what this part changes for the user.
 4. Give the owner the list, lowest first.
 
-After later changes: `guard push`, then `gh stack push`.
+After later changes: `node "$S" guard push && gh stack push`. Keep the `&&`: without it, a stop does not stop the push.
 
 ## 4. Bring it up to date
 
-When the default branch moved on, run `guard sync`, then `gh stack sync`. It rebases every part and pushes, so all
-checks run again: do it when you are about to merge, not each time. Read what it says, since it exits 0 even
+When the default branch moved on, run `node "$S" guard sync && gh stack sync`. It rebases every part and
+pushes, so all checks run again: do it when you are about to merge, not each time. Read what it says, since it exits 0 even
 after "Push failed" or "Sync aborted".
 
 `guard` may say that a folder with the default branch checked out will be moved forward. Tell the owner if that
@@ -110,19 +109,21 @@ folder is not yours. `gh stack rebase --no-trunk` leaves it alone.
 
 1. Run `land` with the pull request of each part, lowest first. It stops for a draft, a failed or unfinished
    check, and **a check that ran on one part and not on another**, which can make a part look green that was
-   never tested. If the project's path filters explain it, tell the owner that.
+   never tested. If the project's path filters explain it, tell the owner that. While the parts are still
+   drafts, "is a draft" is the one reason you may pass over here; step 3 settles it.
 2. **Ask for the merge**, and name the parts. A yes to publish is no yes to merge.
 3. Mark the parts that will merge as ready, and run `land` again, because that can start new checks:
 
    ```bash
    gh pr ready <pr>                               # for each part that will merge
-   gh stack merge <pr of the highest part to merge> --yes --squash
+   node "$S" land <pr>... && gh stack merge <pr of the highest part to merge> --yes --squash
    ```
 
    This merges that part and all those below it, or none. For only some parts, name the highest of those.
    Always give the method, because it otherwise repeats the last one used. `gh pr merge` cannot do this.
-4. Run `landed` with the same numbers. Report what it says, also when a commit is not signed.
-5. `guard sync`, then `gh stack sync --prune`. When every part is merged, remove the worktree.
+4. Run `landed` with the same numbers, and report what it says, also when a commit is not signed. Where the
+   default branch has a merge queue, the parts only join it, so first wait until `gh pr view` shows them merged.
+5. `node "$S" guard sync && gh stack sync --prune`. When every part is merged, remove the worktree.
 
 If a merge fails, do not try another way to merge. Run `landed` to see what arrived, and tell the owner.
 

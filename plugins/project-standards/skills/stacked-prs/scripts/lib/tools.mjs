@@ -38,8 +38,8 @@ export function openTools(folder) {
     const done = tryGit("rev-parse", "--verify", "-q", "--end-of-options", `${name}^{commit}`);
     return done.code === 0 ? done.out.trim() : null;
   };
-  /** The patch of a range as one hash, so that the same work is known again under other commits. */
-  const patchOf = (from, to) => start("git", ["patch-id", "--stable"], git("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary", from, to, "--")).out.split(" ")[0];
+  /** The changed lines of a range as one hash, without those around them, which others may have changed. */
+  const patchOf = (from, to) => start("git", ["patch-id", "--stable"], git("diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary", "--unified=0", from, to, "--")).out.split(" ")[0];
   return { git, tryGit, gh, ghJson, commitOf, patchOf };
 }
 

@@ -39,7 +39,7 @@ test("a review that is missing or asks for changes stops the merge, and only the
   const { root, folder } = published(t);
   const bin = join(folder, "bin");
   mkdirSync(bin);
-  const answer = (change) => writeFileSync(join(bin, "gh"), `#!/bin/sh\ncat <<'X'\n${JSON.stringify({ number: 1, title: "a", state: "OPEN", isDraft: false, headRefName: "zzz", headRefOid: "0", baseRefName: "main", reviewDecision: "", statusCheckRollup: [], ...change })}\nX\n`, { mode: 0o755 });
+  const answer = (change) => writeFileSync(join(bin, "gh"), `#!/bin/sh\n[ "$2" = list ] && echo "[]" && exit\ncat <<'X'\n${JSON.stringify({ number: 1, title: "a", state: "OPEN", isDraft: false, headRefName: "zzz", headRefOid: "0", baseRefName: "main", reviewDecision: "", statusCheckRollup: [], ...change })}\nX\n`, { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${bin}${delimiter}${path}`;
   try {
@@ -49,7 +49,13 @@ test("a review that is missing or asks for changes stops the merge, and only the
     assert.match(run(root, "land", "1").json.problems[0], /asks for changes/);
     const again = (first, last) => ({ statusCheckRollup: [{ name: "t", status: "COMPLETED", conclusion: last, startedAt: "2026-01-02" }, { name: "t", status: "COMPLETED", conclusion: first, startedAt: "2026-01-01" }, { context: "old", state: "SUCCESS" }] });
     answer(again("FAILURE", "SUCCESS"));
-    assert.equal(run(root, "land", "1").code, 0);
+    const passed = run(root, "land", "1");
+    assert.equal(passed.code, 0);
+    assert.match(passed.json.notes[0], /#1: good in the last run, after another run failed: t\./);
+    for (const startedAt of [undefined, "", "0001-01-01T00:00:00Z"]) {
+      answer({ statusCheckRollup: [{ name: "t", status: "QUEUED", conclusion: "", startedAt }, { name: "t", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-01-01" }] });
+      assert.match(run(root, "land", "1").json.problems[0], /not finished: t$/, `a waiting run that began at ${startedAt}`);
+    }
     answer(again("SUCCESS", "FAILURE"));
     assert.match(run(root, "land", "1").json.problems[0], /failed checks: t$/);
     writeFileSync(join(bin, "gh"), "#!/bin/sh\necho no\n", { mode: 0o755 });
@@ -95,7 +101,7 @@ test("the command line says what is wrong with it", (t) => {
   const { root, folder } = tidepool(t);
   for (const [args, code, message] of [
     [["prune"], 2, /unknown command 'prune'/], [["guard"], 2, /needs the step/], [["guard", "merge"], 2, /needs the step/], [["guard", "init"], 2, /name of each branch/],
-    [["guard", "push", "one"], 2, /takes no branch/], [["check", "one"], 2, /unexpected argument 'one'/], [["check", "--remote", "x"], 2, /no option '--remote'/], [["land"], 2, /number of each/],
+    [["guard", "push", "one"], 2, /takes no branch/], [["check", "one"], 2, /unexpected argument 'one'/], [["check", "--base", "x"], 2, /no option '--base'/], [["land"], 2, /number of each/],
     [["land", "x"], 2, /'x' is not the number/], [["land", "1", "1"], 2, /named twice/], [["check", "--format", "xml"], 2, /unknown format/], [["land", "99"], 4, /no pull requests found/],
   ]) {
     const done = run(root, ...args);
@@ -146,4 +152,58 @@ test("after the lower part has landed, the stand-in leaves a stack that can stil
   const changed = commit(root, "two", "changed\n");
   gh("stack", "rebase", "--upstack", "--no-trunk");
   assert.equal(git(root, "merge-base", "two", "three"), changed);
+});
+
+test("an open part below the ones that are named stops the merge, because it would go in too", (t) => {
+  const { root, gh, server } = published(t);
+  assert.match(run(root, "land", "2", "3").json.problems.join("\n"), /^#2 stands on 'one', which is #1 and still open/);
+  server((state) => state.prs.push({ ...state.prs[0], number: 9, headRefName: "main", isCrossRepository: true }));
+  assert.equal(run(root, "land", "1").code, 0, "a fork's branch named main is no part of this stack");
+  gh("pr", "close", "1");
+  assert.equal(run(root, "land", "2", "3").code, 0);
+});
+
+test("a check that was skipped on one part and ran on another stops the merge", (t) => {
+  const { root, server } = published(t);
+  server((state) => (state.prs[1].checks.test = "SKIPPED"));
+  assert.match(run(root, "land", "1", "2").json.problems.join("\n"), /^#2 skipped checks that another part ran: CI \/ test$/);
+  server((state) => state.prs.forEach((pr) => (pr.checks.test = "SKIPPED")));
+  assert.equal(run(root, "land", "1", "2").code, 0, "skipped on every part, so none looks better than it is");
+});
+
+test("a part arrived although the trunk changed near it, between the parts, or got it as several commits", (t) => {
+  const { root, gh, server } = tidepool(t, { push: false, names: ["unused"] });
+  git(root, "switch", "-q", "main");
+  const text = (...lines) => `${lines.join("\n")}\n`;
+  const publish = (name, base, ...more) => {
+    git(root, "push", "-q", "origin", name);
+    gh("pr", "create", "--head", name, "--base", base, "--title", `feat: ${name}`, ...more);
+  };
+  const arrive = (number) => {
+    git(root, "push", "-q", "origin", "main");
+    server((state) => Object.assign(state.prs[number - 1], { state: "MERGED", mergeCommit: { oid: git(root, "rev-parse", "HEAD") }, headRefOid: git(root, "rev-parse", state.prs[number - 1].headRefName) }));
+  };
+  commit(root, "list", text("a", "b", "c", "d"));
+  git(root, "push", "-q", "origin", "main");
+  git(root, "switch", "-qc", "one");
+  commit(root, "list", text("a", "b", "c", "D"));
+  publish("one", "main");
+  git(root, "switch", "-qc", "two");
+  commit(root, "second", "2\n");
+  commit(root, "third", "3\n");
+  publish("two", "one");
+  git(root, "switch", "-q", "main");
+  commit(root, "list", text("A", "b", "c", "d"), "fix: near it");
+  commit(root, "list", text("A", "b", "c", "D"), "feat: one (#1)");
+  arrive(1);
+  git(root, "cherry-pick", "one..two");
+  arrive(2);
+  assert.deepEqual(run(root, "landed", "1", "2").json.problems, [], "a rebase merge of two commits");
+  git(root, "reset", "-q", "--hard", "HEAD~2");
+  commit(root, "other", "other\n", "fix: between the parts");
+  git(root, "merge", "-q", "--squash", "two", "-X", "ours");
+  git(root, "commit", "-qm", "feat: two (#2)");
+  git(root, "push", "-qf", "origin", "main");
+  arrive(2);
+  assert.deepEqual(run(root, "landed", "1", "2").json.problems, [], "a squash with another commit in between");
 });

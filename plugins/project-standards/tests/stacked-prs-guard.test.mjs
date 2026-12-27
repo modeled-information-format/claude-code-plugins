@@ -123,6 +123,24 @@ test("check finds a part that is empty, beside the stack, merged into, or not co
   assert.match(run(root, "check").error.detail, /'gone' of this stack is not on this computer/);
 });
 
+test("check measures the lowest part from the remote that is asked for, not from one that is behind", (t) => {
+  const { root, origin } = tidepool(t);
+  git(root, "remote", "add", "fork", origin);
+  git(root, "update-ref", "refs/remotes/fork/main", "main");
+  git(root, "switch", "-q", "main");
+  commit(root, "later", "later\n");
+  git(root, "push", "-q", "origin", "main");
+  for (const [name, onto] of [["one", "main"], ["two", "one"], ["three", "two"]]) {
+    git(root, "switch", "-qC", name, onto);
+    commit(root, `${name}-again`, "x\n");
+  }
+  const files = (...args) => run(root, "check", ...args).json.parts.map((part) => part.files);
+  assert.match(run(root, "check").error.detail, /2 remotes/);
+  assert.deepEqual([files("--remote", "origin"), files("--remote", "fork")], [[1, 1, 1], [2, 1, 1]]);
+  git(root, "config", "remote.pushDefault", "origin");
+  assert.deepEqual(files(), [1, 1, 1]);
+});
+
 test("a merged part is no longer checked or guarded, and a repository without a copy of the trunk works", (t) => {
   const { root, server, theirs } = tidepool(t);
   server((state) => (state.stack.branches[0].isMerged = true));

@@ -9,7 +9,7 @@ import { InputError, openTools, ToolError } from "./tools.mjs";
 const STEPS = ["init", "add", "rebase", "push", "submit", "sync"];
 
 export const HELP = `usage: stack.mjs guard STEP [BRANCH]... [--repo REPO] [--remote NAME]
-       stack.mjs check [--repo REPO]
+       stack.mjs check [--repo REPO] [--remote NAME]
        stack.mjs land PR... [--repo REPO]
        stack.mjs landed PR... [--repo REPO] [--base BRANCH] [--remote NAME]
 
@@ -21,7 +21,7 @@ Checks around the steps of 'gh stack' that can lose work. No branch or file chan
              a checkout of the trunk that the step would move. It fetches
   check      each part stands on the one below it, holds something, and is committed
   land       run before a merge: every part is open, ready, and has the same checks
-             as the others, all of them good
+             as the others, all of them good, and no open part below is left out
   landed     run after a merge: every part is merged, and the trunk holds each
              change as it was reviewed; also says which commits are signed
 
@@ -40,7 +40,7 @@ the gh stack extension cannot be used; 70 internal.
 
 class UsageError extends Error {}
 
-const FLAGS = { guard: ["repo", "remote"], check: ["repo"], land: ["repo"], landed: ["repo", "remote", "base"] };
+const FLAGS = { guard: ["repo", "remote"], check: ["repo", "remote"], land: ["repo"], landed: ["repo", "remote", "base"] };
 
 function parse(args) {
   if (args.includes("--help") || args.includes("-h")) return { command: "help" };
@@ -112,7 +112,7 @@ function run(options) {
     return { view, good: view.safe };
   }
   if (command === "check") {
-    const view = check(tools);
+    const view = check(tools, options.remote);
     return { view, good: view.ready };
   }
   if (command === "land") {

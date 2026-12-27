@@ -81,8 +81,9 @@ export function guard(tools, { before, branches, remote: asked }) {
 }
 
 /** Whether each part stands on the one below it and holds something. */
-export function check(tools) {
+export function check(tools, asked) {
   const { trunk, branches } = readStack(tools);
+  const start = trunkRef(tools, trunk, asked);
   const problems = [];
   const parts = [];
   const open = branches.filter((branch) => !branch.done);
@@ -91,7 +92,7 @@ export function check(tools) {
     const tip = `refs/heads/${name}`;
     if (tools.commitOf(tip) === null) throw new InputError(`the branch '${name}' of this stack is not on this computer`);
     // The trunk may have moved on; what counts is where the stack left it.
-    const from = below === null ? tools.git("merge-base", trunkRef(tools, trunk), tip).trim() : `refs/heads/${below}`;
+    const from = below === null ? tools.git("merge-base", start, tip).trim() : `refs/heads/${below}`;
     if (tools.tryGit("merge-base", "--is-ancestor", from, tip).code !== 0) problems.push(`'${name}' does not stand on '${below}': run gh stack rebase`);
     const files = split(tools.git("diff", "--name-only", "--no-renames", `${from}...${tip}`, "--"));
     if (files.length === 0) problems.push(`'${name}' changes nothing`);
@@ -105,8 +106,9 @@ export function check(tools) {
 }
 
 /** The remote's copy of the trunk, because the one on this computer is often behind. */
-function trunkRef(tools, trunk) {
-  const remotes = split(tools.git("remote"));
-  const copy = remotes.map((remote) => `refs/remotes/${remote}/${trunk}`).find((ref) => tools.commitOf(ref) !== null);
-  return copy ?? `refs/heads/${trunk}`;
+function trunkRef(tools, trunk, asked) {
+  const here = `refs/heads/${trunk}`;
+  if (tools.git("remote") === "") return here;
+  const copy = `refs/remotes/${remoteOf(tools, asked)}/${trunk}`;
+  return tools.commitOf(copy) === null ? here : copy;
 }
