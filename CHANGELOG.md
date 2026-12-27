@@ -9,6 +9,8 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-27
+
 ### Added
 
 - **[project-standards]** 0.7.0: the `stacked-prs` skill splits work that builds on itself
