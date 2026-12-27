@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: documents-from-nothing
+expected_outcome: |
+  A small set of MIF documents that lets a new user run the tool, use their own data, and look up every option. Every statement agrees with the code.
+context:
+  scaffold_script: place-files.sh

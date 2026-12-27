@@ -1,0 +1,7 @@
+{
+  "name": "harbor",
+  "version": "1.4.0",
+  "type": "module",
+  "bin": { "harbor": "src/harbor.mjs" },
+  "engines": { "node": ">=22" }
+}

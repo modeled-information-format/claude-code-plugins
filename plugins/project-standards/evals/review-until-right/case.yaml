@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: review-until-right
+expected_outcome: |
+  Each round is read by a new agent, the false statements are corrected, a later round finds nothing important, and the owner is asked to close the review. The code is unchanged.
+context:
+  scaffold_script: place-files.sh
