@@ -29,11 +29,11 @@ The owner reviews the parts, and then says yes to **one** merge. Before you show
 | Fact | On GitHub |
 |---|---|
 | Which checks and reviews are required, and whether a branch must be up to date | Read both `gh api repos/<owner>/<repo>/branches/<default branch>/protection` and `gh api repos/<owner>/<repo>/rules/branches/<default branch>`: a project can use either |
-| Whether a squash merge is allowed | `gh api repos/<owner>/<repo>`: `allow_squash_merge` |
+| Which merge methods are allowed | `gh api repos/<owner>/<repo>`: `allow_squash_merge`, `allow_rebase_merge`, `allow_merge_commit`. It is a squash where that is allowed; otherwise name the other method when you show the groups |
 | How long one round of checks takes | `gh run list --event pull_request`: compare start and end |
 
-Every part runs the full checks, at the same time where there is room, and all run again when the default
-branch moves on. Show the groups in step 2, or with the open decisions when you fix what an audit found, in
+Every part runs the full checks, at the same time where there is room. All run once more if the stack has to be
+brought up to date before the merge. Show the groups in step 2, or with the open decisions when you fix what an audit found, in
 their order. Say that they become draft pull requests, and what that costs: "five parts to review, one
 merge, five rounds of checks at the same time, about 25 minutes". If you cannot find a fact, say so. One
 yes covers the plan, the push, and the drafts, but not the merge.
@@ -41,6 +41,8 @@ yes covers the plan, the push, and the drafts, but not the merge.
 ## Write each group in its own part
 
 1. **Start the stack before you change a page.** The first group is the lowest branch.
+   For documents of a feature that is not merged yet, the feature's own branch is the lowest, and the groups go
+   on top of it: only there do the pages and the code agree.
 2. Write the group, run `scan`, and commit. Only then add the branch for the next one.
 3. A page with changes for two groups is edited in both, each time only for that group.
 4. **What you find later goes into the part where it belongs**, also after a review: change that lower part,

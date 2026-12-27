@@ -203,6 +203,17 @@ test("a worktree without a branch stops init and add, because gh stack refuses b
   assert.equal(run(root, "guard", "init", "four").code, 0);
 });
 
+test("a branch that is not merged yet becomes the lowest part, as the guide says", NEEDS_PROGRAM, (t) => {
+  const { root, gh, server } = tidepool(t, { names: ["feature"] });
+  server((state) => delete state.stack);
+  gh("stack", "init", "--base", "main", "feature");
+  assert.equal(run(root, "guard", "add", "docs").code, 0);
+  gh("stack", "add", "docs");
+  commit(root, "page", "page\n");
+  const { ready, parts } = run(root, "check").json;
+  assert.deepEqual([ready, parts.map((part) => [part.branch, part.base])], [true, [["feature", "main"], ["docs", "feature"]]]);
+});
+
 test("after the lower part was squashed from two commits, the parts that GitHub moved are no loss", (t) => {
   const { root, other, server } = tidepool(t, { push: false });
   git(root, "switch", "-q", "one");

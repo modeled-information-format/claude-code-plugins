@@ -15,4 +15,5 @@ git config commit.gpgsign false
 save "feat: harbor 1.4.0"
 git remote add origin "$top/origin.git"
 git push -q -u origin main
+server 'state.name = "harbor"'
 ready
