@@ -1,6 +1,6 @@
 # A review that does not ask
 
-The owner starts one with `--auto --passes N --stage finished` (or `building`), or turns
+The owner starts one with `--auto --passes N --stage finished` (or `building`; for a change, `--base` takes the place of `--stage`), or turns
 one that is running to `--auto`: set `bar.by` to `auto`. Never add it yourself. Without `--passes` or `--stage`, ask for it: only
 the owner sets the limit and knows whether the project is finished.
 
@@ -14,7 +14,7 @@ never end a turn to ask. If no way is clearly best, take the one that is easiest
 | The checkout is behind | `git merge --ff-only` to the remote's default branch, if the tree is clean, that branch is checked out, and it has no commits of its own |
 | Agree the plan | Show the plan, put today's date in `bar.agreed`, and start |
 | How to fix an important defect | Take your own recommendation. Never mark it `pending` |
-| Three rounds in a row at one level had to be repeated | Look for the shared cause, make the redesign you recommend, log it in `redesigns` too, and go on |
+| Three rounds in a row at one level had to be repeated, or two checks of the fixes of a change found bad ones | Look for the shared cause, make the redesign you recommend, log it in `redesigns` too, and go on |
 | How to close the review | Do not answer this one. It is the owner's, and it comes at the end |
 
 Add an entry to `choices` for each one as you make it, with the way you passed over, so

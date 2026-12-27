@@ -4,10 +4,12 @@ import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
+import { STEPS } from "./change.mjs";
 import { accepted, closing, coverageOf, gaps, hasOutput, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
-                       [--stage STAGE] [--passes N] [--behind-ok | --auto]
+                       [--stage STAGE] [--steps STEPS] [--older OLDER]
+                       [--passes N] [--behind-ok | --auto]
        health.mjs coverage RECORD --repo REPO --slice NAME --log LOG [--log LOG]...
                        [--commit COMMIT]
        health.mjs status RECORD --repo REPO
@@ -25,9 +27,16 @@ Keep the record of a health review. Only init writes, and only a new record.
                     files as they are now)
   --stage STAGE     finished, or building for a project that is not (default:
                     finished)
-  --passes N        the most review passes the owner allows
+  --steps STEPS     with --base: all for a whole change, phase for one phase of
+                    it, full for the read of all phases after the last one
+                    (default: all)
+  --older OLDER     with --base, which defects from before the change are fixed
+                    in this review: important, all, or list for none (default:
+                    important)
+  --passes N        the most review passes the owner allows (default with
+                    --base: 6 for all, 4 for phase, 2 for full)
   --auto            the owner started this review to run without questions;
-                    needs --passes and --stage
+                    needs --passes, and --stage without --base
   --behind-ok       let init record a repository that is behind its remote
   --format FORMAT   pretty or json, for coverage and status (default: pretty on
                     a terminal, else json)
@@ -41,7 +50,7 @@ class UsageError extends Error {}
 class RefusedError extends Error {}
 
 const FLAGS = {
-  init: ["out", "path", "base", "stage", "passes", "behind-ok", "auto"],
+  init: ["out", "path", "base", "stage", "steps", "older", "passes", "behind-ok", "auto"],
   coverage: ["repo", "slice", "log", "commit", "format"],
   status: ["repo", "format"],
   report: [],
@@ -78,7 +87,11 @@ function parse(args) {
   for (const name of NEEDS[command]) if (options[name] === undefined || options[name].length === 0) throw new UsageError(`${command} needs --${name}`);
   if (options.passes !== undefined && !/^[1-9]\d*$/.test(options.passes)) throw new UsageError(`--passes is '${options.passes}'; use a whole number above 0`);
   if (options.stage !== undefined && !["finished", "building"].includes(options.stage)) throw new UsageError(`unknown stage '${options.stage}'; use finished or building`);
-  if (options.auto && options.stage === undefined) throw new UsageError("--auto needs --stage, because only the owner knows whether the project is finished");
+  if (options.steps !== undefined && !Object.hasOwn(STEPS, options.steps)) throw new UsageError(`unknown steps '${options.steps}'; use ${Object.keys(STEPS).join(", ")}`);
+  if (options.older !== undefined && !["important", "all", "list"].includes(options.older)) throw new UsageError(`unknown value '${options.older}' for --older; use important, all, or list`);
+  if (options.base === undefined && (options.steps ?? options.older) !== undefined) throw new UsageError("--steps and --older are for the review of a change; name where it began with --base");
+  if (options.base !== undefined && options.stage === "building") throw new UsageError("--stage building is for a whole project; for one phase of a change, use --steps phase");
+  if (options.auto && options.base === undefined && options.stage === undefined) throw new UsageError("--auto needs --stage, because only the owner knows whether the project is finished");
   if (options.auto && options.passes === undefined) throw new UsageError("--auto needs --passes, because only the owner sets the limit");
   if (options.auto && options["behind-ok"]) throw new UsageError("--auto cannot be used with --behind-ok, which is the owner's choice to make");
   if (options.path.some((path) => path.trim() === "")) throw new UsageError("--path is empty; use '.' for the whole repository");
@@ -344,12 +357,14 @@ function init(options, io) {
   const files = repo.scope(paths, base);
   const [binary, deleted] = [repo.binaries(paths, base), repo.deleted(paths, base)];
   if (files.length === 0) throw new InputError(`no committed file is in that scope${binary.length > 0 ? `; ${noText}: ${binary.join(", ")}` : ""}${deleted.length > 0 ? `; the changeset ${binary.length > 0 ? "also" : "only"} deletes files: ${deleted.join(", ")}` : ""}`);
+  const change = base === null ? {} : { steps: options.steps ?? "all", older: options.older ?? "important" };
+  const passes = options.passes === undefined ? (STEPS[change.steps] ?? null) : Number(options.passes);
   const record = {
     version: 1,
     subject: basename(resolve(options.target)),
     paths,
     base,
-    bar: { agreed: null, stage: options.stage ?? "finished", by: options.auto ? "auto" : "owner", max_passes: options.passes === undefined ? null : Number(options.passes), gate: { command: null, passed_at: null } },
+    bar: { agreed: null, stage: options.stage ?? "finished", by: options.auto ? "auto" : "owner", ...change, max_passes: passes, gate: { command: null, passed_at: null } },
     excluded: [],
     slices: [{ name: "unsorted", files }],
     seams: [],
@@ -442,7 +457,7 @@ function status(options, io) {
     ...ignored.map(({ about, message }) => `${about} does not count: ${message}`),
     ...left.map(({ about, reason, accepted_on }) => `${about} is left unfixed, by the owner on ${accepted_on}: ${reason}`),
     `Passes: ${passes.used} of ${passes.max ?? "no agreed number"}`,
-    closed !== null ? `Closed by the owner on ${closed.on}: ${closed.decision}` : missing.length === 0 ? `Healthy at ${repo.head}` : settled ? `Settled at ${repo.head}: pause here until the project is finished` : step.ready ? `Ready for the owner's decision at ${repo.head}: everything found is fixed` : `Still open: ${missing.length}`,
+    closed !== null ? `Closed by the owner on ${closed.on}: ${closed.decision}` : missing.length === 0 ? `Healthy at ${repo.head}` : settled ? `Settled at ${repo.head}: ${record.bar.steps === "phase" ? "this phase is done, and the full read comes after the last one" : "pause here until the project is finished"}` : step.ready ? `Ready for the owner's decision at ${repo.head}: everything found is fixed` : `Still open: ${missing.length}`,
     `Next: ${step.next}`,
     `May stop: ${step.may_stop ? "yes" : "no"}`,
   ]);

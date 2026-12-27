@@ -48,6 +48,8 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `base` | Set for a changeset: only files changed since it left this branch or commit are in scope. `init` keeps a branch by name, so merging that branch in later adds nothing to the scope. Where it is a commit, update it after such a merge. A file that a later fix changes for the first time joins the scope then; add it to a slice, and only later passes have to read it |
 | `bar.agreed` | The date, as YYYY-MM-DD, on which the owner agreed the plan, or that an `auto` review showed it and started; else `null` |
 | `bar.stage` | `finished`, or `building` for a project that is not; see [stages.md](stages.md) |
+| `bar.steps` | Only for the review of a change: `all`, `phase`, or `full`; see [changes.md](changes.md). `init` sets it with `--base`. A record that has a base but no `bar.steps` was made before 0.5.0, and follows the rounds below |
+| `bar.older` | Only with `bar.steps`: which defects from before the change are fixed here, `important`, `all`, or `list` for none |
 | `bar.by` | `owner` where the owner agrees the plan and answers questions, `auto` where they started it with `--auto` |
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
 | `bar.gate.passed_at` | The commit at which the gate last passed |
@@ -57,20 +59,25 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `excluded[].path` | A file, or a folder ending in `/` |
 | `slices[].files` | Files in scope, each in one slice. Do not move files between slices, or take in an excluded one, once a pass over the slice has run: the passes would count as not having read them. A file that a fix created, or changed for the first time in a changeset, does go into an existing slice. Any other file that is taken in later goes into a slice of its own, and the points where slices meet are then reviewed again. Links, submodules, and files that are binary or saved as UTF-16 (any file with a NUL byte) are never in scope, and neither are files that a changeset deletes. `init` names the last three kinds: save a source file as UTF-8, and look for what still needs a deleted one. `status` names an entry that is not in scope, such as a deleted file; remove it |
 | `seams` | The files where slices meet; needed when there is more than one slice |
-| `unfinished[]` | Only with `building`: each part that is known to be missing or incomplete, in a few words |
+| `unfinished[]` | Only with `building`, or for a phase of a change: each part that is known to be missing or incomplete, in a few words |
 | `choices[]` | Each choice made in the owner's place, as `about` (a finding's id, or a few words), `chosen`, and `passed_over`, the other way it could have gone. Whole sentences. They stay if the owner later wants to be asked again |
 | `redesigns[]` | One entry for each redesign that `status` asked for after three repeats: `after`, the id of the last pass of those rounds, and `chosen`, what was decided. The count of three starts again after it |
 | `closings[]` | One entry for each time the owner answered the closing question: `after`, the id of the last pass, `commit`, the code they were asked about, `on`, the date, `decision`, which is `go ahead`, `more passes`, or `hold`, and `words`, what they said. Never write one for them |
 | `passes[].slice` | A slice's name, or `(seams)` for the pass where slices meet |
 | `passes[].level` | `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
+| `passes[].kind` | Only with `bar.steps`: `review`, `fixes`, or `full`, as `status` names it. Otherwise `review`, or left out |
 | `passes[].prior` | `true` for a pass run before the plan was agreed. It is kept for its findings only: it uses no budget and proves no level. Leave it out otherwise |
 | `passes[].read` | The files that `coverage` proved were read |
 | `findings[].severity` | `important` where normal use could run into it, or where it could lose data, open a security hole, or publish something wrong; otherwise `minor`. Set it when you check the finding, with the reason in `evidence`. It decides what follows a round, never whether a defect is fixed |
+| `findings[].origin` | Needed with `bar.steps` once a finding is `confirmed`: `change`, `fix`, or `older`. An older one never decides what comes next |
 | `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
-| `findings[].decision` | Needed once a finding is `confirmed`; otherwise leave it out, or `null`. `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason` and the date they said so in `accepted_on`; the finding then no longer counts towards what follows, and `status` lists it under `accepted` each time |
+| `findings[].decision` | Needed once a finding is `confirmed`; otherwise leave it out, or `null`. `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason` and the date they said so in `accepted_on`; the finding then no longer counts towards what follows, and `status` lists it under `accepted` each time. `list` only with `bar.steps`, for an older defect that `bar.older` leaves for separate work |
 
 List passes in the order they ran. `status` works out from them what has been proved, and
 so what comes next.
+
+The next three paragraphs are for a review of a codebase. For a change, `status` counts the
+steps in [changes.md](changes.md).
 
 **A round** is the passes at one level that together read the whole part. A pass adds to
 the round before it when it read the same commit, or read only some files while that round
@@ -130,7 +137,7 @@ above found important defects since they were last asked. `closed` holds the ans
 closed it, and `status` exits 0 after `go ahead` too. Another pass, or a change to a file
 in the slices, opens it again. A defect whose `fixed_in` names a wrong commit counts as unfixed, and so does one left without
 the owner's words. A project still being built is never healthy: `settled` says when to
-pause, and `later` marks what waits until then. `coverage` exits 0 when each file of the slice that was in scope at that commit was read,
+pause, and `later` marks what waits until then. A phase of a change is `settled` too, but there the owner is asked to close it. `coverage` exits 0 when each file of the slice that was in scope at that commit was read,
 and 1 when one was not. It lists the others under `not_there`: check those for typing
 mistakes. The rest are errors.
 
