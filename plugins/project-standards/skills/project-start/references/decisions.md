@@ -17,7 +17,7 @@ something they said.
 | 8 | A project configuration file only when a setting belongs to the project | Owner, 2026-12-16 |
 | 9 | Text or structured results from MCP tools: decided per server | Owner, 2026-12-16 |
 | 10 | Local checks run from a plain `.githooks/` folder | Owner, 2026-12-16 |
-| 11 | Squash merges. A stack is merged once, with `gh stack` and a squash for each part, so that each part becomes one commit (amended: it was a rebase merge through the top pull request) | Owner, 2026-12-16 and 2026-12-27 |
+| 11 | Squash merges, for each part of a stack too. A stack is made with `gh stack` from its first branch to one merge | Owner, 2026-12-16 and 2026-12-27. Amended the same day: before, a stack was merged through its top pull request with a rebase merge |
 | 12 | Commits and pull requests may credit Claude | Owner, 2026-12-16 |
 | 13 | 90% coverage, strict Python everywhere, blocking ShellCheck, every strict TypeScript flag | Owner, 2026-12-16 |
 | 14 | Changelog and gate, immutable releases, secret scanning, expiry on waivers | Owner, 2026-12-16 |
@@ -50,7 +50,7 @@ something they said.
 | 41 | In a health review, a defect is important if normal use could run into it, or if it could lose data, open a security hole, or publish something wrong. A rare case with limited harm is minor | Owner, 2026-12-26 |
 | 42 | A health review asks the owner to sync a repository that is behind its remote, before it does anything else | Owner, 2026-12-26 |
 | 43 | Every health review runs in a worktree: on the branch of finished work that will become a pull request, or on a new branch from the synced default branch when the aim is to improve an existing codebase | Owner, 2026-12-26 |
-| 44 | The fixes of a health review become one small pull request for each group of related fixes, stacked. The groups are by cause, the owner hears the cost first, and the stack is merged once, through the top one | Owner, 2026-12-26 and 2026-12-27. The size and order of the groups are derived |
+| 44 | Each cause that a health review fixes becomes one part of a stack while the review runs, and later fixes for it go into that part. The stack stays on the owner's computer until they close the review. They hear the cost first, and it is merged once | Owner, 2026-12-26 and 2026-12-27. The size and order of the groups, and how a record follows a rebase, are derived |
 | 45 | A health review can run without questions, only when the owner starts it so and sets the pass limit. It takes its own recommendations, lists each one with what it passed over, and still stops for anything published, merged, or left unfixed | Owner, 2026-12-26 |
 | 46 | A health review asks whether the project is finished or still being built. One still being built gets its design checked: `low` repeats until it settles, shared causes are sought after every round, and the higher levels wait until it is finished | Owner, 2026-12-26 |
 | 47 | Every change gets a `low` code review, with every real finding fixed, before it is pushed and its pull request is opened. The description says what that review found. If `health-review` was not used, it is suggested before the pull request is opened. If the pull request is open without one, `/code-review medium` is suggested. Once a `health-review` has reached its stopping point, no other review is suggested, except `medium` for program code or workflows it did not cover | Owner, 2026-12-26; to be judged after about ten pull requests |
@@ -59,8 +59,9 @@ something they said.
 | 50 | Documentation is reviewed at rising levels, only while the findings call for it, and the owner closes the review. It can start from new work, and then covers the documents which that work affects | Owner, 2026-12-27. The three levels, the round limits, and the weights that rank pages by their Git history are derived |
 | 51 | In `project-docs`, separate agents read, and the main assistant checks and fixes. An assistant that cannot start one says so in the report | Raised by the owner, 2026-12-27. The limits on the number of readers are derived |
 | 52 | Pages under `docs/` are MIF documents. Root files keep their usual form. Every document and every reply follows ISO 24495-1:2023, plain language | Owner, 2026-12-27 |
-| 53 | `project-docs` delivers every change to documents as stacked draft pull requests, one for each group of related work, as a core step and not an option. A script checks the stack before it is pushed. The owner hears the cost first, and the stack is merged once, through the top one | Owner, 2026-12-27. How to group, and what the script checks, are derived |
-| 54 | Everything else in these skills | Derived |
+| 53 | `project-docs` delivers every change to documents as a stack of draft pull requests, one for each group of related work, as a core step and not an option. The stack starts when the groups are agreed, before the writing. A script checks it before it is pushed. The owner hears the cost first, and it is merged once | Owner, 2026-12-27. How to group, and what the script checks, are derived |
+| 54 | One skill, `stacked-prs`, holds every rule for stacks, and the others use it. It uses `gh stack` fully, and a script checks before each step that can lose work. It was built with evals | Owner, 2026-12-27. What the script checks is derived |
+| 55 | Everything else in these skills | Derived |
 
 ## Gaps filled
 

@@ -9,6 +9,26 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Added
+
+- **[project-standards]** 0.7.0: the `stacked-prs` skill splits work that builds on itself
+  into a stack of small pull requests, with GitHub's `gh stack`, from the first branch to
+  one merge. A script stops before a step that would lose commits or merge a part that was
+  not checked, and says afterwards whether everything arrived. It needs the `gh stack`
+  extension, and asks before it installs it.
+- **[project-standards]** 0.7.0: `health.mjs moved` lets the record of a health review
+  follow a rebase. A commit whose change became another one is read again.
+
+### Changed
+
+- **[project-standards]** 0.7.0: **a stack is merged with a squash for each part, and no
+  longer with a rebase merge through its top pull request.** Every part ends as merged.
+- **[project-standards]** 0.7.0: `project-docs` starts the stack before it writes, and writes
+  each group in its own part. **`docs.mjs stack` reads the stack itself, so `--base`,
+  `--finished`, and `--branch` are gone.**
+- **[project-standards]** 0.7.0: `health-review` puts each cause into its own part while the
+  review runs. Each phase of a change is one part.
+
 ## [0.9.0] - 2026-12-27
 
 ### Added
