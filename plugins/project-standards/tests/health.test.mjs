@@ -1540,3 +1540,52 @@ test("status and report show how a review was closed", () => {
   commit({ "a.ts": "two\n" });
   assert.deepEqual([status().code, JSON.parse(status().stdout).closed], [1, null]);
 });
+
+test("the guide's commands turn fixes that were mixed over several rounds into a stack that is merged once", (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "health-stack-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=Ana", "-c", "user.email=ana@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const put = (files) => {
+    for (const [path, text] of Object.entries(files)) writeFileSync(join(root, path), text);
+    git("add", "-A");
+    git("commit", "-qm", "a round");
+  };
+  git("init", "-qb", "main");
+  put({ "lock.js": "0\n", "lock.test.js": "0\n", "path.js": "0\n" });
+  git("switch", "-qc", "review");
+  put({ "lock.js": "1\n", "path.js": "1\n" });
+  put({ "lock.test.js": "1\n" });
+  const recorded = git("rev-parse", "review");
+  git("tag", "--no-sign", "reviewed", "review");
+
+  git("switch", "-q", "--no-track", "-c", "lock", "main");
+  git("checkout", "review", "--", "lock.js", "lock.test.js");
+  git("commit", "-qm", "lock");
+  git("switch", "-qc", "path");
+  git("checkout", "review", "--", "path.js");
+  git("commit", "-qm", "path");
+  git("merge-base", "--is-ancestor", "lock", "path");
+  git("diff", "--quiet", "path", "review");
+  assert.equal(git("rev-parse", "review"), recorded, "the commits that the record names stay");
+
+  git("switch", "-q", "main");
+  put({ "other.js": "0\n" });
+  git("rebase", "-q", "--update-refs", "main", "path");
+  assert.equal(git("log", "--format=%s", "main..path"), "path\nlock", "one commit for each group");
+  assert.equal(git("merge-base", "main", "lock"), git("rev-parse", "main"));
+  assert.equal(git("rev-parse", "reviewed"), recorded);
+
+  git("switch", "-q", "main");
+  git("merge", "-q", "--squash", "lock");
+  git("commit", "-qm", "squashed");
+  git("rebase", "-q", "--update-refs", "--onto", "main", "lock", "path");
+  assert.equal(git("diff", "--name-only", "main", "path"), "path.js", "only the group that is left");
+});
+
+test("a review plans, shows, and delivers its fixes as a stack that is merged once", () => {
+  const read = (path) => readFileSync(new URL(`../skills/health-review/${path}`, import.meta.url), "utf8");
+  const skill = read("SKILL.md");
+  assert.match(skill.slice(skill.indexOf("## 1."), skill.indexOf("## 2.")), /cost to merge/);
+  assert.match(skill.slice(skill.indexOf("## 5. Close")), /deliver them as the stack/);
+  assert.match(read("references/closing.md"), /pull-requests\.md/);
+});

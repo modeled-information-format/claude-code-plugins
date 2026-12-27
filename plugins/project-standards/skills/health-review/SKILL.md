@@ -72,7 +72,7 @@ looks for weak design, and pauses once `low` settles.
    commands, messages, and the callers of each.
 7. Set `max_passes`, unless the owner gave it: four for each part, seams included. It is
    a limit, not a target. For fewer passes, take fewer slices.
-8. **Stop.** Show the owner the slices, exclusions, gate, rounds, and budget, and say when
+8. **Stop.** Show the owner the slices, exclusions, gate, rounds, budget, and cost to merge, and say when
    they will be asked to close it, as in step 5. If any of it departs from what they asked
    for, say so in the first line. Start no review until they agree.
 
@@ -90,9 +90,8 @@ decides the next one:
 
 `xhigh` is the last level, so it repeats until it confirms no important defect. `max` and
 `ultra` are the owner's to start, and so is one more level after a part is healthy. Finish
-one part before the next, and take the seams last, as slice `(seams)`. The fixes become
-small stacked pull requests, one for each group of related fixes:
-[references/pull-requests.md](references/pull-requests.md) says how.
+one part before the next, and take the seams last, as slice `(seams)`. The fixes become a stack of small
+pull requests that is merged once: read [references/pull-requests.md](references/pull-requests.md) before the plan.
 
 Run one pass at a time, with the slice's files or folder as the target:
 
@@ -140,7 +139,7 @@ hole, or publish something wrong. A rare case with limited harm is `minor`. Say 
    with their words and the date.
 3. Add a test that fails without the fix. For a kind of defect that recurs, add a lint
    rule, or a line in the repository's `REVIEW.md`, which `/code-review` reads.
-4. Run the gate. Commit each group of related fixes by itself, and put the commit in
+4. Run the gate. Commit each group by itself, by cause and never by round, and put the commit in
    `fixed_in`. Do not rebase or squash while the review runs: the record names commits.
 5. Go back to step 2.
 
@@ -156,4 +155,5 @@ above and confirmed no important defect, and that only recorded fixes came after
 
 Read [references/closing.md](references/closing.md). Save `report` as a file, share the
 facts, say what you judge best, and ask the owner once: go ahead, more passes, or hold.
-Record the answer in `closings`. Unless they chose more passes, the review is over.
+Record the answer in `closings`. Unless they chose more passes, the review is over. **If fixes go on to
+pull requests, deliver them as the stack, and check it first.**

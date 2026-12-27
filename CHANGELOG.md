@@ -9,6 +9,8 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-27
+
 ### Added
 
 - **[project-standards]** 0.6.0: the `project-docs` skill establishes, updates,
@@ -21,6 +23,15 @@ Releases before this file was added, up to 0.7.2, are described on the
   that supports skills, and needs Git and Node 22 or later.
 - **[project-standards]** 0.6.0: the `documentation` skill shows the MIF fields
   that each page under `docs/` starts with.
+
+### Changed
+
+- **[project-standards]** 0.6.0: work that is delivered as stacked pull requests is reviewed in
+  small parts and merged once, through the top pull request, where the repository allows it.
+  `project-docs` and `health-review` look up the merge rules and how long the checks take, and
+  tell the owner the cost before the plan is agreed.
+- **[project-standards]** 0.6.0: `health-review` groups its fixes by cause and not by round,
+  checks the stack before the push, and delivers it when the owner closes the review.
 
 ## [0.8.0] - 2026-12-27
 
