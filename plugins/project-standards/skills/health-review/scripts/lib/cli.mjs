@@ -5,13 +5,13 @@ import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync,
 import { basename, dirname, join, resolve } from "node:path";
 
 import { STEPS } from "./change.mjs";
-import { accepted, closing, coverageOf, gaps, hasOutput, InputError, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
+import { accepted, closing, coverageOf, gaps, hasOutput, InputError, isChange, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
                        [--stage STAGE] [--steps STEPS] [--older OLDER]
                        [--passes N] [--behind-ok | --auto]
        health.mjs coverage RECORD --repo REPO --slice NAME --log LOG [--log LOG]...
-                       [--commit COMMIT]
+                       [--commit COMMIT] [--since COMMIT]
        health.mjs status RECORD --repo REPO
        health.mjs report RECORD
 
@@ -24,7 +24,11 @@ Keep the record of a health review. Only init writes, and only a new record.
   report     print every finding in full, as Markdown
 
   --commit COMMIT   the commit that the pass read, for coverage (default: the
-                    files as they are now)
+                    files as they are now); needed for a change, where only
+                    the changed lines have to be read
+  --since COMMIT    for a pass that checked the fixes of a change: the commit
+                    that the pass before it read (default: where the change
+                    began)
   --stage STAGE     finished, or building for a project that is not (default:
                     finished)
   --steps STEPS     with --base: all for a whole change, phase for one phase of
@@ -51,7 +55,7 @@ class RefusedError extends Error {}
 
 const FLAGS = {
   init: ["out", "path", "base", "stage", "steps", "older", "passes", "behind-ok", "auto"],
-  coverage: ["repo", "slice", "log", "commit", "format"],
+  coverage: ["repo", "slice", "log", "commit", "since", "format"],
   status: ["repo", "format"],
   report: [],
 };
@@ -308,6 +312,15 @@ function openGit(root) {
       const point = base === null ? "" : leftAt(base, commit);
       return point === "" || view.blob(commit, path) !== view.blob(point, path);
     },
+    leftAt,
+    /** The lines that a file gained between two commits, or null where it did not change. */
+    linesAdded(since, commit, path) {
+      const shown = git("diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", commitOf(since), commitOf(commit), "--", `:(literal)${path}`);
+      if (shown === "") return null;
+      const lines = shown.split("\n");
+      const first = lines.findIndex((line) => line.startsWith("@@"));
+      return first === -1 ? "" : lines.slice(first).filter((line) => line.startsWith("+")).map((line) => line.slice(1)).join("\n");
+    },
     known: (commit) => /^[0-9a-f]{40,64}$/.test(commit) && commitOf(commit) === commit,
     changedIn: (commit) => changes([commitOf(commit)]).get(commitOf(commit)) ?? [],
     commitsTo: (since, path) => changedBy(since).get(path) ?? [],
@@ -395,6 +408,8 @@ function init(options, io) {
 
 function coverage(options, io) {
   const record = readRecord(options.target);
+  if (isChange(record) && options.commit === undefined) throw new UsageError("coverage of a change needs --commit, to know which lines had changed");
+  if (!isChange(record) && options.since !== undefined) throw new UsageError("--since is for the review of a change");
   if (!existsSync(options.repo)) throw new InputError(`there is no folder '${options.repo}'; name the repository with --repo`);
   const slice = options.slice === SEAMS ? { files: record.seams } : record.slices.find((entry) => entry.name === options.slice);
   if (slice === undefined) throw new InputError(`the record has no slice '${options.slice}'; it has ${record.slices.map((entry) => entry.name).join(", ")}`);
@@ -408,8 +423,11 @@ function coverage(options, io) {
   const at = options.commit === undefined ? null : openGit(options.repo);
   if (at !== null && at.commitOf(options.commit) === "") throw new InputError(`'${options.commit}' is not a commit in '${options.repo}'`);
   // As in status: a file that a later fix created or first changed was not there for the pass to read.
-  const paths = at === null ? slice.files : slice.files.filter((path) => at.wasInScope(options.commit, path, record.base));
-  const absent = slice.files.filter((path) => !paths.includes(path));
+  const there = at === null ? slice.files : slice.files.filter((path) => at.wasInScope(options.commit, path, record.base));
+  const absent = slice.files.filter((path) => !there.includes(path));
+  const added = isChange(record) ? changedLines(options, record, at, there) : null;
+  const paths = added === null ? there : there.filter((path) => added.get(path) !== null);
+  if (there.length > 0 && paths.length === 0) throw new InputError(`no file of '${options.slice}' changed between '${options.since}' and '${options.commit}'`);
   if (paths.length === 0) throw new InputError(`no file of '${options.slice}' was in scope at '${options.commit}': ${slice.files.join(", ")}`);
   const known = [...new Set([...paths, ...record.slices.flatMap((entry) => entry.files), ...record.seams])];
   const then = at?.textsAt(options.commit, known);
@@ -430,15 +448,27 @@ function coverage(options, io) {
   const files = paths.map((path) => {
     const source = sources.get(path);
     if (source === null) throw new InputError(`'${path}' is not a file ${at === null ? "in" : "at"} '${options.commit ?? options.repo}'`);
-    return { path, ...coverageOf(source, shown, shared, () => shownBy(opened(source))) };
+    if (added === null) return { path, ...coverageOf(source, shown, shared, () => shownBy(opened(source))) };
+    // Lines that other files hold too, or lines that only went, do not show which file was read.
+    const touched = () => shown.has(`+++ b/${path}`) || shownBy(opened(source)).size > 0;
+    if (added.get(path).trim() === "") return { path, share: touched() ? 1 : 0, read: touched() };
+    return { path, ...coverageOf(added.get(path), shown, shared, () => (touched() ? shown : new Set())) };
   });
   const missing = files.filter((file) => !file.read);
   print(options, io, { read: files.filter((file) => file.read).map((file) => file.path), not_read: missing.map(({ path: name, read: _, ...rest }) => ({ path: name, ...rest })), not_there: absent }, () => [
-    ...missing.map((file) => `not read: ${file.path} (${file.needs_read_tool ? "it has no line of its own, so only opening it with the Read tool proves a read" : `${Math.floor(file.share * 100)}% of its lines were shown`})`),
+    ...missing.map((file) => `not read: ${file.path} (${file.needs_read_tool ? `it has no line of its own, so only opening it with the Read tool${added === null ? "" : ", or its diff,"} proves a read` : `${Math.floor(file.share * 100)}% of its ${added === null ? "" : "changed "}lines were shown`})`),
     ...absent.map((path) => `not there to read at ${options.commit}: ${path}`),
     `${files.length - missing.length} of ${files.length} files read`,
   ]);
   return missing.length === 0 ? 0 : 1;
+}
+
+/** By path, the lines a pass over a change had to read, or null for a file that did not change. */
+function changedLines(options, record, at, paths) {
+  const since = options.since ?? at.leftAt(record.base, options.commit);
+  if (at.commitOf(since) === "") throw new InputError(options.since === undefined ? `the base '${record.base}' does not show where the change began` : `'${options.since}' is not a commit in '${options.repo}'`);
+  if (!at.contains(options.commit, since)) throw new InputError(`'${since}' is not in the history of '${options.commit}'`);
+  return new Map(paths.map((path) => [path, at.linesAdded(since, options.commit, path)]));
 }
 
 function status(options, io) {

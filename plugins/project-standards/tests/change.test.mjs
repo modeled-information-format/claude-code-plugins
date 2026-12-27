@@ -214,3 +214,47 @@ test("init plans a review of a change from its base, in a real repository", () =
   writeFileSync(path, JSON.stringify(review));
   assert.match(run("status", path, "--repo", root).stdout, /Settled at \w+: this phase is done[\s\S]*May stop: yes/);
 });
+
+test("coverage of a change asks only for the changed lines, and for the right file", () => {
+  const own = join(work, "lines-own");
+  const root = join(work, "lines");
+  const git = (folder, ...args) => execFileSync("git", ["-C", folder, "-c", "user.name=ana", "-c", "user.email=ana@example.invalid", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const commit = (files) => {
+    for (const [path, body] of Object.entries(files)) writeFileSync(join(root, path), body);
+    git(root, "add", "-A");
+    git(root, "commit", "-q", "-m", "change");
+    return git(root, "rev-parse", "HEAD");
+  };
+  execFileSync("git", ["init", "-q", "-b", "main", own]);
+  git(own, "commit", "-q", "--allow-empty", "-m", "start");
+  git(own, "worktree", "add", "-q", "-b", "change", root);
+  const old = Array.from({ length: 200 }, (_, n) => `const tide${n} = ${n};`);
+  const base = commit({ "old.ts": `${old.join("\n")}\n`, "less.ts": "const kept = 1;\nconst gone = 2;\n", "same.ts": "const start = 0;\n" });
+  const first = commit({ "old.ts": `${[...old, "const added = moon();"].join("\n")}\n`, "less.ts": "const kept = 1;\n", "same.ts": "const start = 0;\nconst tide5 = 5;\n" });
+  const second = commit({ "old.ts": `${[...old, "const added = moon();", "const fixed = sun();"].join("\n")}\n` });
+  const files = ["old.ts", "less.ts", "same.ts"];
+  const path = join(work, "lines.json");
+  writeFileSync(path, JSON.stringify(record({ base, slices: [{ name: "core", files }] })));
+  const cover = (shown, ...more) => {
+    const log = join(work, "lines.log");
+    writeFileSync(log, `${JSON.stringify({ message: { content: [{ type: "tool_result", tool_use_id: "t", content: shown }] } })}\n`);
+    const out = { stdout: "", stderr: "" };
+    const io = { stdout: { isTTY: false, write: (text) => (out.stdout += text) }, stderr: { isTTY: false, write: (text) => (out.stderr += text) } };
+    const code = main(["coverage", path, "--repo", root, "--slice", "core", "--log", log, ...more], io);
+    return { code, ...out, ...(code < 2 ? JSON.parse(out.stdout) : {}) };
+  };
+  const diff = (from, to, ...paths) => git(root, "diff", from, to, "--", ...paths);
+  assert.deepEqual(cover(diff(base, first), "--commit", first).read, files);
+  // One changed line of the long file is missing, and nothing shows the other two files.
+  const none = cover(old.join("\n"), "--commit", first);
+  assert.deepEqual([none.code, none.read, none.not_read.map((file) => file.path)], [1, [], files]);
+  assert.deepEqual(cover(diff(base, first, "old.ts"), "--commit", first).read, ["old.ts"]);
+  // After the fixes, only what they changed counts.
+  const fixes = cover("+const fixed = sun();", "--commit", second, "--since", first);
+  assert.deepEqual([fixes.code, fixes.read, fixes.not_read], [0, ["old.ts"], []]);
+  assert.equal(cover("+const fixed = sun();", "--commit", second).code, 1);
+  assert.match(cover("x").stderr, /needs --commit/);
+  assert.match(cover("x", "--commit", first, "--since", second).stderr, /not in the history/);
+  assert.match(cover("x", "--commit", first, "--since", "nowhere").stderr, /is not a commit/);
+  assert.match(cover("x", "--commit", second, "--since", second).stderr, /no file of 'core' changed/);
+});

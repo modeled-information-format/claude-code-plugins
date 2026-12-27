@@ -10,9 +10,9 @@ end the review, not a pass that finds nothing. This file replaces step 2 of the 
 
 | Step | Kind | Reads | Passes for each slice |
 |---|---|---|---|
-| 1. Review the change | `review` | Every changed file, and what calls the changed code | 2 |
-| 2. Check the fixes | `fixes` | The files that fixes of important defects changed | 0 to 2 |
-| 3. Read it all once more | `full` | Every changed file, with all fixes in it | 1 |
+| 1. Review the change | `review` | Every changed line, and what calls the changed code | 2 |
+| 2. Check the fixes | `fixes` | The lines that fixes of important defects changed | 0 to 2 |
+| 3. Read it all once more | `full` | Every changed line, with all fixes in it | 1 |
 | 4. Check the last fixes | `fixes` | As step 2, for what step 3 found | 0 or 1 |
 | 5. Close | | The owner has the facts and decides | |
 
@@ -56,18 +56,22 @@ goes to the owner to close. Go ahead then means: start the next phase.
 For `review` and `full`:
 
 ```text
-/code-review <level> --include-pre-existing --include-nits --max-findings all <base>...HEAD in <files> (read each changed file whole, in ranges small enough that no output is cut off; look for what this change breaks, also in the code that calls it; change nothing)
+/code-review <level> --include-pre-existing --include-nits --max-findings all <base>...HEAD in <files> (read every changed line in the diff, in parts small enough that no output is cut off, and as much around it as it takes to judge it; look for what this change breaks, also in the code that calls it; change nothing)
 ```
+
+Leave out `--include-pre-existing` where `bar.older` is `list`.
 
 For `fixes`, with the commit that the last pass read:
 
 ```text
-/code-review <level> --include-nits --max-findings all <that commit>..HEAD in <files> (read each of these files whole, in ranges small enough that no output is cut off; look only for what these fixes break, also in the code that calls it; change nothing)
+/code-review <level> --include-nits --max-findings all <that commit>..HEAD in <files> (read every changed line in the diff, in parts small enough that no output is cut off, and as much around it as it takes to judge it; look only for what these fixes break, also in the code that calls it; change nothing)
 ```
 
-Run `coverage` after each pass, on each slice that holds those files. After a `fixes` pass
-it also lists the other files of the slice as not read. Leave those: `status` knows which
-ones count.
+Run `coverage` after each pass, on each slice that holds those files. It compares only the
+changed lines, so an older file with a small change stays in its slice: never exclude one to
+save reading. After a `fixes` pass, add `--since` with the commit that the last pass read.
+Never add it after another kind: it would leave out most of the change. The limit on the
+size of a slice counts changed lines.
 
 ## Where each defect came from
 

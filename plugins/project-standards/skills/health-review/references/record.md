@@ -121,6 +121,11 @@ review it again and say to open it with that tool. The answer marks such a file 
 `needs_read_tool`. Coverage proves that the
 reviewer was shown the text, not that it thought about it.
 
+For a change, only the lines that the change added count, or, with `--since`, those added
+after that commit. A diff that shows them is enough. Where a change only took lines out, or
+added none that is found in that file alone, the file's own diff or the Read tool has to
+have shown it.
+
 The logs are Claude Code's own and their format may change. If `coverage` finds no
 tool output in any of them, it fails rather than report that nothing was read. One log
 without any gets a warning.

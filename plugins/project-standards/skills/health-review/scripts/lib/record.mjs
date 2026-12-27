@@ -43,7 +43,7 @@ const isAccepted = (finding) => finding.decision === "accept" && text(finding.re
 export const accepted = (record) => record.findings.filter((finding) => finding.check === "confirmed" && isAccepted(finding));
 
 /** A review of a change goes through counted steps. A record with only a base is an older kind. */
-const isChange = (record) => (record.bar.steps ?? null) !== null;
+export const isChange = (record) => (record.bar.steps ?? null) !== null;
 /** An older defect that a review of a change may leave for separate work. */
 const isListed = (record, finding) => isChange(record) && finding.decision === "list" && finding.origin === "older" && (record.bar.older === "list" || (record.bar.older !== "all" && finding.severity === "minor"));
 
@@ -594,6 +594,8 @@ export function linesShown(log, counts = () => true) {
         shown.add(line.trim());
         // Tools print a line number first, then a tab, an arrow, or a colon.
         shown.add(line.replace(/^\s*\d+[\t\u2192:]/, "").trim());
+        // A diff puts a plus before a line that was added.
+        if (line.startsWith("+")) shown.add(line.slice(1).trim());
       }
     } else if (Array.isArray(value)) value.forEach(take);
     else if (value !== null && typeof value === "object") take(value.text ?? null);
