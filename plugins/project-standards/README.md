@@ -6,7 +6,7 @@ lines, configuration, errors, testing, security, releases, and ways of working,
 so that each one comes up at the start of a project instead of late in it.
 
 The preferences are opinionated and general, and the skills name no product or
-organization. Where the owner has a written style guide, the skills and the
+organization, with one exception: `project-docs` writes MIF documents. Where the owner has a written style guide, the skills and the
 audit follow it: the file names, folder names, and README opening here are that
 guide's.
 
@@ -39,8 +39,18 @@ use much of your plan.
 | Languages | `rust`, `typescript`, `python`, `shell` |
 | Repository | `repo-layout`, `documentation`, `decision-records`, `planning` |
 | Interfaces | `cli-design`, `config-and-folders`, `error-reporting`, `mcp-servers`, `observability`, `data-handling` |
+| Documents | `project-docs` |
 | Quality and delivery | `testing`, `ci-security`, `releases`, `git-workflow`, `health-review` |
 | Claude Code | `claude-plugins` |
+
+To write, check, or review documents, ask for that, such as "update the docs
+for this branch" or "audit the documentation". `project-docs` runs in any
+assistant that supports skills. Its script checks facts first, and also runs
+by itself:
+
+```bash
+node skills/project-docs/scripts/docs.mjs scan <repository>
+```
 
 The audit also runs by itself. It only reads files, and needs Git and Node 22 or
 later:

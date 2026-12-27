@@ -83,7 +83,7 @@ once checks pass. A person merges the rest.
 - `main`: pull request, passing up-to-date checks, resolved conversations, and
   linear history are required. **No approval count**, because a sole maintainer
   would have to override it every time. No force pushes or deletion.
-- Squash merging only; delete the branch on merge.
+- Squash merging, and rebase merging for stacks only; no merge commits. Delete the branch on merge.
 - Turn on secret scanning, push protection, immutable releases, and private
   vulnerability reporting. `SECURITY.md` sends people to the last one, so check
   that it is on.

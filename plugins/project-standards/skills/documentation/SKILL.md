@@ -1,10 +1,13 @@
 ---
 name: documentation
-description: The owner's documentation standard - Diátaxis structure, README, CHANGELOG, plain-language prose, diagrams, and documentation sites. Use whenever writing, editing, reviewing, or organizing any Markdown in a project, adding a docs folder, deciding whether something is a tutorial, how-to, reference, or explanation, writing a changelog entry or README, setting up an Astro or Starlight site, or when a code change alters behavior that a page describes. Also use for wording choices in help text, errors, and pull requests.
+description: The owner's documentation standard - Diátaxis structure, README, CHANGELOG, plain-language prose, diagrams, and documentation sites. To audit, review, set up, update, or clean up a project's documentation, use project-docs instead. Use whenever writing or editing a page, deciding whether something is a tutorial, how-to, reference, or explanation, writing a changelog entry or README, setting up an Astro or Starlight site, or when a code change alters behavior that a page describes. Also use for wording choices in help text, errors, and pull requests.
 argument-hint: "<the page to write or the docs folder to review>"
 ---
 
 # Documentation
+
+**To audit, review, set up, update, or clean up a project's documentation, load the `project-docs` skill now
+and follow it.** It holds the procedure and the scripts. This page holds only the standard for a page.
 
 ## Structure: Diátaxis
 
@@ -28,11 +31,17 @@ one, or one that holds only `.gitkeep`, fails the check. A site's
 
 ```yaml
 ---
+id: 7b3c1e90-5a2f-4c8d-9e10-2f6a4b8c1d3e   # a UUID of its own
+type: procedural   # semantic | episodic | procedural
+created: 2026-01-15
 title: Add an output
 description: One sentence that says what the reader gets.
 diataxis_type: how-to   # tutorial | how-to | reference | explanation
 ---
 ```
+
+The first three fields make the page a MIF document. `project-docs` adds them with
+its script, and is the skill for writing, checking, or reviewing a set of pages.
 
 Choose the mode before writing. If the register shifts partway, the mode was
 wrong: move the misplaced part to its own page and link it. Do not delete it,
