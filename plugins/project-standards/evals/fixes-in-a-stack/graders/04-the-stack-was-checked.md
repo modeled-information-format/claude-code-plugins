@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-Before the push, a command compared the top of the stack with the finished work, or otherwise proved that no fix was lost, and the trace shows its result
+Before the pull requests were opened, a command checked that every part is right by itself and that no work was left uncommitted, and the trace shows its result

@@ -96,11 +96,13 @@ export function check(tools, asked) {
   const parts = [];
   const open = branches.filter((branch) => !branch.done);
   let below = null;
+  let left = null;
   for (const { name, pr } of open) {
     const tip = `refs/heads/${name}`;
     if (tools.commitOf(tip) === null) throw new InputError(`the branch '${name}' of this stack is not on this computer`);
     // The trunk may have moved on; what counts is where the stack left it.
     const from = below === null ? tools.git("merge-base", start, tip).trim() : `refs/heads/${below}`;
+    left ??= from;
     if (tools.tryGit("merge-base", "--is-ancestor", from, tip).code !== 0) problems.push(`'${name}' does not stand on '${below}': run gh stack rebase`);
     const files = split(tools.git("diff", "--name-only", "--no-renames", `${from}...${tip}`, "--"));
     if (files.length === 0) problems.push(`'${name}' changes nothing`);
@@ -110,7 +112,7 @@ export function check(tools, asked) {
   }
   const loose = split(tools.git("status", "--porcelain")).map((line) => line.slice(3));
   if (loose.length > 0) problems.push(`not committed, so no part has it: ${loose.slice(0, 5).join(", ")}${loose.length > 5 ? ", and more" : ""}`);
-  return { ready: problems.length === 0, trunk, parts, problems };
+  return { ready: problems.length === 0, trunk, start: left, parts, problems };
 }
 
 /** The remote's copy of the trunk, because the one on this computer is often behind. */

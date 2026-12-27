@@ -21,7 +21,7 @@ export const HELP = `usage: docs.mjs scan [REPO] [--path PATH]... [--base REF] [
        docs.mjs settle RECORD --repo REPO --results FILE
        docs.mjs close RECORD --repo REPO --decision DECISION --words TEXT [--rounds N]
        docs.mjs report RECORD --repo REPO [--out REPORT]
-       docs.mjs stack REPO --base REF --finished REF --branch BRANCH...
+       docs.mjs stack REPO [--remote NAME]
 
 Check, convert, and review a project's documents.
 
@@ -36,8 +36,8 @@ Check, convert, and review a project's documents.
   settle     record what became of findings
   close      record the owner's answer: "go ahead", "more rounds", "hold", or "resume"
   report     print the review as a MIF document, in Markdown; with --out, save it
-  stack      check branches that are to become stacked pull requests: each builds on
-             the one before, is right by itself, and nothing is lost; changes nothing
+  stack      check the checked-out stack of gh stack before it is published: the
+             parts are in order, each is right by itself, and all work is committed
 
   REPO              a folder in a Git repository (default: the current folder)
   --path PATH       only documents under this folder, or this file
@@ -49,8 +49,7 @@ Check, convert, and review a project's documents.
   --results FILE    JSON: what an audit or a pass found, or what became of findings
   --out FILE        where the report or record goes: outside the repository, or
                     ignored by Git
-  --finished REF    the branch or commit that holds all of the finished work
-  --branch BRANCH   a branch of the stack; give the lowest first
+  --remote NAME     for stack, with several remotes and no remote.pushDefault
   --rounds N        the most rounds the owner allows (default: ${ROUNDS.change} with --base, else
                     ${ROUNDS.project}); for close, how many more
   --write           let convert change files
@@ -74,10 +73,10 @@ const FLAGS = {
   settle: ["repo", "results", "no-schema"],
   close: ["repo", "decision", "words", "rounds", "no-schema"],
   report: ["repo", "out", "no-schema"],
-  stack: ["base", "finished", "branch"],
+  stack: ["remote"],
 };
-const NEEDS = { audit: ["out", "results"], init: ["out", "readers"], status: ["repo"], pass: ["repo", "results"], settle: ["repo", "results"], close: ["repo", "decision", "words"], report: ["repo"], stack: ["base", "finished"] };
-const MANY = ["path", "only", "branch"];
+const NEEDS = { audit: ["out", "results"], init: ["out", "readers"], status: ["repo"], pass: ["repo", "results"], settle: ["repo", "results"], close: ["repo", "decision", "words"], report: ["repo"] };
+const MANY = ["path", "only"];
 const SWITCHES = ["advice", "write", "no-schema"];
 const DECISIONS = ["go ahead", "more rounds", "hold", "resume"];
 
@@ -85,7 +84,7 @@ function parse(args) {
   if (args.includes("--help") || args.includes("-h")) return { command: "help" };
   const [command, ...rest] = args;
   if (!Object.hasOwn(FLAGS, command ?? "")) throw new UsageError(`unknown command '${command ?? ""}'; use ${Object.keys(FLAGS).join(", ")}`);
-  const options = { command, target: undefined, path: [], only: [], branch: [] };
+  const options = { command, target: undefined, path: [], only: [] };
   while (rest.length > 0) {
     const arg = rest.shift();
     if (!arg.startsWith("-")) {
@@ -107,7 +106,6 @@ function parse(args) {
   }
   if (options.target === undefined && !["scan", "convert"].includes(command)) throw new UsageError(`${command} needs a ${["init", "audit", "stack"].includes(command) ? "repository" : "record"}`);
   for (const name of NEEDS[command] ?? []) if (options[name] === undefined) throw new UsageError(`${command} needs --${name}`);
-  if (command === "stack" && options.branch.length === 0) throw new UsageError("stack needs --branch, once for each branch, the lowest first");
   if (options.rounds !== undefined && !/^[1-9]\d*$/.test(options.rounds)) throw new UsageError(`--rounds is '${options.rounds}'; use a whole number above 0`);
   if (options.format !== undefined && !["pretty", "json"].includes(options.format)) throw new UsageError(`unknown format '${options.format}'; use pretty or json`);
   if (options.decision !== undefined && !DECISIONS.includes(options.decision)) throw new UsageError(`unknown decision '${options.decision}'; use ${DECISIONS.map((one) => `"${one}"`).join(", ")}`);
@@ -268,7 +266,7 @@ const statusPretty = (step) => {
   return `${out.join("\n")}\n`;
 };
 
-const stackPretty = ({ ready, stack, problems, not_committed }) => `${[...stack.map(({ branch, base, files }, index) => `${index + 1}. ${branch}, on ${base}: ${files.length} ${files.length === 1 ? "file" : "files"}`), ...problems.map((one) => `  ${one}`), ...(not_committed.length > 0 ? [`not committed, and not part of the stack: ${not_committed.join(", ")}`] : []), ready ? "ready" : "not ready"].join("\n")}\n`;
+const stackPretty = ({ ready, stack, problems }) => `${[...stack.map(({ branch, base, files }, index) => `${index + 1}. ${branch}, on ${base}: ${files} ${files === 1 ? "file" : "files"}`), ...problems.map((one) => `  ${one}`), ready ? "ready" : "not ready"].join("\n")}\n`;
 
 const objectPretty = (view) => `${Object.entries(view).map(([key, value]) => `${key.replaceAll("_", " ")}: ${value}`).join("\n")}\n`;
 
@@ -307,7 +305,7 @@ function run(options, io) {
     return { view, pretty: convertPretty, code: undecided.length > 0 || (!options.write && changes.length > 0) ? 1 : 0 };
   }
   if (command === "stack") {
-    const view = checkStack(repo, { base: options.base, finished: options.finished, branches: options.branch, now: io.now });
+    const view = checkStack(repo, { remote: options.remote, now: io.now });
     return { view, pretty: stackPretty, code: view.ready ? 0 : 1 };
   }
   if (command === "audit") return { view: audit(repo, options, io.now), pretty: objectPretty, code: 0 };

@@ -26,7 +26,7 @@ node "$D" scan <repo> [--path PATH] [--base REF] [--advice]   # check; changes n
 node "$D" convert <repo> [--path PATH] [--write]              # MIF front matter for docs/
 node "$D" audit <repo> --out <report> --results <file>        # save an audit's report; see step 4
 node "$D" init | status | pass | settle | close | report      # a review; see step 5
-node "$D" stack <repo> --base <ref> --finished <ref> --branch <branch>...   # see step 7
+node "$D" stack <repo>                                        # each part by itself; see step 7
 ```
 
 `required` findings are facts to correct. `advice` points at places to read. Use `--base` for
@@ -41,10 +41,10 @@ That it cannot rank a page is no sign that the page is right.
 
 | The owner wants | Do |
 |---|---|
-| **establish**: documents where there are none, or few | Steps 1, 2, 3, 7, then offer a review |
+| **establish**: documents where there are none, or few | Steps 1, 2, 3, and 7, then offer a review |
 | **update**: documents that match new work | Steps 1, 2, 3 with `--base`, and 7, then offer a review |
 | **audit**: to know what is wrong | Steps 1, 2, and 4. Change nothing |
-| **fix**: what an audit or the owner found | Steps 1, 3, and 7. First check that each finding still holds. Then ask once, for all open decisions and for the groups of step 7. Before step 7, have one separate agent read the changed pages as a new reader, and another check each finding against the finished pages and the code, and look for new false statements |
+| **fix**: what an audit or the owner found | Steps 1, 3, and 7. First check that each finding still holds. Then ask once, for all open decisions and for the groups of step 7. Before you publish, have one separate agent read the changed pages as a new reader, and another check each finding against the finished pages and the code, and look for new false statements |
 | **improve**: better documents | Steps 1, 5, and 7, for the whole project or a folder |
 | **clean**: fewer, tidier documents | Steps 1, 6, and 7 |
 | **review**: finished work checked and fixed | Steps 1, 5, and 7, with `--base` for new work |
@@ -63,19 +63,19 @@ default branch, and say so. A review can use much of the owner's plan: start one
 ## 2. Agree who reads, and what for
 
 Name each reader, and what they must be able to do: "a new user can install it and see a first result".
-Take this from the project, and never invent a reader. Three to seven needs are enough for most
-projects. For new work, name what a reader has to do differently because of it.
+Take this from the project, and never invent a reader. Three to seven needs are enough for most projects. For new work,
+name what a reader has to do differently because of it.
 
 Show the owner the readers, the documents you propose, what you would leave out, and **the groups that
-become stacked pull requests, with the cost to merge them**, as step 7 says. Ask once. Then go on, unless only they know a fact.
+become stacked pull requests, with what they cost**, as step 7 says. Ask once. Then go on, unless only they know a fact.
 
-Do not ask when the owner told you to decide, or when you only audit or correct pages that
-exist: say in the report what you assumed. Offer no review to an owner who has declined one.
+Do not ask when the owner told you to decide, or when you only audit or correct pages that exist: say in the report what
+you assumed. Offer no review to an owner who has declined one.
 
 ## 3. Write
 
 Read [references/writing.md](references/writing.md): how to choose the type of document, where
-its instructions are, and what MIF needs. Then:
+its instructions are, and what MIF needs. **With several groups, start the stack first** (step 7). Then:
 
 1. One need, one document, one type. Extend a page before you add one, and keep the shape of a
    page that works.
@@ -93,8 +93,7 @@ For new work, deal with each entry under `change`: correct the affected pages an
 `noted`, unless it tells readers about the change. For each file that no document names, decide whether a reader needs to know. Most internal files need no page.
 Where an option was removed or renamed, run the old form, and document what a user now sees.
 
-**A page says what the program does now.** When the code looks wrong, correct the page all the same, leave
-the code alone, and ask the owner about it.
+**A page says what the program does now.** When the code looks wrong, correct the page, leave the code alone, and ask.
 
 ## 4. Audit
 
@@ -143,14 +142,15 @@ mix two types. `scan --advice` lists candidates as `orphan-page`, `duplicate-tex
 
 ## 7. Deliver as stacked pull requests
 
-**Unless the owner or the project says otherwise, the owner reviews small parts, and merges once.** Before you
-change a page, read [references/pull-requests.md](references/pull-requests.md), and look up what merging costs.
+**Unless told otherwise, the owner reviews small parts, and merges once.** This starts before you change a page: read
+[references/pull-requests.md](references/pull-requests.md), and load the `stacked-prs` skill, which has the commands.
 
 1. **Group** the work by what one person can judge together, usually a reader's task. Never one for each
-   finding, and never everything in one. Commit each group by itself. A single subject is one pull request.
-2. **Build** one branch for each group, each on the one below it, when the work is finished and reviewed.
-3. **Run `stack`** until it says `ready`: each step is right by itself, and nothing is lost.
-4. **Open drafts**, and give the owner the list. With their yes, merge **once, through the top one**.
+   finding, and never everything in one. A single subject is one ordinary pull request, without a stack.
+2. **Start the stack** when the groups are agreed, and write each group in its own part. Later fixes go into
+   the part where they belong, not on top.
+3. **Run `stack`** until it says `ready`: the parts are in order, and each is right by itself.
+4. **Open drafts**, and give the owner the list. Merge **once**, and only with their yes to that.
 
 ## When you report
 
