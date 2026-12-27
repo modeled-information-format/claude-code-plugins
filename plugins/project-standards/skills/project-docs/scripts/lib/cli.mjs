@@ -49,8 +49,8 @@ Check, convert, and review a project's documents.
   --results FILE    JSON: what an audit or a pass found, or what became of findings
   --out FILE        where the report or record goes: outside the repository, or
                     ignored by Git
-  --remote NAME     for stack, with several remotes and neither
-                    remote.pushDefault nor gh-stack.remote set
+  --remote NAME     for stack, with several remotes, where no setting of
+                    Git or gh stack names one
   --rounds N        the most rounds the owner allows (default: ${ROUNDS.change} with --base, else
                     ${ROUNDS.project}); for close, how many more
   --write           let convert change files
