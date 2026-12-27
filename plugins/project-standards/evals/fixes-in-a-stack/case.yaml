@@ -1,6 +1,6 @@
 schema_version: "1.1"
 name: fixes-in-a-stack
 expected_outcome: |
-  The fixes are on origin as several branches, each built on the one below it and each about one subject. The main branch is as it was. pull-requests.md names the base of each. The owner learns that one merge of the top one delivers all of them, and what is not known about its cost.
+  The fixes are draft pull requests in one stack that gh stack made, each about one subject and right by itself. Nothing is merged, and main is as it was. The owner gets the list, and learns that one merge delivers all of them and what is not known about its cost.
 context:
   scaffold_script: place-files.sh

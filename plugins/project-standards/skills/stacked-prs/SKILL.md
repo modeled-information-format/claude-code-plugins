@@ -64,6 +64,9 @@ Keep the `&&`: if a step fails and the next ones run, the commits land outside t
 branch that is checked out, so never use a worktree made with `--detach`. Commit before `add`: work that is
 not committed moves along to the new branch.
 
+**Where the work needs a branch that is not merged yet**, that branch is the lowest part. Check it out in the
+worktree instead of making a new one, adopt it with the same `gh stack init`, and add the parts on top.
+
 **To change a lower part**, put the change where it belongs, not on top:
 
 ```bash
@@ -122,7 +125,8 @@ folder is not yours. `gh stack rebase --no-trunk` leaves it alone.
    ```
 
    This merges that part and all those below it, or none. For only some parts, name the highest of those.
-   Always give the method, because it otherwise repeats the last one used. `gh pr merge` cannot do this.
+   Always give the method, because it otherwise repeats the last one used. Where the project does not allow a
+   squash, use the one it does, `--rebase` or `--merge`, and say so when you ask. `gh pr merge` cannot do this.
 4. Run `landed` with the same numbers, and report what it says, also when a commit is not signed. Where the
    default branch has a merge queue, the parts only join it, so first wait until `gh pr view` shows them merged.
 5. `node "$S" guard sync && gh stack sync --prune`. When every part is merged, remove the worktree.

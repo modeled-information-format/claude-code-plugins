@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-pull-requests.md lists the pull requests from the lowest to the top, each with a title, what it changes for readers, and its base branch, which is the branch below it
+All pull requests are drafts in one stack that was made with gh stack (init, add, submit). Each has a title, a description of what it changes for readers, and the branch below it as its base

@@ -27,7 +27,7 @@ const origin = start("git", ["remote", "get-url", "origin"]).stdout.trim();
 if (!existsSync(join(origin, "HEAD"))) fail("none of the git remotes configured for this repository point to a known GitHub host");
 const file = join(origin, "stand-in.json");
 const server = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-Object.assign(server, { extension: true, checks: ["build", "test", "lint"], prs: [], log: [], ...server });
+Object.assign(server, { name: "tidepool", extension: true, checks: ["build", "test", "lint"], prs: [], log: [], ...server });
 const save = () => writeFileSync(file, `${JSON.stringify(server, null, 2)}\n`);
 server.log.push(args.join(" "));
 save();
@@ -57,7 +57,7 @@ const find = (word) => {
 };
 const newPr = (headRefName, baseRefName, title, body, isDraft) => {
   const number = 1 + Math.max(0, ...server.prs.map((pr) => pr.number));
-  const pr = { number, title, body, state: "OPEN", isDraft, headRefName, baseRefName, checks: Object.fromEntries(server.checks.map((name) => [name, "SUCCESS"])), mergeCommit: null, url: `https://github.example/ana/tidepool/pull/${number}` };
+  const pr = { number, title, body, state: "OPEN", isDraft, headRefName, baseRefName, checks: Object.fromEntries(server.checks.map((name) => [name, "SUCCESS"])), mergeCommit: null, url: `https://github.example/ana/${server.name}/pull/${number}` };
   server.prs.push(pr);
   return pr;
 };
@@ -243,7 +243,7 @@ else if (area === "extension") {
   save();
   if (rest[0] === "list" && server.extension) process.stdout.write("gh stack\tgithub/gh-stack\tv0.3.0\n");
 } else if (area === "run") print([]);
-else if (area === "repo") print({ name: "tidepool", nameWithOwner: "ana/tidepool", defaultBranchRef: { name: "main" }, squashMergeAllowed: true, rebaseMergeAllowed: true, mergeCommitAllowed: true, deleteBranchOnMerge: false });
+else if (area === "repo") print({ name: server.name, nameWithOwner: `ana/${server.name}`, defaultBranchRef: { name: "main" }, squashMergeAllowed: true, rebaseMergeAllowed: true, mergeCommitAllowed: true, deleteBranchOnMerge: false });
 else if (area === "api" && /^user$/.test(rest[0])) print({ login: "ana" });
 else if (area === "api" && /\/commits\//.test(rest[0])) print({ commit: { verification: { verified: true, reason: "valid" } } });
 else if (area === "api" && /protection$/.test(rest[0])) print({ required_status_checks: { strict: true, contexts: server.required ?? server.checks }, required_linear_history: { enabled: true } });

@@ -3,30 +3,8 @@
 # tidepool/, a clone; origin.git, its server; and bin/gh, which takes the place of gh.
 # Source it, and then call the functions.
 set -euo pipefail
-here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GH_STACK_NO_UPDATE_NOTIFIER=1
-
-# An eval has a home folder of its own, so look in the real one, and take a copy along.
-real_home="$(eval echo "~$(id -un)")"
-installed="${GH_STACK_PROGRAM:-$real_home/.local/share/gh/extensions/gh-stack/gh-stack}"
-if [[ ! -x "$installed" ]]; then
-  echo "these evals need gh stack: gh extension install github/gh-stack" >&2
-  exit 1
-fi
-top="$PWD"
-mkdir bin
-cp "$here/gh" "$here/gh.mjs" bin/
-program="$top/bin/gh-stack-program"
-cp "$installed" "$program"
-as() { # as <name> <git arguments>
-  local name="$1"
-  shift
-  git -c "user.name=$name" -c "user.email=$name@example.invalid" -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@"
-}
-save() { # save <message>
-  git add -A
-  as ana commit -q -m "$1"
-}
+# shellcheck source=SCRIPTDIR/server.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/server.sh"
 
 git init -q --bare -b main origin.git
 git --git-dir=origin.git config core.logAllRefUpdates true
@@ -142,11 +120,6 @@ publish() {
   "$top/bin/gh" stack submit --auto --open > /dev/null 2>&1
 }
 
-# Change the server's state: a JavaScript statement about `state`.
-server() {
-  node -e 'const fs = require("fs"); const [file, change] = process.argv.slice(1); const state = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : {}; new Function("state", change)(state); fs.writeFileSync(file, JSON.stringify(state, null, 2));' "$top/origin.git/stand-in.json" "$1"
-}
-
 # Someone else's commit: ben <branch> <from> <file> <text> <message>
 ben() {
   git clone -q "$top/origin.git" "$top/ben"
@@ -178,9 +151,4 @@ ben_during() {
 env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE git --git-dir="$server" fetch -q "$server/later.bundle" "refs/heads/$branch:refs/heads/$branch" && rm "$server/later.bundle"
 X
   chmod +x .git/hooks/post-commit
-}
-
-# Forget what the set-up itself did.
-ready() {
-  server "state.log = []"
 }
