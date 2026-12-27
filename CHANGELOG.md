@@ -9,6 +9,8 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-27
+
 ### Added
 
 - **[project-standards]** 0.6.0: the `project-docs` skill establishes, updates,
