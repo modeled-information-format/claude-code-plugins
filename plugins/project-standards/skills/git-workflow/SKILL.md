@@ -33,7 +33,8 @@ argument-hint: "[task or pull request number]"
 ## Pull requests
 
 **Where parts of the work build on each other, plan the parts first and use `stacked-prs`**, before the
-first commit. Steps 1 to 3 then come before the stack is published, and 4 to 8 hold for each part.
+first commit. Steps 1 to 3 then come before the stack is published, and 4 to 8 hold for each part, except that
+`stacked-prs` says how to update it, how to open its drafts, and when to mark them ready.
 
 1. Update from `main`, then run the full gate.
 2. Fix every defect you know of in the work, small ones included, without asking.
@@ -65,15 +66,16 @@ first commit. Steps 1 to 3 then come before the stack is published, and 4 to 8 h
 Green checks and a finished review are separate facts. Look up the current state
 each time before reporting it. Wait only for reviewers that are actually set up.
 
-Squash merge, for the parts of a stack too: they are merged once, together. Once the merge is confirmed, remove the branch and the worktree. If
-you cannot confirm it, ask before removing anything.
+Squash merge, for the parts of a stack too: they are merged once, together. Once the merge is
+confirmed, remove the branch and the worktree. The worktree of a stack stays until every part
+is merged. If you cannot confirm it, ask before removing anything.
 
 ## What needs an explicit yes
 
 | Action | Note |
 |---|---|
 | Pushing a release tag, publishing, or deploying | See `releases` |
-| Merging | For that pull request; it does not carry over to the next. Where a merge deploys a documentation site, say so in the question: the yes covers that deploy |
+| Merging | For that pull request, or for the parts of a stack that the question names; it does not carry over to the next. Where a merge deploys a documentation site, say so in the question: the yes covers that deploy |
 | Opening a pull request nobody asked for, or changing an approved one | |
 | Creating a repository, or changing its settings or remotes | |
 | Making a private project public | |
