@@ -100,6 +100,16 @@ test("the remote is found, or asked for", (t) => {
   git(root, "config", "--unset", "remote.pushDefault");
   git(root, "config", "gh-stack.remote", "origin");
   assert.equal(run(root, "guard", "push").json.remote, "origin");
+  git(root, "config", "branch.three.remote", "fork");
+  git(root, "config", "branch.one.remote", "origin");
+  assert.match(run(root, "guard", "push").error.detail, /'nowhere'/, "the branch that is checked out decides");
+  git(root, "config", "branch.three.pushRemote", "origin");
+  assert.equal(run(root, "guard", "push").json.remote, "origin");
+  git(root, "config", "branch.three.pushRemote", "gone");
+  assert.match(run(root, "guard", "push").error.detail, /'branch\.three\.pushRemote' names 'gone', which is no remote/);
+  git(root, "config", "--unset", "branch.three.pushRemote");
+  git(root, "config", "branch.three.remote", ".");
+  assert.equal(run(root, "guard", "push").json.remote, "origin", "a branch that follows a local one names no remote");
   git(root, "config", "--unset", "gh-stack.remote");
   git(root, "remote", "remove", "fork");
   git(root, "remote", "remove", "origin");

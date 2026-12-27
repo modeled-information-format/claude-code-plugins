@@ -10,10 +10,14 @@ export function remoteOf(tools, asked) {
     if (!remotes.includes(asked)) throw new InputError(`there is no remote '${asked}'`);
     return asked;
   }
-  // In the order that gh stack itself uses.
-  for (const name of ["remote.pushDefault", "gh-stack.remote"]) {
+  // In the order that gh stack itself uses. The branch that is checked out decides for the whole stack.
+  const branch = tools.tryGit("symbolic-ref", "-q", "--short", "HEAD").out.trim();
+  for (const name of [`branch.${branch}.pushRemote`, "remote.pushDefault", `branch.${branch}.remote`, "gh-stack.remote"]) {
     const set = tools.tryGit("config", "--get", name).out.trim();
-    if (set !== "") return set;
+    // A dot means that the branch follows another one on this computer.
+    if (set === "" || set === ".") continue;
+    if (!remotes.includes(set)) throw new InputError(`the setting '${name}' names '${set}', which is no remote here; correct it, or name one with --remote, here and for gh stack`);
+    return set;
   }
   if (remotes.length === 1) return remotes[0];
   throw new InputError(remotes.length === 0 ? "this repository has no remote" : `this repository has ${remotes.length} remotes; name one with --remote, here and for gh stack`);

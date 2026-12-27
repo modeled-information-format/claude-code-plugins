@@ -28,10 +28,10 @@ function checksOf({ statusCheckRollup }) {
 /** The open pull request of this repository whose branch is `branch`, or undefined. */
 const openOn = (tools, branch) => tools.ghJson("pr", "list", "--head", branch, "--state", "open", "--json", "number,isCrossRepository").find((pr) => pr.isCrossRepository !== true);
 
-/** The branch that this folder's stack stands on, or null where there is no stack. */
-function trunkHere(tools) {
+/** The stack of this folder, or null where there is none. */
+function stackHere(tools) {
   try {
-    return readStack(tools).trunk;
+    return readStack(tools);
   } catch (error) {
     // Pull requests can be checked from a folder that has no stack.
     if (error instanceof InputError || error instanceof ToolError) return null;
@@ -42,7 +42,7 @@ function trunkHere(tools) {
 const defaultBranch = (tools) => tools.ghJson("repo", "view", "--json", "defaultBranchRef").defaultBranchRef?.name;
 
 /** Whether a stack may stand on this branch. The trunk can have an open pull request too, such as main into production. */
-const isTrunk = (tools, branch) => defaultBranch(tools) === branch || trunkHere(tools) === branch;
+const isTrunk = (tools, branch) => defaultBranch(tools) === branch || stackHere(tools)?.trunk === branch;
 
 /** `numbers` are the pull requests to merge, lowest first. */
 export function land(tools, numbers, { unchecked = false } = {}) {
@@ -87,10 +87,12 @@ function arrival(tools, reviewed, starts, commit) {
 }
 
 export function landed(tools, numbers, { base: asked, remote }) {
-  const base = asked ?? trunkHere(tools) ?? defaultBranch(tools);
   const problems = [];
   const notes = [];
   const parts = numbers.map((number) => view(tools, number));
+  // The stack that is checked out here says where they went only if it holds them.
+  const stack = asked === undefined ? stackHere(tools) : null;
+  const base = asked ?? (stack?.branches.some(({ name }) => name === parts[0].headRefName) ? stack.trunk : defaultBranch(tools));
   for (const pr of parts) if (pr.state !== "MERGED") problems.push(`#${pr.number} is ${pr.state.toLowerCase()}, not merged`);
   tools.git("fetch", "-q", "--no-tags", remote, `+refs/heads/${base}:refs/remotes/${remote}/${base}`);
   const trunk = `refs/remotes/${remote}/${base}`;

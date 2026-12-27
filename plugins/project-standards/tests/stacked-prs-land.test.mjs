@@ -235,4 +235,14 @@ test("landed looks at the branch that the stack stood on", (t) => {
   server((state) => (state.stack.trunk = "develop"));
   gh("stack", "merge", "1", "--yes", "--squash");
   assert.deepEqual([run(root, "landed", "1").code, run(root, "landed", "1", "--base", "main").code], [0, 1]);
+  // Another stack is checked out now, and the pull request is none of its parts.
+  git(root, "switch", "-q", "main");
+  commit(root, "arrived", "only on main\n");
+  git(root, "push", "-q", "origin", "main");
+  server((state) => {
+    state.stack = { trunk: "develop", branches: [{ name: "two", isMerged: false, isQueued: false }] };
+    state.prs[0].mergeCommit.oid = git(root, "rev-parse", "main");
+  });
+  assert.doesNotMatch(run(root, "landed", "1").out, /'develop' does not hold/);
+  assert.match(run(root, "landed", "1", "--base", "gone").error?.detail ?? "", /gone/);
 });

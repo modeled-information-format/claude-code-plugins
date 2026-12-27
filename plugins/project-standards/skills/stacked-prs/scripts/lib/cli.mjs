@@ -29,10 +29,10 @@ Checks around the steps of 'gh stack' that can lose work. No branch or file chan
   BRANCH            for init and add: the names you are about to give
   PR                the numbers of the pull requests to merge, the lowest first
   --repo REPO       a folder in the repository (default: the current folder)
-  --remote NAME     needed only with several remotes and neither
-                    remote.pushDefault nor gh-stack.remote set
+  --remote NAME     needed only with several remotes, where no setting of
+                    Git or gh stack names one
   --base BRANCH     the branch that the stack was merged into (default: the one
-                    this folder's stack stands on, else the default branch)
+                    their stack here stands on, else the default branch)
   --no-checks       the project has no checks, so land does not wait for any
   --format FORMAT   pretty or json (default: pretty on a terminal, else json)
   --help            show this text
