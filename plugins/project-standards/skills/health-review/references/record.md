@@ -124,7 +124,8 @@ reviewer was shown the text, not that it thought about it.
 For a change, only the lines that the change added count, or, with `--since`, those added
 after that commit. A diff that shows them is enough. Where a change only took lines out, or
 added none that is found in that file alone, the file's own diff or the Read tool has to
-have shown it.
+have shown it. A file that is as it was at `--since` is listed under `not_changed` until a pass
+opens it; that matters only where `status` names it.
 
 The logs are Claude Code's own and their format may change. If `coverage` finds no
 tool output in any of them, it fails rather than report that nothing was read. One log

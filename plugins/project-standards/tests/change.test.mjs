@@ -256,5 +256,51 @@ test("coverage of a change asks only for the changed lines, and for the right fi
   assert.match(cover("x").stderr, /needs --commit/);
   assert.match(cover("x", "--commit", first, "--since", second).stderr, /not in the history/);
   assert.match(cover("x", "--commit", first, "--since", "nowhere").stderr, /is not a commit/);
-  assert.match(cover("x", "--commit", second, "--since", second).stderr, /no file of 'core' changed/);
+  const still = cover("x", "--commit", second, "--since", second);
+  assert.deepEqual([still.code, still.read, still.not_read, still.not_changed], [1, [], [], files]);
+  // A diff that was saved and then opened has line numbers before each plus.
+  const saved = diff(base, first).split("\n").map((line, n) => `${n + 1}\t${line}`).join("\n");
+  assert.deepEqual(cover(`${saved}\n${diff(base, first, "less.ts")}`, "--commit", first).read, files);
+  // Attributes that hide a diff do not hide what had to be read.
+  writeFileSync(join(own, ".git", "info", "attributes"), "*.ts binary\n");
+  assert.ok(cover("+++ b/old.ts", "--commit", first).not_read.some((file) => file.path === "old.ts"));
+});
+
+const at = (id, kind, level, more = {}) => ({ id, slice: "core", kind, level, commit: hash(1), read: ["a.ts", "b.ts"], ...more });
+const defect = (pass, fixed, more = {}) => ({ id: `F-${pass}`, pass, file: "a.ts", severity: "important", origin: "change", summary: "Wrong.", check: "confirmed", evidence: "Ran it.", decision: "fix", fixed_in: hash(fixed), ...more });
+const chosen = (after) => ({ after, commit: hash(1), on: "2026-01-16", decision: "more passes", words: "One more." });
+
+test("one more pass at the same level and commit is a pass of its own, and ends", () => {
+  const passes = [at("P1", "review", "low"), at("P2", "review", "medium"), at("P3", "full", "medium"), at("P4", "full", "medium")];
+  const review = validate(record({ passes, closings: [chosen("P3")] }, { max_passes: 9, gate: { command: "npm test", passed_at: hash(1) } }));
+  assert.deepEqual(uncounted(review, view(1)), []);
+  assert.match(nextStep(review, view(1)).next, /it is healthy/);
+});
+
+test("more passes are for every slice, whichever ran last", () => {
+  const ran = (slice, path, first) => [["review", "low"], ["review", "medium"], ["full", "medium"]].map(([kind, level], n) => at(`P${first + n}`, kind, level, { slice, read: [path] }));
+  const passes = [...ran("a", "a.ts", 1), ...ran("b", "b.ts", 4)];
+  const review = record({ passes, slices: [{ name: "a", files: ["a.ts"] }, { name: "b", files: ["b.ts"] }], closings: [chosen("P6")] }, { max_passes: 20, gate: { command: "npm test", passed_at: hash(1) } });
+  assert.deepEqual(gaps(validate(review), view(1)).map((gap) => [gap.about, gap.step]), [["a", "full"], ["b", "full"]]);
+  passes.push(at("P7", "full", "medium", { slice: "a", read: ["a.ts"] }), at("P8", "full", "medium", { slice: "b", read: ["b.ts"] }));
+  assert.deepEqual(gaps(validate(review), view(1)), []);
+});
+
+test("a look after the last step names the unread fixes too, and then settles", () => {
+  const changed = { 2: ["a.ts"], 3: ["a.ts"], 4: ["b.ts"] };
+  const passes = [at("P1", "review", "low"), at("P2", "review", "medium"), at("P3", "full", "medium"), at("P4", "fixes", "high", { commit: hash(2), read: ["a.ts"] })];
+  const review = record({ passes, findings: [defect("P3", 2), defect("P4", 3, { origin: "fix" })] }, { max_passes: 9, gate: { command: "npm test", passed_at: hash(4) } });
+  assert.deepEqual(gaps(validate(review), view(4, changed)).find((gap) => gap.kind === "pass").files.toSorted(), ["a.ts", "b.ts"]);
+  passes.push(at("P5", "fixes", "high", { commit: hash(4) }));
+  assert.deepEqual(gaps(validate(review), view(4, changed)), []);
+});
+
+test("a slice whose files are all gone asks for no review of nothing", () => {
+  const passes = [at("P1", "review", "low", { read: ["a.ts"] })];
+  const slices = [{ name: "core", files: ["a.ts"] }, { name: "rest", files: ["b.ts"] }];
+  const left = (findings) => gaps(validate(record({ passes, slices, findings })), view(2, { 2: ["a.ts"] }, { files: ["b.ts"] })).filter((gap) => gap.about === "core" && gap.kind === "pass");
+  assert.deepEqual(left([defect("P1", 2)]), []);
+  assert.match(left([])[0].message, /no longer holds a\.ts/);
+  passes.push(at("P2", "fixes", "low", { commit: hash(2), read: ["b.ts"] }));
+  assert.deepEqual(left([]), []);
 });

@@ -356,25 +356,37 @@ function changeProgress(record, repo, name) {
   let looked;
   const isFixed = (finding, commit) => text(finding.fixed_in) && repo.contains(commit, finding.fixed_in);
   const toCheck = (step) => [...new Set(step.found.filter((finding) => isCounted(record, finding) && text(finding.fixed_in) && repo.known(finding.fixed_in)).flatMap((finding) => repo.changedIn(finding.fixed_in)))].filter((path) => inScope.includes(path));
-  const more = (step) => step !== undefined && (record.closings ?? []).some(({ after, decision }) => decision === "more passes" && step.ids.includes(after));
-  const expected = () => nextPass(steps, record.bar.steps, { climb: climbFrom, toCheck, more });
-  const needs = (kind, commit) => (kind === "fixes" ? toCheck(steps.at(-1)) : files).filter((path) => repo.wasInScope(commit, path));
+  const placeOf = (id) => record.passes.findIndex((pass) => pass.id === id);
+  /** Whether the owner chose more passes after this step and before the pass at `turn`. It holds for every slice, whichever ran last. */
+  const asked = (step, turn) => (record.closings ?? []).some(({ after, decision }) => decision === "more passes" && placeOf(after) >= placeOf(step.ids.at(-1)) && placeOf(after) < turn);
+  const expected = (turn) => nextPass(steps, record.bar.steps, { climb: climbFrom, toCheck, more: (step) => step !== undefined && asked(step, turn) });
+  /** Whether nothing but a look is left: all steps are done, or every file of the slice is gone and the next step would read them. */
+  const isOver = (next) => next === null || (files.length === 0 && next.kind !== "fixes");
+  /** Files with a commit, up to `head`, that is no recorded fix and that no pass has read. */
+  const strangeAt = (head) => {
+    const isStrange = strangeIn(record, repo, head);
+    return files.filter((path) => isStrange(path, readAt.get(path) ?? steps.at(-1).commit));
+  };
+  /** What a look after the last step has to read: such files, and last fixes that no pass has read. */
+  const extra = (head) => [...new Set([...strangeAt(head), ...toCheck(steps.at(-1))])];
+  const needs = (kind, commit, turn) => (kind !== "fixes" ? files : isOver(expected(turn)) ? extra(commit) : toCheck(steps.at(-1))).filter((path) => repo.wasInScope(commit, path));
   const missed = (step) => step.needs.filter((path) => repo.files.includes(path) && !step.read.has(path));
 
   /** Why a pass cannot begin a step; null when it can. */
-  function refused(pass, kind) {
+  function refused(pass, kind, turn) {
     const open = confirmed.filter((finding) => !isFixed(finding, pass.commit));
     if (open.length > 0) return `${open.map((finding) => finding.id).join(", ")} had to be fixed first`;
     const last = steps.at(-1);
     if (last !== undefined && missed(last).length > 0) return `the pass before it had not read ${missed(last).join(", ")}`;
-    const next = expected();
+    const next = expected(turn);
     // After the last step, a look at code that no recorded fix explains is still allowed.
-    if (next === null) return kind === "fixes" && pass.level === last.level && pass.read.length > 0 ? null : "every step was done";
+    if (last !== undefined && isOver(next) && kind === "fixes" && pass.level === last.level && pass.read.length > 0) return null;
+    if (next === null) return "every step was done";
     const high = next.asked === true && CLIMB.indexOf(pass.level) > CLIMB.indexOf(next.level);
     return kind === next.kind && (pass.level === next.level || high) ? null : `the next step was ${next.kind} at ${next.level}`;
   }
 
-  for (const pass of record.passes) {
+  for (const [turn, pass] of record.passes.entries()) {
     if (pass.slice !== name || pass.prior === true) continue;
     const found = confirmedIn(record, [pass]);
     const kind = pass.kind ?? "review";
@@ -382,11 +394,11 @@ function changeProgress(record, repo, name) {
     if (FULL_HASH.test(pass.commit) && !repo.known(pass.commit)) ignored.push({ about: pass.id, message: "its commit is no longer in this repository" });
     else if (CLIMB.includes(pass.level)) {
       // A second pass at the same commit, or one that reads what the first one missed.
-      const joins = last !== undefined && kind === last.kind && pass.level === last.level && (pass.commit === last.commit || missed(last).length > 0);
-      const why = joins ? null : refused(pass, kind);
+      const joins = last !== undefined && kind === last.kind && pass.level === last.level && (missed(last).length > 0 || (pass.commit === last.commit && !asked(last, turn)));
+      const why = joins ? null : refused(pass, kind, turn);
       if (why !== null) ignored.push({ about: pass.id, message: why });
       else {
-        if (!joins) steps.push({ kind, level: pass.level, commit: pass.commit, needs: needs(kind, pass.commit), read: new Set(), found: [], important: 0, ids: [] });
+        if (!joins) steps.push({ kind, level: pass.level, commit: pass.commit, needs: needs(kind, pass.commit, turn), read: new Set(), found: [], important: 0, ids: [] });
         const step = steps.at(-1);
         step.ids.push(pass.id);
         step.found.push(...found);
@@ -413,12 +425,12 @@ function changeProgress(record, repo, name) {
 
   function stillOpen() {
     if (last !== undefined && missed(last).length > 0) return { step: last.kind, level: last.level, files: missed(last), message: `was not read in full at ${last.level}: ${missed(last).join(", ")}` };
-    const next = expected();
-    if (next !== null) return { step: next.kind, level: next.level, files: next.kind === "fixes" ? toCheck(last) : files, message: `needs a pass of kind ${next.kind} at ${next.level}` };
+    const next = expected(record.passes.length);
+    if (!isOver(next)) return { step: next.kind, level: next.level, files: next.kind === "fixes" ? toCheck(last) : files, message: `needs a pass of kind ${next.kind} at ${next.level}` };
+    const strange = strangeAt(repo.head);
+    if (strange.length > 0) return { step: "fixes", level: last.level, files: extra(repo.head), message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
     const isStrange = strangeIn(record, repo, repo.head);
-    const strange = files.filter((path) => isStrange(path, readAt.get(path) ?? last.commit));
-    if (strange.length > 0) return { step: "fixes", level: last.level, files: strange, message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
-    const gone = [...readAt.keys()].filter((path) => files.length > 0 && !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, looked));
+    const gone = [...readAt.keys()].filter((path) => !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, looked));
     return gone.length === 0 ? null : { step: "fixes", level: last.level, files: ["what used the deleted files"], message: `no longer holds ${gone.join(", ")}, which no fix explains: look at what used it` };
   }
 }
@@ -594,8 +606,9 @@ export function linesShown(log, counts = () => true) {
         shown.add(line.trim());
         // Tools print a line number first, then a tab, an arrow, or a colon.
         shown.add(line.replace(/^\s*\d+[\t\u2192:]/, "").trim());
-        // A diff puts a plus before a line that was added.
-        if (line.startsWith("+")) shown.add(line.slice(1).trim());
+        // A diff puts a plus before a line that was added, and a saved diff may have both.
+        const bare = line.replace(/^\s*\d+[\t\u2192:]/, "");
+        if (bare.startsWith("+")) shown.add(bare.slice(1).trim());
       }
     } else if (Array.isArray(value)) value.forEach(take);
     else if (value !== null && typeof value === "object") take(value.text ?? null);

@@ -315,7 +315,7 @@ function openGit(root) {
     leftAt,
     /** The lines that a file gained between two commits, or null where it did not change. */
     linesAdded(since, commit, path) {
-      const shown = git("diff", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", commitOf(since), commitOf(commit), "--", `:(literal)${path}`);
+      const shown = git("diff", "--text", "--unified=0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", commitOf(since), commitOf(commit), "--", `:(literal)${path}`);
       if (shown === "") return null;
       const lines = shown.split("\n");
       const first = lines.findIndex((line) => line.startsWith("@@"));
@@ -426,10 +426,8 @@ function coverage(options, io) {
   const there = at === null ? slice.files : slice.files.filter((path) => at.wasInScope(options.commit, path, record.base));
   const absent = slice.files.filter((path) => !there.includes(path));
   const added = isChange(record) ? changedLines(options, record, at, there) : null;
-  const paths = added === null ? there : there.filter((path) => added.get(path) !== null);
-  if (there.length > 0 && paths.length === 0) throw new InputError(`no file of '${options.slice}' changed between '${options.since}' and '${options.commit}'`);
-  if (paths.length === 0) throw new InputError(`no file of '${options.slice}' was in scope at '${options.commit}': ${slice.files.join(", ")}`);
-  const known = [...new Set([...paths, ...record.slices.flatMap((entry) => entry.files), ...record.seams])];
+  if (there.length === 0) throw new InputError(`no file of '${options.slice}' was in scope at '${options.commit}': ${slice.files.join(", ")}`);
+  const known = [...new Set([...there, ...record.slices.flatMap((entry) => entry.files), ...record.seams])];
   const then = at?.textsAt(options.commit, known);
   const sourceOf = (path) => {
     if (then !== undefined) return then.get(path) ?? null;
@@ -445,22 +443,26 @@ function coverage(options, io) {
     const copies = new Set([...sources].filter(([, other]) => other === source).flatMap(([path]) => roots.map((root) => join(root, path))));
     return ({ name, input }) => name === "Read" && copies.has(input?.file_path);
   };
-  const files = paths.map((path) => {
+  /** Whether a pass opened a file or its diff at all. */
+  const touched = (path) => shown.has(`+++ b/${path}`) || shownBy(opened(sources.get(path))).size > 0;
+  // With --since, a file that is as it was then has to be read only where status names it.
+  const unchanged = added === null ? [] : there.filter((path) => added.get(path) === null && !touched(path));
+  const files = there.filter((path) => !unchanged.includes(path)).map((path) => {
     const source = sources.get(path);
     if (source === null) throw new InputError(`'${path}' is not a file ${at === null ? "in" : "at"} '${options.commit ?? options.repo}'`);
     if (added === null) return { path, ...coverageOf(source, shown, shared, () => shownBy(opened(source))) };
     // Lines that other files hold too, or lines that only went, do not show which file was read.
-    const touched = () => shown.has(`+++ b/${path}`) || shownBy(opened(source)).size > 0;
-    if (added.get(path).trim() === "") return { path, share: touched() ? 1 : 0, read: touched() };
-    return { path, ...coverageOf(added.get(path), shown, shared, () => (touched() ? shown : new Set())) };
+    if ((added.get(path) ?? "").trim() === "") return { path, share: touched(path) ? 1 : 0, read: touched(path) };
+    return { path, ...coverageOf(added.get(path), shown, shared, () => (touched(path) ? shown : new Set())) };
   });
   const missing = files.filter((file) => !file.read);
-  print(options, io, { read: files.filter((file) => file.read).map((file) => file.path), not_read: missing.map(({ path: name, read: _, ...rest }) => ({ path: name, ...rest })), not_there: absent }, () => [
+  print(options, io, { read: files.filter((file) => file.read).map((file) => file.path), not_read: missing.map(({ path: name, read: _, ...rest }) => ({ path: name, ...rest })), not_there: absent, ...(added === null ? {} : { not_changed: unchanged }) }, () => [
     ...missing.map((file) => `not read: ${file.path} (${file.needs_read_tool ? `it has no line of its own, so only opening it with the Read tool${added === null ? "" : ", or its diff,"} proves a read` : `${Math.floor(file.share * 100)}% of its ${added === null ? "" : "changed "}lines were shown`})`),
+    ...unchanged.map((path) => `not changed since ${options.since}, and not opened: ${path}`),
     ...absent.map((path) => `not there to read at ${options.commit}: ${path}`),
     `${files.length - missing.length} of ${files.length} files read`,
   ]);
-  return missing.length === 0 ? 0 : 1;
+  return missing.length === 0 && files.length > 0 ? 0 : 1;
 }
 
 /** By path, the lines a pass over a change had to read, or null for a file that did not change. */

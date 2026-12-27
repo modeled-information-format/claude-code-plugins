@@ -40,5 +40,6 @@ Ask one question, with your recommendation first:
 
 Add the answer to `closings`, with the owner's own words. Go ahead and hold close the
 review: suggest no other for that code. After more passes, `status` counts three new
-rounds before it asks again. For a change, it names one more full read, and at most one check of its fixes. With `--auto`, it does not ask after three rounds, only at
+rounds before it asks again. For a change, it names
+one more full read of each slice, and at most one check of its fixes. With `--auto`, it does not ask after three rounds, only at
 the end. If the owner is away, end with the question, and record nothing for them.
