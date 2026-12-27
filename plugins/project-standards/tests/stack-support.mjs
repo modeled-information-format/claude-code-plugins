@@ -12,6 +12,8 @@ import { main } from "../skills/stacked-prs/scripts/lib/cli.mjs";
 export const here = (path) => fileURLToPath(new URL(path, import.meta.url));
 process.env.PATH = `${here("stand-in")}${delimiter}${process.env.PATH}`;
 export const PROGRAM = process.env.GH_STACK_PROGRAM ?? join(homedir(), ".local/share/gh/extensions/gh-stack/gh-stack");
+// Where the program is named, as in CI, a test that needs it must not be skipped.
+if (process.env.GH_STACK_PROGRAM !== undefined && !existsSync(PROGRAM)) throw new Error(`GH_STACK_PROGRAM names '${PROGRAM}', which does not exist`);
 export const NEEDS_PROGRAM = existsSync(PROGRAM) ? {} : { skip: "gh-stack is not installed here" };
 
 const SETTINGS = { GIT_AUTHOR_NAME: "ana", GIT_AUTHOR_EMAIL: "ana@example.invalid", GIT_COMMITTER_NAME: "ana", GIT_COMMITTER_EMAIL: "ana@example.invalid", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GH_STACK_NO_UPDATE_NOTIFIER: "1" };

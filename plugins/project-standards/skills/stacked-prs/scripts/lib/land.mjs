@@ -28,20 +28,24 @@ function checksOf({ statusCheckRollup }) {
 /** The open pull request of this repository whose branch is `branch`, or undefined. */
 const openOn = (tools, branch) => tools.ghJson("pr", "list", "--head", branch, "--state", "open", "--json", "number,isCrossRepository").find((pr) => pr.isCrossRepository !== true);
 
-/** Whether a stack may stand on this branch. The trunk can have an open pull request too, such as main into production. */
-function isTrunk(tools, branch) {
-  if (tools.ghJson("repo", "view", "--json", "defaultBranchRef").defaultBranchRef?.name === branch) return true;
+/** The branch that this folder's stack stands on, or null where there is no stack. */
+function trunkHere(tools) {
   try {
-    return readStack(tools).trunk === branch;
+    return readStack(tools).trunk;
   } catch (error) {
     // Pull requests can be checked from a folder that has no stack.
-    if (error instanceof InputError || error instanceof ToolError) return false;
+    if (error instanceof InputError || error instanceof ToolError) return null;
     throw error;
   }
 }
 
+const defaultBranch = (tools) => tools.ghJson("repo", "view", "--json", "defaultBranchRef").defaultBranchRef?.name;
+
+/** Whether a stack may stand on this branch. The trunk can have an open pull request too, such as main into production. */
+const isTrunk = (tools, branch) => defaultBranch(tools) === branch || trunkHere(tools) === branch;
+
 /** `numbers` are the pull requests to merge, lowest first. */
-export function land(tools, numbers) {
+export function land(tools, numbers, { unchecked = false } = {}) {
   const problems = [];
   const notes = [];
   const parts = numbers.map((number) => view(tools, number)).map((pr) => ({ pr, checks: checksOf(pr).states, doubtful: checksOf(pr).doubtful }));
@@ -65,7 +69,11 @@ export function land(tools, numbers) {
     if (doubtful.length > 0) notes.push(`#${pr.number}: good in the last run, after another run failed: ${doubtful.join(", ")}. If the two runs had different triggers, the failure still counts`);
     if (tools.commitOf(`refs/heads/${pr.headRefName}`) !== null && tools.commitOf(`refs/heads/${pr.headRefName}`) !== pr.headRefOid) say(`is not the same as '${pr.headRefName}' on this computer: push or fetch first`);
   });
-  if (every.size === 0) notes.push("no part has any check: say so before you ask for the merge");
+  if (every.size === 0) {
+    // Checks that have not appeared yet look the same as a project that has none.
+    if (unchecked) notes.push("no part has any check: say so before you ask for the merge");
+    else problems.push("no part has any check: wait until they appear, or add --no-checks if the owner knows that this project has none");
+  }
   return { ready: problems.length === 0, parts: parts.map(({ pr, checks }) => ({ number: pr.number, title: pr.title, checks: checks.size })), problems, notes };
 }
 
@@ -78,7 +86,8 @@ function arrival(tools, reviewed, starts, commit) {
   return same(3) ? "same" : same(0) ? "near" : "changed";
 }
 
-export function landed(tools, numbers, { base, remote }) {
+export function landed(tools, numbers, { base: asked, remote }) {
+  const base = asked ?? trunkHere(tools) ?? defaultBranch(tools);
   const problems = [];
   const notes = [];
   const parts = numbers.map((number) => view(tools, number));

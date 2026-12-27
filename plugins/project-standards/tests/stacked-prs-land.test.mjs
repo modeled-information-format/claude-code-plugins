@@ -26,7 +26,9 @@ test("a draft, a bad check, and a check that never ran stop the merge", (t) => {
   server((state) => (state.prs[0].checks = { lint: "SUCCESS" }));
   assert.match(says("1", "2"), /^#1 never ran checks that another part ran: CI \/ build, CI \/ test$/);
   server((state) => state.prs.forEach((pr) => (pr.checks = {})));
-  assert.match(run(root, "land", "1").json.notes[0], /no part has any check/);
+  assert.match(says("1", "2"), /^no part has any check: wait/);
+  const known = run(root, "land", "1", "2", "--no-checks");
+  assert.deepEqual([known.code, known.json.notes.length], [0, 1]);
   git(root, "switch", "-q", "three");
   commit(root, "three", "later\n");
   assert.match(says("1", "2", "3"), /#3 is not the same as 'three' on this computer/);
@@ -223,4 +225,14 @@ test("a part arrived although the trunk changed near it, between the parts, or g
   git(root, "push", "-qf", "origin", "main");
   arrive(2);
   assert.deepEqual(run(root, "landed", "1", "2").json.problems, [], "a squash with another commit in between");
+});
+
+test("landed looks at the branch that the stack stood on", (t) => {
+  const { root, server, gh } = tidepool(t);
+  git(root, "branch", "develop", "main");
+  git(root, "push", "-q", "origin", "develop");
+  gh("pr", "create", "--head", "one", "--base", "develop", "--title", "feat: one");
+  server((state) => (state.stack.trunk = "develop"));
+  gh("stack", "merge", "1", "--yes", "--squash");
+  assert.deepEqual([run(root, "landed", "1").code, run(root, "landed", "1", "--base", "main").code], [0, 1]);
 });

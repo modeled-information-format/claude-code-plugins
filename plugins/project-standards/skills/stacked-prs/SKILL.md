@@ -98,9 +98,11 @@ After later changes: `node "$S" guard push && gh stack push`. Keep the `&&`: wit
 
 ## 4. Bring it up to date
 
-When the default branch moved on, run `node "$S" guard sync && gh stack sync`. It rebases every part and
-pushes, so all checks run again: do it when you are about to merge, not each time. Read what it says, since it exits 0 even
-after "Push failed" or "Sync aborted".
+- **Not published yet:** `node "$S" guard rebase && gh stack rebase`. It stays on this computer. Never use
+  `sync` here, because it also pushes, and nobody has said yes to that.
+- **Published:** `node "$S" guard sync && gh stack sync`. It rebases every part and pushes, so all checks run
+  again: do it when you are about to merge, not each time. Read what it says, since it exits 0 even after
+  "Push failed" or "Sync aborted".
 
 `guard` may say that a folder with the default branch checked out will be moved forward. Tell the owner if that
 folder is not yours. `gh stack rebase --no-trunk` leaves it alone.
@@ -108,8 +110,8 @@ folder is not yours. `gh stack rebase --no-trunk` leaves it alone.
 ## 5. Land
 
 1. Run `land` with the pull request of each part, lowest first. It stops for a draft, a failed or unfinished
-   check, and **a check that ran on one part and not on another**, which can make a part look green that was
-   never tested. If the project's path filters explain it, tell the owner that. While the parts are still
+   check, parts that have no check at all, and **a check that ran on one part and not on another**, which can
+   make a part look green that was never tested. If the project's path filters explain it, tell the owner that. While the parts are still
    drafts, "is a draft" is the one reason you may pass over here; step 3 settles it.
 2. **Ask for the merge**, and name the parts. A yes to publish is no yes to merge.
 3. Mark each part that will merge as ready: `gh pr ready <pr>`. That can start new checks, which take a moment

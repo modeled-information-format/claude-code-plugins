@@ -95,7 +95,12 @@ test("the remote is found, or asked for", (t) => {
   assert.match(run(root, "guard", "push", "--remote", "gone").error.detail, /no remote 'gone'/);
   git(root, "config", "remote.pushDefault", "origin");
   assert.equal(run(root, "guard", "push").code, 0);
+  git(root, "config", "gh-stack.remote", "fork");
+  assert.equal(run(root, "guard", "push").json.remote, "origin", "gh stack prefers remote.pushDefault");
   git(root, "config", "--unset", "remote.pushDefault");
+  git(root, "config", "gh-stack.remote", "origin");
+  assert.equal(run(root, "guard", "push").json.remote, "origin");
+  git(root, "config", "--unset", "gh-stack.remote");
   git(root, "remote", "remove", "fork");
   git(root, "remote", "remove", "origin");
   assert.match(run(root, "guard", "init", "x").error.detail, /no remote/);
@@ -186,4 +191,27 @@ test("a worktree without a branch stops init and add, because gh stack refuses b
   }
   git(root, "switch", "-q", "-c", "four");
   assert.equal(run(root, "guard", "init", "four").code, 0);
+});
+
+test("after the lower part was squashed from two commits, the parts that GitHub moved are no loss", (t) => {
+  const { root, other, server } = tidepool(t, { push: false });
+  git(root, "switch", "-q", "one");
+  commit(root, "one-more", "more\n");
+  git(root, "rebase", "-q", "--onto", "one", "one~1", "two");
+  git(root, "rebase", "-q", "--onto", "two", "two@{1}", "three");
+  git(root, "push", "-q", "origin", "one", "two", "three");
+  // GitHub makes one commit of the lowest part, and puts the others on it.
+  git(other, "fetch", "-q");
+  git(other, "merge", "-q", "--squash", "origin/one");
+  git(other, "commit", "-qm", "feat: one (#1)");
+  git(other, "switch", "-qc", "two", "--no-track", "origin/two");
+  git(other, "rebase", "-q", "--onto", "main", "origin/one");
+  git(other, "switch", "-qc", "three", "--no-track", "origin/three");
+  git(other, "rebase", "-q", "--onto", "two", "origin/two");
+  git(other, "push", "-qf", "origin", "main", "two", "three");
+  server((state) => (state.stack.branches[0].isMerged = true));
+  assert.deepEqual(run(root, "guard", "sync").json.problems, []);
+  commit(other, "late", "late\n", "fix: late");
+  git(other, "push", "-q", "origin", "three");
+  assert.match(run(root, "guard", "sync").json.problems.join("\n"), /^'three' .* has a commit .*fix: late$/);
 });

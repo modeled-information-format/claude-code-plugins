@@ -96,3 +96,8 @@ The command line is wrong. `--help` lists the commands.
 ### input-unreadable
 
 The folder is no repository, the branch is in no stack, or a name is wrong.
+
+### internal
+
+The script itself failed, with exit code 70, so it has checked nothing: do not go on to the step it guards.
+Report the command and the message in this plugin's repository.

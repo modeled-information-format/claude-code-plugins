@@ -10,7 +10,7 @@ const STEPS = ["init", "add", "rebase", "push", "submit", "sync"];
 
 export const HELP = `usage: stack.mjs guard STEP [BRANCH]... [--repo REPO] [--remote NAME]
        stack.mjs check [--repo REPO] [--remote NAME]
-       stack.mjs land PR... [--repo REPO]
+       stack.mjs land PR... [--repo REPO] [--no-checks]
        stack.mjs landed PR... [--repo REPO] [--base BRANCH] [--remote NAME]
 
 Checks around the steps of 'gh stack' that can lose work. No branch or file changes.
@@ -29,8 +29,11 @@ Checks around the steps of 'gh stack' that can lose work. No branch or file chan
   BRANCH            for init and add: the names you are about to give
   PR                the numbers of the pull requests to merge, the lowest first
   --repo REPO       a folder in the repository (default: the current folder)
-  --remote NAME     needed only with several remotes and no remote.pushDefault
-  --base BRANCH     the branch that the stack was merged into (default: main)
+  --remote NAME     needed only with several remotes and neither
+                    remote.pushDefault nor gh-stack.remote set
+  --base BRANCH     the branch that the stack was merged into (default: the one
+                    this folder's stack stands on, else the default branch)
+  --no-checks       the project has no checks, so land does not wait for any
   --format FORMAT   pretty or json (default: pretty on a terminal, else json)
   --help            show this text
 
@@ -40,7 +43,7 @@ the gh stack extension cannot be used; 70 internal.
 
 class UsageError extends Error {}
 
-const FLAGS = { guard: ["repo", "remote"], check: ["repo", "remote"], land: ["repo"], landed: ["repo", "remote", "base"] };
+const FLAGS = { guard: ["repo", "remote"], check: ["repo", "remote"], land: ["repo", "no-checks"], landed: ["repo", "remote", "base"] };
 
 function parse(args) {
   if (args.includes("--help") || args.includes("-h")) return { command: "help" };
@@ -55,7 +58,7 @@ function parse(args) {
     }
     const name = arg.slice(2);
     if (!arg.startsWith("--") || ![...FLAGS[command], "format"].includes(name)) throw new UsageError(`${command} has no option '${arg}'`);
-    const value = rest.shift();
+    const value = name === "no-checks" ? "yes" : rest.shift();
     if (value === undefined || value.startsWith("-")) throw new UsageError(`${arg} needs a value`);
     if (options[name] !== undefined) throw new UsageError(`${arg} is given twice`);
     options[name] = value;
@@ -116,10 +119,10 @@ function run(options) {
     return { view, good: view.ready };
   }
   if (command === "land") {
-    const view = land(tools, words);
+    const view = land(tools, words, { unchecked: options["no-checks"] !== undefined });
     return { view, good: view.ready };
   }
-  const view = landed(tools, words, { base: options.base ?? "main", remote: remoteOf(tools, options.remote) });
+  const view = landed(tools, words, { base: options.base, remote: remoteOf(tools, options.remote) });
   return { view, good: view.complete };
 }
 

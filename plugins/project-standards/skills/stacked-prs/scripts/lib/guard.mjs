@@ -10,8 +10,11 @@ export function remoteOf(tools, asked) {
     if (!remotes.includes(asked)) throw new InputError(`there is no remote '${asked}'`);
     return asked;
   }
-  const set = tools.tryGit("config", "--get", "remote.pushDefault").out.trim();
-  if (set !== "") return set;
+  // In the order that gh stack itself uses.
+  for (const name of ["remote.pushDefault", "gh-stack.remote"]) {
+    const set = tools.tryGit("config", "--get", name).out.trim();
+    if (set !== "") return set;
+  }
   if (remotes.length === 1) return remotes[0];
   throw new InputError(remotes.length === 0 ? "this repository has no remote" : `this repository has ${remotes.length} remotes; name one with --remote, here and for gh stack`);
 }
@@ -26,11 +29,11 @@ function onRemote(tools, remote, names) {
 /**
  * Commits that only the remote has. `gh stack push` fetches and then forces, so its lease never
  * protects them. A commit that this branch held before, or whose change it still holds, is
- * the ordinary result of a rebase and no loss.
+ * the ordinary result of a rebase and no loss. Neither is one that the trunk holds.
  */
-function onlyThere(tools, branch, theirs) {
+function onlyThere(tools, branch, theirs, trunk) {
   const past = split(tools.tryGit("reflog", "show", "--format=%H", `refs/heads/${branch}`, "--").out).filter((commit) => tools.commitOf(commit) !== null);
-  const unknown = split(tools.git("rev-list", theirs, "--not", `refs/heads/${branch}`, ...new Set(past)));
+  const unknown = split(tools.git("rev-list", theirs, "--not", `refs/heads/${branch}`, ...new Set(past), ...(tools.commitOf(trunk) === null ? [] : [trunk])));
   if (unknown.length === 0) return [];
   const same = new Set(split(tools.git("cherry", `refs/heads/${branch}`, theirs)).filter((line) => line.startsWith("- ")).map((line) => line.slice(2)));
   return unknown.filter((commit) => !same.has(commit)).map((commit) => tools.git("log", "-1", "--format=%h %an: %s", commit).trim());
@@ -69,12 +72,13 @@ export function guard(tools, { before, branches, remote: asked }) {
   // A rebase stays on this computer.
   if (before === "rebase") return { safe: true, before, remote, problems, moves };
   const active = stack.branches.filter((branch) => !branch.done).map((branch) => branch.name);
-  const there = onRemote(tools, remote, active);
-  if (there.size > 0) tools.git("fetch", "-q", "--no-tags", remote, ...[...there.keys()].map((name) => `+refs/heads/${name}:refs/remotes/${remote}/${name}`));
-  for (const [name, theirs] of there) {
+  const found = onRemote(tools, remote, [...active, stack.trunk]);
+  if (found.size > 0) tools.git("fetch", "-q", "--no-tags", remote, ...[...found.keys()].map((name) => `+refs/heads/${name}:refs/remotes/${remote}/${name}`));
+  for (const [name, theirs] of found) {
+    if (name === stack.trunk) continue;
     // `sync` takes over commits that were only added on top.
     if (before === "sync" && tools.tryGit("merge-base", "--is-ancestor", `refs/heads/${name}`, theirs).code === 0) continue;
-    const lost = onlyThere(tools, name, theirs);
+    const lost = onlyThere(tools, name, theirs, `refs/remotes/${remote}/${stack.trunk}`);
     if (lost.length > 0) problems.push(`'${name}' on '${remote}' has ${lost.length === 1 ? "a commit" : `${lost.length} commits`} that this computer's branch never had, and a push would discard: ${lost.slice(0, 5).join("; ")}${lost.length > 5 ? "; and more" : ""}`);
   }
   return { safe: problems.length === 0, before, remote, problems, moves };
