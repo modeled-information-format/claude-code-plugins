@@ -1,27 +1,28 @@
 ---
 name: health-review
-description: Bring a finished codebase or a large changeset to an agreed health bar with repeated runs of the built-in code-review skill that start at low effort, fix what they find, and raise the effort only while the findings call for it, with slices, coverage proof, checked findings, fixes for every confirmed defect, and a written stopping rule. Use when development is done and the owner wants the whole product reviewed and fixed, wants the design of a project still being built checked early, wants to resume such a review, or asks whether one is finished. Not for one ordinary pull request; use code-review for that.
-argument-hint: "<repository, folder, or commit range> [--stage finished|building] [--passes N] [--auto] | resume <record> [--passes N] [--auto] | status <record>"
+description: Bring a codebase or a change to an agreed health bar with runs of the built-in code-review skill that start at low effort, fix what they find, and raise the effort only while the findings call for it, with slices, coverage proof, checked findings, and a written stopping rule. A review of a change, such as a feature or one phase of it, takes a counted number of steps, so that it always ends. Use when the owner wants a change, a phase, or the whole product reviewed and fixed, wants the design of a project still being built checked early, wants to resume such a review, or asks whether one is finished. Not for one ordinary pull request; use code-review for that.
+argument-hint: "<repository, folder, or commit range> [--stage finished|building] [--steps all|phase|full] [--older important|all|list] [--passes N] [--auto] | resume <record> [--passes N] [--auto] | status <record>"
 disable-model-invocation: true
 ---
 
 # Health review
 
 **Start at low effort, fix everything it finds, and raise the effort only while the
-findings call for it, until the work is healthy or the owner closes the review.** These are the owner's rules:
+findings call for it, until the work is healthy or the owner closes the review.** For a
+change, such as a feature or a phase of one, read [references/changes.md](references/changes.md)
+first: it takes at most six passes for each slice, and replaces step 2. The owner's rules:
 
 - **The findings decide the effort.** Every part starts at `low`, and what a round
   confirms decides whether it repeats, goes up, or stops. No level is skipped on the way.
-- **Every confirmed defect is fixed, whatever its severity.** A minor bug is a bug.
-  Severity sets the order of work, not whether it is done. "Good enough" is no reason.
+- **Every confirmed defect is fixed, whatever its severity**, which sets only the order of
+  work. "Good enough" is no reason. In a change, `--older` says which older ones may wait.
 - **Every review is closed by the owner.** Run `status` before you end any turn. While
   `may_stop` is false, do what `next` says; the only wait is for a running pass. When it
   says `ready`, share the facts and ask. The review serves the work, not itself.
 
 Only the owner starts this, as it can use much of their plan. With `resume`, run `status` and
 go on; the record's `subject` names its worktree's folder. With `status`, run it, report, and
-change nothing. `--passes N` sets the budget, used passes included; an N not
-above those means N more. With `--auto`, read [references/auto.md](references/auto.md) first.
+change nothing. `--passes N` sets the budget, used passes included; an N not above those means N more. With `--auto`, read [references/auto.md](references/auto.md) first.
 
 ## The record
 
@@ -31,14 +32,13 @@ a new session. Keep it where the owner keeps reviews, outside the repository.
 
 ```bash
 H="${CLAUDE_PLUGIN_ROOT}/skills/health-review/scripts/health.mjs"
-node "$H" init <repo> --out <record> [--path FOLDER]... [--base REF] [--stage STAGE] [--passes N] [--behind-ok | --auto]
+node "$H" init <repo> --out <record> [--path FOLDER]... [--base REF] [--stage STAGE] [--steps STEPS] [--older OLDER] [--passes N] [--behind-ok | --auto]
 node "$H" coverage <record> --repo <repo> --slice NAME --commit <commit> --log <log> [--log <log>]...
 node "$H" status <record> --repo <repo>
 node "$H" report <record>
 ```
 
-Set `H` again in each call. Without `CLAUDE_PLUGIN_ROOT`, use the `scripts/health.mjs`
-beside this file. `init` refuses a checkout that is not a worktree, and a repository that is behind
+Set `H` again in each call; without `CLAUDE_PLUGIN_ROOT`, use this folder's. `init` refuses a checkout that is not a worktree, and a repository that is behind
 its remote; give `--behind-ok` only when the owner chose to review it as it is.
 `status` decides the next step and whether the review is finished. Do not decide it yourself.
 
@@ -46,7 +46,7 @@ its remote; give `--behind-ok` only when the owner chose to review it as it is.
 
 First tell the owner that you are preparing a plan, and that no review starts before it
 is agreed (with `--auto`, shown).
-Unless `--stage` says it, ask whether the project is finished or still being built. If it
+Unless `--stage` says it, or the review is of a change, ask whether the project is finished or still being built. If it
 is still being built, read [references/stages.md](references/stages.md): the review then
 looks for weak design, and pauses once `low` settles.
 
@@ -151,7 +151,7 @@ cause and redesign. The owner chooses it; with `--auto`, you do. Log it in `rede
 
 `status` says `ready` when everything found is fixed and one of these is true: the work is
 healthy, the passes are used, or three rounds at `medium` or above each found important
-defects. Healthy means that the last round of each part read all of it at `medium` or
+defects. A change is also ready when its steps are done. Healthy means that the last round of each part read all of it at `medium` or
 above and confirmed no important defect, and that only recorded fixes came after.
 
 Read [references/closing.md](references/closing.md). Save `report` as a file, share the

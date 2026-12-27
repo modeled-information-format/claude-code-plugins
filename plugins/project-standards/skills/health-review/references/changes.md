@@ -1,0 +1,102 @@
+# The review of a change
+
+A review with `--base` is of a change: new code, a feature, a fix, or one phase of either.
+It takes a counted number of steps, because a reviewer that is asked again nearly always
+finds something more, and most late findings are in the review's own fixes. So the steps
+end the review, not a pass that finds nothing. This file replaces step 2 of the skill, and
+`status` keeps to it.
+
+## The steps
+
+| Step | Kind | Reads | Passes for each slice |
+|---|---|---|---|
+| 1. Review the change | `review` | Every changed line, and what calls the changed code | 2 |
+| 2. Check the fixes | `fixes` | The lines that fixes of important defects changed | 0 to 2 |
+| 3. Read it all once more | `full` | Every changed line, with all fixes in it | 1 |
+| 4. Check the last fixes | `fixes` | As step 2, for what step 3 found | 0 or 1 |
+| 5. Close | | The owner has the facts and decides | |
+
+- **The findings still decide the effort.** It starts at `low`. After three or more
+  important defects the next pass has the same level, and after one or two it is one level
+  up. After none it is `medium` where the level was `low`, and otherwise the same. The full
+  read is never at `low`.
+- **A bad fix keeps the level.** Where a check of the fixes finds an important defect, the
+  next pass has the same level. After two such checks in a row, stop patching: find the
+  shared cause, and take a redesign to the owner (with `--auto`, choose it).
+- **Only an important defect that came with the change or with a fix leads to a check.**
+  The number of minor defects never decides anything.
+- **No result sends the review back a step.** When the last step finds an important defect,
+  fix it, test the fix, and tell the owner at the close that no pass has read it.
+
+## Phases
+
+Where the work is built in phases, give each phase its own record, and read everything
+once at the end:
+
+```bash
+node "$H" init <repo> --out <record> --base <where the phase began> --steps phase   # each phase: steps 1 and 2, at most 4 passes
+node "$H" init <repo> --out <record> --base <where the change began> --steps full   # after the last: steps 3 and 4, at most 2
+```
+
+List in `unfinished` what later phases will add, and name it in the text of each pass. A
+finding about it is `rejected`, with that entry as the evidence. A phase that has settled
+goes to the owner to close. Go ahead then means: start the next phase.
+
+## The plan
+
+- Ask nothing about `--stage`: it is for a whole project.
+- The budget is set to the steps for one slice. With more slices, multiply it, and say so in
+  the plan. There are no seams, because each pass follows the callers of what it reads.
+- Say in the plan that rare defects may get through, which is the price of an end.
+
+## The passes
+
+`status` names the kind, the level, and the files. Put the kind in `passes[].kind`.
+
+For `review` and `full`:
+
+```text
+/code-review <level> --include-pre-existing --include-nits --max-findings all <base>...HEAD in <files> (read every changed line in the diff, in parts small enough that no output is cut off, and as much around it as it takes to judge it; look for what this change breaks, also in the code that calls it; change nothing)
+```
+
+Leave out `--include-pre-existing` where `bar.older` is `list`.
+
+For `fixes`, with the commit that the last pass read:
+
+```text
+/code-review <level> --include-nits --max-findings all <that commit>..HEAD in <files> (read every changed line in the diff, in parts small enough that no output is cut off, and as much around it as it takes to judge it; look only for what these fixes break, also in the code that calls it; change nothing)
+```
+
+Run `coverage` after each pass, on each slice that holds those files. It compares only the
+changed lines, so an older file with a small change stays in its slice: never exclude one to
+save reading. After a `fixes` pass, add `--since` with the commit that the last pass read.
+Never add it after another kind: it would leave out most of the change. The limit on the
+size of a slice counts changed lines.
+
+## Where each defect came from
+
+Set `origin` when you confirm a finding. `git blame` at the commit that the pass read shows
+who wrote the line:
+
+| `origin` | When | What is done |
+|---|---|---|
+| `change` | The change brought it, or made an older defect easier to run into | Fixed before the next pass |
+| `fix` | A fix of this review brought it | Fixed before the next pass |
+| `older` | It was there before, and the change does not affect it | As `bar.older` says |
+
+`bar.older` is the owner's choice, given to `init` as `--older`:
+
+| `--older` | Important older defects | Minor older defects |
+|---|---|---|
+| `important`, unless they say otherwise | Fixed | Listed |
+| `all` | Fixed | Fixed |
+| `list` | Listed | Listed |
+
+Give a listed one the decision `list`. The report keeps it for separate work. If one that is
+listed could lose data or open a security hole, tell the owner at once, not at the close.
+
+**Commit minor fixes apart from important ones.** A check reads what the important fixes
+changed, so a mixed commit makes it read more. The full read covers the minor ones.
+
+The severity decides what is checked, so a wrong one hides a risk. The report gives each
+rating with its reason. Never call a defect minor, or older, to save a pass.

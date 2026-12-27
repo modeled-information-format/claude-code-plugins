@@ -9,8 +9,17 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-27
+
 ### Added
 
+- **[project-standards]** 0.5.0: `health-review` reviews a change in a counted number of
+  steps, at most six passes for each slice, so that it always ends. After two reviews of
+  the change, it checks only the fixes, then reads the whole change once more. Work in
+  phases takes at most four passes for each phase and one full read after the last
+  (`--steps`). Minor defects never add a pass, and `--older` says which defects from
+  before the change are fixed. Only changed lines have to be read. Records made earlier
+  keep the rules they began with.
 - **[project-standards]** 0.4.0: the `git-workflow` skill has every change reviewed
   with `/code-review low`, and what it finds fixed, before a pull request is opened.
   It suggests `health-review` before the pull request opens, or a `medium` review once

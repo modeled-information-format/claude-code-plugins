@@ -1,6 +1,8 @@
 // The rules of a health review: what a valid record is, and what is still
 // missing before its subject is healthy. No files, no Git: callers pass both in.
 
+import { CHECKS, KINDS, nextPass, STEPS } from "./change.mjs";
+
 export const LEVELS = ["low", "medium", "high", "xhigh", "max", "ultra"];
 export const SEAMS = "(seams)";
 /** The levels a review climbs by itself. The ones above are the owner's to start. */
@@ -40,6 +42,11 @@ const isAccepted = (finding) => finding.decision === "accept" && text(finding.re
 /** The confirmed defects that the owner chose to leave. */
 export const accepted = (record) => record.findings.filter((finding) => finding.check === "confirmed" && isAccepted(finding));
 
+/** A review of a change goes through counted steps. A record with only a base is an older kind. */
+export const isChange = (record) => (record.bar.steps ?? null) !== null;
+/** An older defect that a review of a change may leave for separate work. */
+const isListed = (record, finding) => isChange(record) && finding.decision === "list" && finding.origin === "older" && (record.bar.older === "list" || (record.bar.older !== "all" && finding.severity === "minor"));
+
 /** Refuse a record that a typing mistake could make look healthy. */
 export function validate(record) {
   if (record?.version !== 1) throw new InputError("the record's version is not 1");
@@ -52,6 +59,12 @@ export function validate(record) {
   if (agreed !== null && !isDate(agreed)) throw new InputError(`bar.agreed is '${agreed}'; use the date of the agreement, such as 2026-01-15, or null`);
   oneOf(record.bar.by ?? "owner", ["owner", "auto"], "bar.by");
   oneOf(record.bar.stage ?? "finished", ["finished", "building"], "bar.stage");
+  if (isChange(record)) {
+    oneOf(record.bar.steps, Object.keys(STEPS), "bar.steps");
+    oneOf(record.bar.older ?? "important", ["important", "all", "list"], "bar.older");
+    if ((record.base ?? null) === null) throw new InputError("bar.steps is for the review of a change, which needs a base");
+    if (record.bar.stage === "building") throw new InputError("bar.stage is 'building', which is for a whole project; for one phase of a change, use 'phase' in bar.steps");
+  }
   for (const part of listOf(record.unfinished ?? [], "unfinished")) if (!text(part)) throw new InputError("unfinished holds an empty entry");
   for (const choice of objectsOf(record.choices ?? [], "choices")) {
     if (!text(choice.about) || !text(choice.chosen) || !text(choice.passed_over)) throw new InputError("each choice needs about, chosen, and passed_over");
@@ -83,7 +96,7 @@ export function validate(record) {
     if (!text(pass.id) || passes.has(pass.id)) throw new InputError(`pass id '${pass.id}' is empty or used twice`);
     passes.add(pass.id);
     oneOf(pass.slice, [...names, SEAMS], `the slice of pass ${pass.id}`);
-    oneOf(pass.kind ?? "review", ["review"], `the kind of pass ${pass.id}`);
+    oneOf(pass.kind ?? "review", isChange(record) ? Object.keys(KINDS) : ["review"], `the kind of pass ${pass.id}`);
     oneOf(pass.level, LEVELS, `the level of pass ${pass.id}`);
     if (!text(pass.commit)) throw new InputError(`pass ${pass.id} has no commit`);
     for (const path of listOf(pass.read, `the read list of pass ${pass.id}`)) if (!text(path)) throw new InputError(`the read list of pass ${pass.id} holds an empty path`);
@@ -96,9 +109,10 @@ export function validate(record) {
     if (!text(finding.file) || !text(finding.summary)) throw new InputError(`finding ${finding.id} needs a file and a summary`);
     oneOf(finding.pass, [...passes], `the pass of finding ${finding.id}`);
     oneOf(finding.severity, ["important", "minor"], `the severity of finding ${finding.id}`);
+    if ((finding.origin ?? null) !== null) oneOf(finding.origin, ["change", "fix", "older"], `the origin of finding ${finding.id}`);
     oneOf(finding.check, ["unchecked", "confirmed", "rejected"], `the check of finding ${finding.id}`);
     if ((finding.accepted_on ?? null) !== null && !isDate(finding.accepted_on)) throw new InputError(`accepted_on of finding ${finding.id} is '${finding.accepted_on}'; use the date on which the owner said to leave it`);
-    if (finding.check === "confirmed" || (finding.decision ?? null) !== null) oneOf(finding.decision, ["pending", "fix", "accept"], `the decision of finding ${finding.id}`);
+    if (finding.check === "confirmed" || (finding.decision ?? null) !== null) oneOf(finding.decision, ["pending", "fix", "accept", ...(isChange(record) ? ["list"] : [])], `the decision of finding ${finding.id}`);
   }
   return record;
 }
@@ -111,8 +125,10 @@ export const within = (path, entry) => path === entry || path.startsWith(entry.e
 
 const isExcluded = (record, path) => record.excluded.some((entry) => (entry.path.endsWith("/") ? path.startsWith(entry.path) : path === entry.path));
 
-const confirmedIn = (record, passes) => record.findings.filter((finding) => finding.check === "confirmed" && !isAccepted(finding) && passes.some((pass) => pass.id === finding.pass));
+const confirmedIn = (record, passes) => record.findings.filter((finding) => finding.check === "confirmed" && !isAccepted(finding) && !isListed(record, finding) && passes.some((pass) => pass.id === finding.pass));
 const isImportant = (finding) => finding.severity === "important";
+/** Whether a finding decides what comes next. In a change, a defect that was there before it does not. */
+const isCounted = (record, finding) => isImportant(finding) && !(isChange(record) && finding.origin === "older");
 
 /**
  * What still stands between the subject and its bar, as a list of
@@ -121,8 +137,9 @@ const isImportant = (finding) => finding.severity === "important";
  *
  * `kind` says what settles it, and `nextStep` goes by nothing else, so that the two
  * cannot disagree: `check`, `fix`, or `ask` for a finding; `tree`, `record`, `plan`,
- * `gate`, `budget`, or `stage`; `design` for a redesign; and `pass` for a pass, with the
- * `level` it takes.
+ * `gate`, `budget`, or `stage`; `design` for a redesign; `unread` for last fixes that no
+ * pass has read; and `pass` for a pass, with the `level` it takes and, in a change, its
+ * `step` and `files`.
  *
  * `repo` answers: `head`, `clean`, `files` in scope, `blob(commit, path)`,
  * `wasInScope(commit, path)`, whether a file with text was there to review at a commit,
@@ -138,6 +155,8 @@ export function gaps(record, repo) {
   const add = (kind, about, message, more = {}) => found.push({ kind, about, message, later: false, ...more });
 
   if (building) add("stage", "stage", "the project is still being built, so it can be settled but not healthy", { later: true });
+
+  if (record.bar.steps === "phase") add("stage", "stage", "one full read of all phases together comes after the last one", { later: true });
 
   if (!text(record.bar.agreed)) add("plan", "bar", record.bar.by === "auto" ? "the plan has not been shown and started" : "the owner has not agreed the plan");
   if (!text(record.bar.gate.command)) add("gate", "gate", "no gate command is recorded");
@@ -167,6 +186,8 @@ export function gaps(record, repo) {
     if (finding.check === "unchecked") add("check", finding.id, "has not been checked against the code");
     else if (!text(finding.evidence)) add("check", finding.id, `is ${finding.check} with no evidence`);
     if (finding.check !== "confirmed") continue;
+    if (isChange(record) && !text(finding.origin)) add("check", finding.id, "does not say in origin whether it came with the change, with a fix, or is older");
+    if (finding.decision === "list" && !isListed(record, finding)) add("fix", finding.id, "cannot be left on a list: only an older defect can, as bar.older says");
     if (finding.decision === "pending") {
       const mine = !isImportant(finding) || record.bar.by === "auto";
       add(mine ? "fix" : "ask", finding.id, !isImportant(finding) ? "is minor, so choose the fix yourself; never put it to the owner" : record.bar.by === "auto" ? "is not fixed; choose the fix yourself, and log it in choices" : "waits for the owner's answer");
@@ -183,12 +204,13 @@ export function gaps(record, repo) {
   }
 
   const parts = partsOf(record);
-  if (parts.length > 1 && record.seams.length === 0) add("record", SEAMS, "no files are named for the points where slices meet");
+  if (!isChange(record) && parts.length > 1 && record.seams.length === 0) add("record", SEAMS, "no files are named for the points where slices meet");
   for (const part of parts) {
     const unknown = part.files.filter((path) => !inScope.includes(path));
     if (unknown.length > 0 && inScope.length > 0) add("record", part.name, `names files that are not in scope: ${unknown.join(", ")}`);
-    const { open, design } = progress(record, repo, part.name);
-    if (open !== null) add("pass", part.name, open.message, { level: open.level });
+    const { open, design, unread = null } = progress(record, repo, part.name);
+    if (open !== null) add("pass", part.name, open.message, { level: open.level, step: open.step, files: open.files });
+    if (unread !== null) add("unread", part.name, unread);
     if (design !== null) add("design", part.name, design.message, { after: design.after });
   }
 
@@ -203,9 +225,10 @@ export function gaps(record, repo) {
 
 /**
  * Whether a project that is still being built has gone as far as it should for now:
- * the last round of each part confirmed few important findings, and all are fixed.
+ * the last round of each part confirmed few important findings, and all are fixed. The
+ * same goes for a phase of a change, which waits for the full read of all phases.
  */
-export const isSettled = (record, found) => record.bar.stage === "building" && found.every((gap) => gap.later);
+export const isSettled = (record, found) => (record.bar.stage === "building" || record.bar.steps === "phase") && found.every((gap) => gap.later);
 
 /**
  * The one thing to do now, and whether the review may stop here. It may not while a
@@ -248,14 +271,17 @@ export function nextStep(record, git) {
   if (record.bar.gate.none === true) return stop("report that the project has no gate, and propose one");
   if (!text(record.bar.gate.command)) return auto ? go("put the project's gate command in bar.gate and go on; if the project has none, set bar.gate.none to true") : stop("put the project's gate command in bar.gate and go on; if it has none, propose one to the owner");
   if (of("gate").length > 0) return go("run the gate at this commit, and fix what fails");
+  if (record.bar.steps === "phase" && isSettled(record, found)) return close("this phase has settled, and one full read of all phases comes after the last one");
   if (isSettled(record, found)) return stop("report that it is settled");
   const limit = record.bar.max_passes ?? null;
   if (limit === null) return stop("ask the owner for the number of passes");
-  if (found.every((gap) => gap.kind === "budget" || gap.later)) return close("nothing is open but the budget, as more passes ran than were agreed");
-  if (passesUsed(record) >= limit) return close("everything found is fixed, and the passes are used");
   const [design] = of("design");
+  const redesign = design === undefined ? "" : `; more passes would start with a redesign, so say which one you recommend, and log it in redesigns, with '${design.after}' as after`;
+  if (of("unread").length > 0 && found.every((gap) => ["budget", "unread"].includes(gap.kind) || gap.later)) return close(`every step is done and everything found is fixed, but no pass has read the last fixes in ${names(of("unread"))}`);
+  if (found.every((gap) => gap.kind === "budget" || gap.later)) return close("nothing is open but the budget, as more passes ran than were agreed");
+  if (passesUsed(record) >= limit) return close("everything found is fixed, and the passes are used", redesign);
   const stalled = auto ? undefined : partsOf(record).find((part) => troubled(record, git, part.name) >= STALLED);
-  if (stalled !== undefined) return close(`everything found is fixed, but round after round of '${stalled.name}' finds important defects`, design === undefined ? "" : `; more passes would start with a redesign, so say which one you recommend, and log it in redesigns, with '${design.after}' as after`);
+  if (stalled !== undefined) return close(`everything found is fixed, but round after round of '${stalled.name}' finds important defects`, redesign);
   if (design !== undefined) {
     const log = `log it in redesigns, with '${design.after}' as after`;
     return auto ? go(`look for the shared cause in '${design.about}', make the redesign you recommend, and ${log}`) : stop(`ask the owner to choose a redesign of '${design.about}', with a recommendation, and ${log}`);
@@ -264,13 +290,16 @@ export function nextStep(record, git) {
   // because a pass over them does not count before every slice is done.
   const ignored = uncounted(record, git).map((entry) => entry.about);
   const begun = (gap) => record.passes.some((pass) => pass.slice === gap.about && pass.prior !== true && !ignored.includes(pass.id));
-  const slices = of("pass").filter((gap) => gap.about !== SEAMS);
-  const { about, level } = slices.find(begun) ?? slices[0] ?? of("pass")[0];
+  // The full read of a change waits for the other slices, whose fixes it has to see.
+  const slices = of("pass").filter((gap) => gap.about !== SEAMS).sort((a, b) => (a.step === "full") - (b.step === "full"));
+  const early = slices.filter((gap) => (gap.step === "full") === (slices[0]?.step === "full"));
+  const { about, level, step, files } = early.find(begun) ?? slices[0] ?? of("pass")[0];
+  if (step !== undefined) return go(`${KINDS[step]} '${about}' at ${level}, and record the pass with kind ${step}; it has to read ${files.join(", ")}`);
   return go(`run a review of '${about}' at ${level}`);
 }
 
-/** The slices, and the points where they meet when there is more than one. */
-const partsOf = (record) => [...record.slices, ...(record.slices.length > 1 ? [{ name: SEAMS, files: record.seams }] : [])];
+/** The slices, and the points where they meet when there is more than one. A change has none: each pass over it follows the callers. */
+const partsOf = (record) => [...record.slices, ...(record.slices.length > 1 && !isChange(record) ? [{ name: SEAMS, files: record.seams }] : [])];
 
 /**
  * The owner's answer that closed the review, or null. It holds for the code it was given
@@ -291,9 +320,122 @@ function troubled(record, repo, name) {
 
 /** Passes that proved nothing, each with the reason. Their findings still have to be fixed. */
 export const uncounted = (record, repo) => [
-  ...record.passes.filter((pass) => pass.prior !== true && !partsOf(record).some((part) => part.name === pass.slice)).map((pass) => ({ about: pass.id, message: "it is for the points where slices meet, and there is only one slice" })),
+  ...record.passes.filter((pass) => pass.prior !== true && !partsOf(record).some((part) => part.name === pass.slice)).map((pass) => ({ about: pass.id, message: isChange(record) ? "a review of a change has no pass over the points where slices meet" : "it is for the points where slices meet, and there is only one slice" })),
   ...partsOf(record).flatMap((part) => progress(record, repo, part.name).uncounted),
 ];
+
+/** Whether a commit after `since` changed a file and is no recorded fix. */
+function strangeIn(record, repo, head) {
+  const fixes = new Set(record.findings.filter((finding) => finding.check === "confirmed" && finding.decision === "fix").map((finding) => finding.fixed_in));
+  return (path, since) => {
+    const same = repo.blob(since, path) === repo.blob(head, path);
+    // Where the branch has lost that commit, the commits since do not show what was lost.
+    if (!repo.contains(head, since)) return !same;
+    const commits = repo.commitsTo(since, path).filter((commit) => repo.contains(head, commit));
+    if (same && !commits.some((commit) => fixes.has(commit))) return false;
+    return commits.length === 0 || commits.some((commit) => !fixes.has(commit));
+  };
+}
+
+/** The level that a round's important findings call for next. */
+const climbFrom = ({ level, important }) => (important >= REPEAT_FROM || (important === 0 && level !== "low") ? level : CLIMB[Math.min(CLIMB.indexOf(level) + 1, CLIMB.length - 1)]);
+
+/**
+ * What the passes over one slice of a change have proved. The steps are counted: two reviews
+ * of the change, at most two looks at the fixes, one full read, and one look at its fixes.
+ * Only important defects of the change or of a fix lead to a look at the fixes. A pass that
+ * was not the next step proves nothing.
+ */
+function changeProgress(record, repo, name) {
+  const inScope = repo.files.filter((path) => !isExcluded(record, path));
+  const files = record.slices.find((slice) => slice.name === name).files.filter((path) => inScope.includes(path));
+  const steps = [];
+  const ignored = [];
+  const confirmed = [];
+  const readAt = new Map();
+  let looked;
+  const isFixed = (finding, commit) => text(finding.fixed_in) && repo.contains(commit, finding.fixed_in);
+  const toCheck = (step) => [...new Set(step.found.filter((finding) => isCounted(record, finding) && text(finding.fixed_in) && repo.known(finding.fixed_in)).flatMap((finding) => repo.changedIn(finding.fixed_in)))].filter((path) => inScope.includes(path));
+  const placeOf = (id) => record.passes.findIndex((pass) => pass.id === id);
+  /** Whether the owner chose more passes since this step began and before the pass at `turn`. It holds for every slice, whichever ran last. */
+  const asked = (step, turn) => (record.closings ?? []).some(({ after, decision }) => decision === "more passes" && placeOf(after) >= placeOf(step.ids[0]) && placeOf(after) < turn);
+  const expected = (turn) => nextPass(steps, record.bar.steps, { climb: climbFrom, toCheck, more: (step) => step !== undefined && asked(step, turn) });
+  /** Whether nothing but a look is left: all steps are done, or every file of the slice is gone and the next step would read them. */
+  const isOver = (next) => next === null || (files.length === 0 && next.kind !== "fixes");
+  /** Files with a commit, up to `head`, that is no recorded fix and that no pass has read. */
+  const strangeAt = (head) => {
+    const isStrange = strangeIn(record, repo, head);
+    return files.filter((path) => isStrange(path, readAt.get(path) ?? steps.at(-1).commit));
+  };
+  /** What a look after the last step has to read: such files, and last fixes that no pass has read. */
+  const extra = (head) => [...new Set([...strangeAt(head), ...toCheck(steps.at(-1))])];
+  const needs = (kind, commit, turn) => (kind !== "fixes" ? files : isOver(expected(turn)) ? extra(commit) : toCheck(steps.at(-1))).filter((path) => repo.wasInScope(commit, path));
+  const missed = (step) => step.needs.filter((path) => repo.files.includes(path) && !step.read.has(path));
+
+  /** Why a pass cannot begin a step; null when it can. */
+  function refused(pass, kind, turn) {
+    const open = confirmed.filter((finding) => !isFixed(finding, pass.commit));
+    if (open.length > 0) return `${open.map((finding) => finding.id).join(", ")} had to be fixed first`;
+    const last = steps.at(-1);
+    if (last !== undefined && missed(last).length > 0) return `the pass before it had not read ${missed(last).join(", ")}`;
+    const next = expected(turn);
+    // After the last step, a look at code that no recorded fix explains is still allowed.
+    if (last !== undefined && isOver(next) && kind === "fixes" && pass.level === last.level && pass.read.length > 0) return null;
+    if (next === null) return "every step was done";
+    const high = next.asked === true && CLIMB.indexOf(pass.level) > CLIMB.indexOf(next.level);
+    return kind === next.kind && (pass.level === next.level || high) ? null : `the next step was ${next.kind} at ${next.level}`;
+  }
+
+  for (const [turn, pass] of record.passes.entries()) {
+    if (pass.slice !== name || pass.prior === true) continue;
+    const found = confirmedIn(record, [pass]);
+    const kind = pass.kind ?? "review";
+    const last = steps.at(-1);
+    if (FULL_HASH.test(pass.commit) && !repo.known(pass.commit)) ignored.push({ about: pass.id, message: "its commit is no longer in this repository" });
+    else if (CLIMB.includes(pass.level)) {
+      // A second pass at the same commit, or one that reads what the first one missed.
+      const joins = last !== undefined && kind === last.kind && pass.level === last.level && (missed(last).length > 0 || (pass.commit === last.commit && expected(turn)?.asked !== true));
+      const why = joins ? null : refused(pass, kind, turn);
+      if (why !== null) ignored.push({ about: pass.id, message: why });
+      else {
+        if (!joins) steps.push({ kind, level: pass.level, commit: pass.commit, needs: needs(kind, pass.commit, turn), read: new Set(), found: [], important: 0, ids: [] });
+        const step = steps.at(-1);
+        step.ids.push(pass.id);
+        step.found.push(...found);
+        step.important += found.filter((finding) => isCounted(record, finding)).length;
+        for (const path of pass.read) {
+          step.read.add(path);
+          readAt.set(path, pass.commit);
+        }
+        if (pass.read.length > 0) looked = pass.commit;
+      }
+    }
+    confirmed.push(...found);
+  }
+
+  const last = steps.at(-1);
+  const open = files.length === 0 && last === undefined ? null : stillOpen();
+  const full = steps.some((step) => step.kind === "full");
+  const checks = steps.filter((step) => step.kind === "fixes");
+  const bad = !full && checks.length >= CHECKS && checks.slice(-CHECKS).every((step) => step.important > 0) && missed(last).length === 0;
+  const after = last?.ids.at(-1);
+  const design = bad && !(record.redesigns ?? []).some((entry) => last.ids.includes(entry.after)) ? { after, message: `${CHECKS} looks in a row found that a fix was itself bad; ${record.bar.by === "auto" ? "choose a redesign, and log it in choices and redesigns" : "take a redesign to the owner, and log the answer in redesigns"}` } : null;
+  /** Whether a later pass over another slice, which holds the file, read it with the fixes in. */
+  const readElsewhere = (path) => !files.includes(path) && record.passes.slice(placeOf(after) + 1).some((pass) => pass.prior !== true && pass.read.includes(path) && last.found.every((finding) => !isCounted(record, finding) || isFixed(finding, pass.commit)));
+  const unread = open === null && last !== undefined && toCheck(last).some((path) => !readElsewhere(path)) ? `the last step found ${last.important} important defect${last.important === 1 ? "" : "s"}; the fixes are in, but no pass has read them` : null;
+  return { confirmed, rounds: [], open, design, unread, uncounted: ignored };
+
+  function stillOpen() {
+    if (last !== undefined && missed(last).length > 0) return { step: last.kind, level: last.level, files: missed(last), message: `was not read in full at ${last.level}: ${missed(last).join(", ")}` };
+    const next = expected(record.passes.length);
+    if (!isOver(next)) return { step: next.kind, level: next.level, files: next.kind === "fixes" ? toCheck(last) : files, message: `needs a pass of kind ${next.kind} at ${next.level}` };
+    const strange = strangeAt(repo.head);
+    if (strange.length > 0) return { step: "fixes", level: last.level, files: extra(repo.head), message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
+    const isStrange = strangeIn(record, repo, repo.head);
+    const gone = [...readAt.keys()].filter((path) => !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, looked));
+    return gone.length === 0 ? null : { step: "fixes", level: last.level, files: [...extra(repo.head), "what used the deleted files"], message: `no longer holds ${gone.join(", ")}, which no fix explains: look at what used it` };
+  }
+}
 
 /**
  * What the passes over a part have proved, and so the level it needs next.
@@ -306,6 +448,7 @@ export const uncounted = (record, repo) => [
  * commit.
  */
 function progress(record, repo, name, count = record.passes.length, head = repo.head) {
+  if (isChange(record)) return changeProgress(record, repo, name);
   const building = record.bar.stage === "building";
   const files = partsOf(record).find((part) => part.name === name).files.filter((path) => repo.files.includes(path) && !isExcluded(record, path));
   const rounds = [];
@@ -330,9 +473,8 @@ function progress(record, repo, name, count = record.passes.length, head = repo.
   /** The level after a round that read everything, or null when the climb ends with it. */
   function follows({ level, important }) {
     if (files.length === 0) return null; // Nothing is left to climb with.
-    if (important >= REPEAT_FROM) return level;
-    if (building || (important === 0 && level !== "low")) return null;
-    return CLIMB[Math.min(CLIMB.indexOf(level) + 1, CLIMB.length - 1)];
+    if (important < REPEAT_FROM && (building || (important === 0 && level !== "low"))) return null;
+    return climbFrom({ level, important });
   }
   /** Why a pass cannot begin a round; null when it can. */
   function refused(pass, round) {
@@ -409,15 +551,7 @@ function progress(record, repo, name, count = record.passes.length, head = repo.
    * cannot be read, so the last look at the part stands for it.
    */
   function unexplained() {
-    const fixes = new Set(record.findings.filter((finding) => finding.check === "confirmed" && finding.decision === "fix").map((finding) => finding.fixed_in));
-    const isStrange = (path, since) => {
-      const same = repo.blob(since, path) === repo.blob(head, path);
-      // Where the branch has lost that commit, the commits since do not show what was lost.
-      if (!repo.contains(head, since)) return !same;
-      const commits = repo.commitsTo(since, path).filter((commit) => repo.contains(head, commit));
-      if (same && !commits.some((commit) => fixes.has(commit))) return false;
-      return commits.length === 0 || commits.some((commit) => !fixes.has(commit));
-    };
+    const isStrange = strangeIn(record, repo, head);
     const strange = files.filter((path) => isStrange(path, readAt.get(path) ?? last.commits[0]));
     if (strange.length > 0) return { level: last.level, message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
     const gone = [...readAt.keys()].filter((path) => !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, looked));
@@ -474,6 +608,9 @@ export function linesShown(log, counts = () => true) {
         shown.add(line.trim());
         // Tools print a line number first, then a tab, an arrow, or a colon.
         shown.add(line.replace(/^\s*\d+[\t\u2192:]/, "").trim());
+        // A diff puts a plus before a line that was added, and a saved diff may have both.
+        const bare = line.replace(/^\s*\d+[\t\u2192:]/, "");
+        if (bare.startsWith("+")) shown.add(bare.slice(1).trim());
       }
     } else if (Array.isArray(value)) value.forEach(take);
     else if (value !== null && typeof value === "object") take(value.text ?? null);
@@ -511,6 +648,10 @@ export function report(record) {
     out.push("This project is still being built. The review looks for weak design early; it does not show that the project is healthy.", "");
     if ((record.unfinished ?? []).length > 0) out.push("Known to be unfinished, and so not counted as defects:", "", ...record.unfinished.map((part) => `- ${part}`), "");
   }
+  if (isChange(record)) {
+    out.push({ all: "This is the review of a change.", phase: "This is the review of one phase of a change. One full read of all phases comes after the last one.", full: "This is the full read of a change after its last phase." }[record.bar.steps], "");
+    if ((record.unfinished ?? []).length > 0) out.push("Left for later phases, and so not counted as defects:", "", ...record.unfinished.map((part) => `- ${part}`), "");
+  }
   const choices = record.choices ?? [];
   if (record.bar.by === "auto" || choices.length > 0) {
     out.push(`## Chosen without asking the owner (${choices.length})`, "", record.bar.by !== "auto" ? "The owner let this review run without questions for a time." : `The owner started this review with \`--auto\` and ${(record.bar.max_passes ?? null) === null ? "no agreed number of passes" : `a limit of ${record.bar.max_passes} passes`}.`, "");
@@ -528,8 +669,9 @@ export function report(record) {
   if (redesigns.length > 0) out.push(`## Redesigns (${redesigns.length})`, "", ...redesigns.map(({ after, chosen }) => `- After ${after}: ${chosen}`), "");
   const settled = (finding) => finding.check === "rejected";
   const sections = [
-    ["Important", (finding) => !settled(finding) && finding.severity === "important"],
-    ["Minor", (finding) => !settled(finding) && finding.severity === "minor"],
+    ["Important", (finding) => !settled(finding) && !isListed(record, finding) && finding.severity === "important"],
+    ["Minor", (finding) => !settled(finding) && !isListed(record, finding) && finding.severity === "minor"],
+    ...(isChange(record) ? [["Older, left for separate work", (finding) => !settled(finding) && isListed(record, finding)]] : []),
     ["Rejected after checking", settled],
   ];
   for (const [title, belongs] of sections) {
@@ -538,6 +680,7 @@ export function report(record) {
     for (const finding of findings) {
       out.push(`### ${finding.id}. \`${finding.file}${finding.line ? `:${finding.line}` : ""}\``, "", finding.summary, "");
       if (text(finding.failure)) out.push(`- **What goes wrong:** ${finding.failure}`);
+      if (isChange(record)) out.push(`- **Rated:** ${finding.severity}${text(finding.origin) ? `. ${{ change: "It came with the change.", fix: "It came with a fix of this review.", older: "It was there before the change." }[finding.origin]}` : ""}`);
       out.push(`- **Check:** ${finding.check}${text(finding.evidence) ? `. ${finding.evidence}` : ""}`);
       if (!settled(finding) && text(finding.decision)) out.push(`- **Decision:** ${finding.decision}${text(finding.reason) ? `. ${finding.reason}` : ""}${isAccepted(finding) ? ` (${finding.accepted_on})` : ""}${text(finding.fixed_in) ? ` (${finding.fixed_in})` : ""}`);
       out.push("");
@@ -548,7 +691,7 @@ export function report(record) {
   for (const { name, files } of parts) {
     const ran = record.passes.filter((pass) => pass.slice === name && pass.prior !== true);
     const unread = files.filter((path) => !isExcluded(record, path) && !ran.some((pass) => pass.read.includes(path)));
-    out.push(`- **${name}:** ${ran.length === 0 ? "no pass" : ran.map((pass) => `${pass.level} (${pass.id}: ${counted(pass)})`).join(", ")}.${unread.length === 0 ? "" : ` No pass has read: ${unread.map((path) => `\`${path}\``).join(", ")}`}`);
+    out.push(`- **${name}:** ${ran.length === 0 ? "no pass" : ran.map((pass) => `${pass.level}${isChange(record) ? ` ${pass.kind ?? "review"}` : ""} (${pass.id}: ${counted(pass)})`).join(", ")}.${unread.length === 0 ? "" : ` No pass has read: ${unread.map((path) => `\`${path}\``).join(", ")}`}`);
   }
   out.push("");
   out.push(`## Excluded (${record.excluded.length})`, "", ...record.excluded.map((entry) => `- \`${entry.path}\`: ${entry.reason}`));
