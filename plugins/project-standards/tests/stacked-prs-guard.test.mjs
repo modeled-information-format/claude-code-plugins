@@ -157,3 +157,15 @@ test("gh stack init still starts an empty branch in place of a remote one, and t
   assert.equal(git(root, "rev-parse", "one"), git(root, "rev-parse", "main"));
   assert.notEqual(git(root, "rev-parse", "one"), made);
 });
+
+test("a worktree without a branch stops init and add, because gh stack refuses both there", (t) => {
+  const { root } = tidepool(t);
+  git(root, "switch", "-q", "--detach", "main");
+  for (const before of ["init", "add"]) {
+    const { code, json } = run(root, "guard", before, "four");
+    assert.equal(code, 1);
+    assert.match(json.problems.join(), /no branch is checked out.*git switch -c four/);
+  }
+  git(root, "switch", "-q", "-c", "four");
+  assert.equal(run(root, "guard", "init", "four").code, 0);
+});

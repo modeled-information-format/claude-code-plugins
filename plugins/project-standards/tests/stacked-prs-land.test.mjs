@@ -7,7 +7,7 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 
 import { HELP, main } from "../skills/stacked-prs/scripts/lib/cli.mjs";
-import { commit, git, here, published, run, tidepool } from "./stack-support.mjs";
+import { commit, git, here, NEEDS_PROGRAM, published, run, tidepool } from "./stack-support.mjs";
 
 test("a stack with every check good on every part may land", (t) => {
   const { root } = published(t);
@@ -126,4 +126,11 @@ test("the readable form says the same", (t) => {
 test("the program starts by itself", () => {
   const done = spawnSync(process.execPath, [here("../skills/stacked-prs/scripts/stack.mjs"), "--help"], { encoding: "utf8" });
   assert.deepEqual([done.status, done.stdout], [0, HELP]);
+});
+
+test("the stand-in never carries out a command that is only asked for its help", NEEDS_PROGRAM, (t) => {
+  const { server, gh } = published(t);
+  const before = server().prs;
+  for (const command of [["stack", "merge"], ["stack", "submit", "--auto"], ["stack", "sync"], ["pr", "merge", "1"], ["pr", "ready", "1", "--undo"], ["pr", "create"]]) assert.match(gh(...command, "--help"), /Usage:/);
+  assert.deepEqual(server().prs, before);
 });

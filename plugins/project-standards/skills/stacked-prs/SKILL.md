@@ -53,14 +53,16 @@ Splitting finished work is harder than building it in parts. So name the parts f
 Work in one worktree for the whole stack, from the current default branch.
 
 ```bash
-git fetch origin
-node "$S" guard init <type>/<first-part>
-gh stack init --base <default branch> <type>/<first-part>     # commit as usual, then for the next part:
-node "$S" guard add <type>/<next-part>
-gh stack add <type>/<next-part>
+git fetch origin && node "$S" guard init <type>/<first-part> &&          # before the branch exists
+git worktree add <folder> -b <type>/<first-part> --no-track origin/<default branch> && cd <folder> &&
+gh stack init --base <default branch> <type>/<first-part>                # adopts it; commit as usual
+
+node "$S" guard add <type>/<next-part> && gh stack add <type>/<next-part>     # for each next part
 ```
 
-Commit before `add`: work that is not committed moves along to the new branch.
+Keep the `&&`: if a step fails and the next ones run, the commits land outside the stack. `gh stack` needs a
+branch that is checked out, so never use a worktree made with `--detach`. Commit before `add`: work that is
+not committed moves along to the new branch.
 
 **To change a lower part**, put the change where it belongs, not on top:
 

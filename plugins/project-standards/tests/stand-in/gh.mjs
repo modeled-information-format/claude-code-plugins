@@ -33,6 +33,8 @@ server.log.push(args.join(" "));
 save();
 
 const flag = (name) => args.includes(name);
+// Asking how a command works never runs it, as in the real program.
+const asksForHelp = flag("--help") || flag("-h");
 const value = (...names) => {
   for (const name of names) {
     if (args.includes(name)) return args[args.indexOf(name) + 1];
@@ -139,6 +141,7 @@ const localStack = () => {
 
 function stack([command, ...rest]) {
   if (!server.extension) fail('unknown command "stack" for "gh"\n\nUsage:  gh <command> <subcommand> [flags]');
+  if (asksForHelp) return process.exit(pass(real(command ?? "--help", ...rest)));
   if (command === "view" && flag("--json")) return print(localStack());
   if (command === "submit") {
     if (!flag("--auto")) fail("interactive input required; use --auto");
@@ -227,6 +230,7 @@ function pr([command, ...rest]) {
 
 const [area, ...rest] = args;
 if (area === "stack") stack(rest);
+else if (asksForHelp) process.stdout.write(`Usage:  gh ${args.filter((word) => !word.startsWith("-")).join(" ")} [flags]\n`);
 else if (area === "pr") pr(rest);
 else if (area === "auth") process.stdout.write("Logged in to github.example as ana\n");
 else if (area === "extension") {

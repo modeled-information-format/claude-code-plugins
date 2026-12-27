@@ -49,6 +49,10 @@ export function guard(tools, { before, branches, remote: asked }) {
   const problems = [];
   const moves = [];
   if (before === "init" || before === "add") {
+    if (tools.tryGit("symbolic-ref", "-q", "HEAD").code !== 0) {
+      const start = `'git switch -c ${branches[0] ?? "<branch>"}'`;
+      problems.push(`no branch is checked out here, and gh stack ${before} fails without one: ${before === "init" ? `run ${start} first, and init adopts the branch` : `go back to the stack with 'git switch <its top branch>', or start one with ${start} and gh stack init`}`);
+    }
     const there = onRemote(tools, remote, branches);
     for (const name of branches) {
       if (tools.commitOf(`refs/heads/${name}`) === null && there.has(name)) {
