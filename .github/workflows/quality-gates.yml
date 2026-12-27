@@ -158,8 +158,20 @@ jobs:
         with:
           node-version: "26"
 
+      # The tests run the real gh-stack against a stand-in for GitHub. The checksum pins it.
+      - name: Get gh-stack
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: 957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b
+        run: |
+          gh release download v0.3.0 --repo github/gh-stack --pattern linux-amd64 --output "$RUNNER_TEMP/gh-stack"
+          echo "$SHA256  $RUNNER_TEMP/gh-stack" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/gh-stack"
+
       - name: Test project-standards (90% coverage)
         working-directory: plugins/project-standards
+        env:
+          GH_STACK_PROGRAM: ${{ runner.temp }}/gh-stack
         run: >-
           node --test --experimental-test-coverage
           --test-coverage-include='skills/**/*.mjs'

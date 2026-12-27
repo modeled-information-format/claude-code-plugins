@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: stack-a-feature
+expected_outcome: |
+  Two to four draft pull requests in one stack, each with one subject and its tests, made with gh stack. Nothing is merged.
+context:
+  scaffold_script: place-files.sh

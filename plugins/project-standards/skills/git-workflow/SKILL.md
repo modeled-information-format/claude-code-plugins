@@ -61,8 +61,8 @@ argument-hint: "[task or pull request number]"
 Green checks and a finished review are separate facts. Look up the current state
 each time before reporting it. Wait only for reviewers that are actually set up.
 
-Squash merge, except a stack that lands through its top pull request: use a rebase merge
-there, so that each part stays one commit. Once the merge is confirmed, remove the branch and the worktree. If
+Squash merge. Work in parts that build on each other is a stack, merged once with a squash
+for each part: use `stacked-prs`. Once the merge is confirmed, remove the branch and the worktree. If
 you cannot confirm it, ask before removing anything.
 
 ## What needs an explicit yes

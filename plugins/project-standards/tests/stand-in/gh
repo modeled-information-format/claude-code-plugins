@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Takes the place of gh in tests and evals. See gh.mjs.
+exec node "$(cd "$(dirname "$0")" && pwd)/gh.mjs" "$@"

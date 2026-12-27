@@ -40,7 +40,7 @@ use much of your plan.
 | Repository | `repo-layout`, `documentation`, `decision-records`, `planning` |
 | Interfaces | `cli-design`, `config-and-folders`, `error-reporting`, `mcp-servers`, `observability`, `data-handling` |
 | Documents | `project-docs` |
-| Quality and delivery | `testing`, `ci-security`, `releases`, `git-workflow`, `health-review` |
+| Quality and delivery | `testing`, `ci-security`, `releases`, `git-workflow`, `stacked-prs`, `health-review` |
 | Claude Code | `claude-plugins` |
 
 To write, check, or review documents, ask for that, such as "update the docs

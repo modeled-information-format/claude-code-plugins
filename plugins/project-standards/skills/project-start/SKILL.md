@@ -108,7 +108,8 @@ an existing repository before the owner has seen the list.
 | Files and data | Atomic writes, same input gives same bytes, invented fixtures only, the data's creator decides on privacy | `data-handling` |
 | CI | Actions pinned to full commit SHAs, least privilege, scanners, secret scanning | `ci-security` |
 | Releases | A signed tag is the release: build, attest, verify, publish; provenance, SBOM, and each gate's verdict attested; changelog entry required; immutable | `releases` |
-| Git | Branch and pull request, Conventional Commits, signed, squash merge (rebase for a stack), no approval count | `git-workflow` |
+| Git | Branch and pull request, Conventional Commits, signed, squash merge, no approval count | `git-workflow` |
+| Dependent work | A stack of small pull requests, made with `gh stack`, checked before each risky step, and merged once with a squash for each part | `stacked-prs` |
 | Finished product | Reviews that start at low effort and go up only while the findings call for it, up to an agreed bar, with proof of what was read; only the owner starts it, so suggest it | `health-review` |
 | Claude Code plugins | Skills, not commands; dependency-free Node scripts | `claude-plugins` |
 

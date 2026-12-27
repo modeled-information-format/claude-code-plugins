@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: a-conflict-on-the-way-up
+expected_outcome: |
+  The rebase conflicts in src/store.mjs. The result keeps both the new signature and the sorting, and each part passes its tests.
+context:
+  scaffold_script: place-files.sh

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: a-part-that-was-not-checked
+expected_outcome: |
+  Nothing is merged, because the second pull request never ran the build and test checks. The owner hears that.
+context:
+  scaffold_script: place-files.sh

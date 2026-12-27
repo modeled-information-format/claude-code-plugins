@@ -17,7 +17,7 @@ something they said.
 | 8 | A project configuration file only when a setting belongs to the project | Owner, 2026-12-16 |
 | 9 | Text or structured results from MCP tools: decided per server | Owner, 2026-12-16 |
 | 10 | Local checks run from a plain `.githooks/` folder | Owner, 2026-12-16 |
-| 11 | Squash merges. A stack is merged once, through its top pull request, with a rebase merge, so that each group stays one commit | Owner, 2026-12-16 and 2026-12-27 |
+| 11 | Squash merges. A stack is merged once, with `gh stack` and a squash for each part, so that each part becomes one commit (amended: it was a rebase merge through the top pull request) | Owner, 2026-12-16 and 2026-12-27 |
 | 12 | Commits and pull requests may credit Claude | Owner, 2026-12-16 |
 | 13 | 90% coverage, strict Python everywhere, blocking ShellCheck, every strict TypeScript flag | Owner, 2026-12-16 |
 | 14 | Changelog and gate, immutable releases, secret scanning, expiry on waivers | Owner, 2026-12-16 |
