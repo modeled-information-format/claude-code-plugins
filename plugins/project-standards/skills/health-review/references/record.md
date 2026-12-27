@@ -144,7 +144,8 @@ closed it, and `status` exits 0 after `go ahead` too. Another pass, or a change 
 in the slices, opens it again. A defect whose `fixed_in` names a wrong commit counts as unfixed, and so does one left without
 the owner's words. A project still being built is never healthy: `settled` says when to
 pause, and `later` marks what waits until then. A phase of a change is `settled` too, but there the owner is asked to close it. `coverage` exits 0 when each file of the slice that was in scope at that commit was read,
-and 1 when one was not. It lists the others under `not_there`: check those for typing
+and 1 when one was not. With `--since`, it leaves the files under `not_changed` out of that,
+and exits 1 when nothing is left: none of those files was read. It lists the others under `not_there`: check those for typing
 mistakes. The rest are errors.
 
 ### usage

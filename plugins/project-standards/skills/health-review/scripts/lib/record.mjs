@@ -357,8 +357,8 @@ function changeProgress(record, repo, name) {
   const isFixed = (finding, commit) => text(finding.fixed_in) && repo.contains(commit, finding.fixed_in);
   const toCheck = (step) => [...new Set(step.found.filter((finding) => isCounted(record, finding) && text(finding.fixed_in) && repo.known(finding.fixed_in)).flatMap((finding) => repo.changedIn(finding.fixed_in)))].filter((path) => inScope.includes(path));
   const placeOf = (id) => record.passes.findIndex((pass) => pass.id === id);
-  /** Whether the owner chose more passes after this step and before the pass at `turn`. It holds for every slice, whichever ran last. */
-  const asked = (step, turn) => (record.closings ?? []).some(({ after, decision }) => decision === "more passes" && placeOf(after) >= placeOf(step.ids.at(-1)) && placeOf(after) < turn);
+  /** Whether the owner chose more passes since this step began and before the pass at `turn`. It holds for every slice, whichever ran last. */
+  const asked = (step, turn) => (record.closings ?? []).some(({ after, decision }) => decision === "more passes" && placeOf(after) >= placeOf(step.ids[0]) && placeOf(after) < turn);
   const expected = (turn) => nextPass(steps, record.bar.steps, { climb: climbFrom, toCheck, more: (step) => step !== undefined && asked(step, turn) });
   /** Whether nothing but a look is left: all steps are done, or every file of the slice is gone and the next step would read them. */
   const isOver = (next) => next === null || (files.length === 0 && next.kind !== "fixes");
@@ -394,7 +394,7 @@ function changeProgress(record, repo, name) {
     if (FULL_HASH.test(pass.commit) && !repo.known(pass.commit)) ignored.push({ about: pass.id, message: "its commit is no longer in this repository" });
     else if (CLIMB.includes(pass.level)) {
       // A second pass at the same commit, or one that reads what the first one missed.
-      const joins = last !== undefined && kind === last.kind && pass.level === last.level && (missed(last).length > 0 || (pass.commit === last.commit && !asked(last, turn)));
+      const joins = last !== undefined && kind === last.kind && pass.level === last.level && (missed(last).length > 0 || (pass.commit === last.commit && expected(turn)?.asked !== true));
       const why = joins ? null : refused(pass, kind, turn);
       if (why !== null) ignored.push({ about: pass.id, message: why });
       else {
@@ -420,7 +420,9 @@ function changeProgress(record, repo, name) {
   const bad = !full && checks.length >= CHECKS && checks.slice(-CHECKS).every((step) => step.important > 0) && missed(last).length === 0;
   const after = last?.ids.at(-1);
   const design = bad && !(record.redesigns ?? []).some((entry) => last.ids.includes(entry.after)) ? { after, message: `${CHECKS} looks in a row found that a fix was itself bad; ${record.bar.by === "auto" ? "choose a redesign, and log it in choices and redesigns" : "take a redesign to the owner, and log the answer in redesigns"}` } : null;
-  const unread = open === null && last !== undefined && toCheck(last).length > 0 ? `the last step found ${last.important} important defect${last.important === 1 ? "" : "s"}; the fixes are in, but no pass has read them` : null;
+  /** Whether a later pass over another slice, which holds the file, read it with the fixes in. */
+  const readElsewhere = (path) => !files.includes(path) && record.passes.slice(placeOf(after) + 1).some((pass) => pass.prior !== true && pass.read.includes(path) && last.found.every((finding) => !isCounted(record, finding) || isFixed(finding, pass.commit)));
+  const unread = open === null && last !== undefined && toCheck(last).some((path) => !readElsewhere(path)) ? `the last step found ${last.important} important defect${last.important === 1 ? "" : "s"}; the fixes are in, but no pass has read them` : null;
   return { confirmed, rounds: [], open, design, unread, uncounted: ignored };
 
   function stillOpen() {
@@ -431,7 +433,7 @@ function changeProgress(record, repo, name) {
     if (strange.length > 0) return { step: "fixes", level: last.level, files: extra(repo.head), message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
     const isStrange = strangeIn(record, repo, repo.head);
     const gone = [...readAt.keys()].filter((path) => !repo.files.includes(path) && !isExcluded(record, path) && isStrange(path, looked));
-    return gone.length === 0 ? null : { step: "fixes", level: last.level, files: ["what used the deleted files"], message: `no longer holds ${gone.join(", ")}, which no fix explains: look at what used it` };
+    return gone.length === 0 ? null : { step: "fixes", level: last.level, files: [...extra(repo.head), "what used the deleted files"], message: `no longer holds ${gone.join(", ")}, which no fix explains: look at what used it` };
   }
 }
 

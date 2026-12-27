@@ -304,3 +304,35 @@ test("a slice whose files are all gone asks for no review of nothing", () => {
   passes.push(at("P2", "fixes", "low", { commit: hash(2), read: ["b.ts"] }));
   assert.deepEqual(left([]), []);
 });
+
+test("more passes chosen before a step had read everything still give a full read", () => {
+  const passes = [at("P1", "review", "low"), at("P2", "review", "medium"), at("P3", "full", "medium", { read: ["a.ts"] }), at("P4", "full", "medium", { read: ["b.ts"] })];
+  const review = record({ passes, closings: [chosen("P3")] }, { max_passes: 9, gate: { command: "npm test", passed_at: hash(1) } });
+  const open = () => gaps(validate(review), view(1)).map((gap) => gap.step);
+  assert.deepEqual(open(), ["full"]);
+  passes.push(at("P5", "full", "medium"));
+  assert.deepEqual([open(), uncounted(review, view(1))], [[], []]);
+});
+
+test("more passes chosen while steps are left change nothing about a second look", () => {
+  const passes = [at("P1", "review", "low"), at("P2", "review", "low")];
+  assert.deepEqual(uncounted(validate(record({ passes, closings: [chosen("P1")] })), view(1)), []);
+});
+
+test("fixes of an emptied slice are read once the slice that holds them is", () => {
+  const passes = [at("P1", "review", "low", { read: ["a.ts"] })];
+  const slices = [{ name: "core", files: ["a.ts"] }, { name: "rest", files: ["b.ts"] }];
+  const repo = view(2, { 2: ["a.ts", "b.ts"] }, { files: ["b.ts"] });
+  const review = record({ passes, slices, findings: [defect("P1", 2)] });
+  const unread = () => gaps(validate(review), repo).filter((gap) => gap.about === "core" && gap.kind !== "record").map((gap) => gap.kind);
+  assert.deepEqual(unread(), ["unread"]);
+  passes.push(at("P2", "review", "low", { slice: "rest", commit: hash(2), read: ["b.ts"] }));
+  assert.deepEqual(unread(), []);
+});
+
+test("a look at what used a deleted file names the unread fixes too", () => {
+  const passes = [at("P1", "review", "low"), at("P2", "review", "medium"), at("P3", "full", "medium"), at("P4", "fixes", "high", { commit: hash(2), read: ["a.ts"] })];
+  const review = record({ passes, findings: [defect("P3", 2), defect("P4", 3, { origin: "fix" })] }, { max_passes: 9 });
+  const repo = view(4, { 2: ["a.ts"], 3: ["a.ts"], 4: ["b.ts"] }, { files: ["a.ts"] });
+  assert.deepEqual(gaps(validate(review), repo).find((gap) => gap.kind === "pass").files, ["a.ts", "what used the deleted files"]);
+});
