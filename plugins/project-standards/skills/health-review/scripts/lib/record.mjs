@@ -16,7 +16,7 @@ const CLOSINGS = ["go ahead", "more passes", "hold"];
 /** This many repeats in a row at one level put the design in question. */
 const REPEATS = 3;
 const READ_SHARE = 0.95;
-const FULL_HASH = /^[0-9a-f]{40,64}$/;
+export const FULL_HASH = /^[0-9a-f]{40,64}$/;
 
 /** The record, the log, or the repository cannot be used. */
 export class InputError extends Error {}
@@ -91,6 +91,13 @@ export function validate(record) {
     for (const path of listOf(slice.files, `the files of slice '${slice.name}'`)) if (!text(path)) throw new InputError(`the files of slice '${slice.name}' hold an empty path`);
   }
   for (const path of listOf(record.seams, "seams")) if (!text(path)) throw new InputError("seams holds an empty path");
+  for (const move of objectsOf(record.moved ?? [], "moved")) {
+    for (const name of listOf(move.lost, "lost in moved")) if (!FULL_HASH.test(name)) throw new InputError("lost in moved needs full hashes; only the moved command writes it");
+    for (const kind of ["same", "changed"]) {
+      const pairs = Object.entries(typeof move[kind] === "object" && move[kind] !== null ? move[kind] : { "": "" });
+      if (pairs.some((names) => !names.every((name) => FULL_HASH.test(name)))) throw new InputError("each entry in moved needs same and changed, with full hashes; only the moved command writes them");
+    }
+  }
   const passes = new Set();
   for (const pass of objectsOf(record.passes, "passes")) {
     if (!text(pass.id) || passes.has(pass.id)) throw new InputError(`pass id '${pass.id}' is empty or used twice`);
@@ -147,7 +154,9 @@ const isCounted = (record, finding) => isImportant(finding) && !(isChange(record
  * `contains(commit, older)`, whether a commit has another in its history,
  * `changedIn(commit)`, the files that a commit changed, and
  * `commitsTo(since, path)`, the commits after `since` that changed a file on this branch,
- * where a merge counts as one commit.
+ * where a merge counts as one commit, and, where the record has moves,
+ * `lostSince(commit, since, path)`, whether a commit lacks a change to a file that `since` had.
+ * After a rebase, `contains` and `commitsTo` know a commit under each name it has had.
  */
 export function gaps(record, repo) {
   const found = [];
@@ -197,7 +206,7 @@ export function gaps(record, repo) {
       const seen = record.passes.find((pass) => pass.id === finding.pass).commit;
       if (!text(finding.fixed_in)) add("fix", finding.id, "is to be fixed and is not");
       else if (vague("fix", finding.id, finding.fixed_in)) continue;
-      else if (!repo.contains(repo.head, finding.fixed_in)) add("fix", finding.id, `is fixed in ${finding.fixed_in}, which this branch does not contain`);
+      else if (!repo.contains(repo.head, finding.fixed_in)) add("fix", finding.id, `is fixed in ${finding.fixed_in}, which this branch does not contain; after a rebase, run moved`);
       else if (repo.contains(seen, finding.fixed_in)) add("fix", finding.id, `names ${finding.fixed_in} as its fix, but the pass that found it already had that commit`);
       else if (repo.changedIn(finding.fixed_in).length === 0) add("fix", finding.id, `names ${finding.fixed_in} as its fix, which changed no file`);
     }
@@ -331,6 +340,8 @@ function strangeIn(record, repo, head) {
     const same = repo.blob(since, path) === repo.blob(head, path);
     // Where the branch has lost that commit, the commits since do not show what was lost.
     if (!repo.contains(head, since)) return !same;
+    // Where it is the same, the commits since still have to be looked at: one may undo a fix.
+    if (!same && repo.lostSince?.(head, since, path)) return true;
     const commits = repo.commitsTo(since, path).filter((commit) => repo.contains(head, commit));
     if (same && !commits.some((commit) => fixes.has(commit))) return false;
     return commits.length === 0 || commits.some((commit) => !fixes.has(commit));

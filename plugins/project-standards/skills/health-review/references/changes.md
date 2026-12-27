@@ -30,17 +30,27 @@ end the review, not a pass that finds nothing. This file replaces step 2 of the 
 
 ## Phases
 
-Where the work is built in phases, give each phase its own record, and read everything
-once at the end:
+Where the work is built in phases, **each phase is one part of a stack**, as the `stacked-prs` skill builds it.
+Give each phase its own record, and read everything once at the end:
 
 ```bash
-node "$H" init <repo> --out <record> --base <where the phase began> --steps phase   # each phase: steps 1 and 2, at most 4 passes
-node "$H" init <repo> --out <record> --base <where the change began> --steps full   # after the last: steps 3 and 4, at most 2
+node "$H" init <repo> --out <record> --base <branch below> --steps phase            # each phase: steps 1 and 2, at most 4 passes
+node "$H" init <repo> --out <record> --base <default branch> --steps full           # after the last: steps 3 and 4, at most 2
 ```
 
 List in `unfinished` what later phases will add, and name it in the text of each pass. A
 finding about it is `rejected`, with that entry as the evidence. A phase that has settled
 goes to the owner to close. Go ahead then means: start the next phase.
+
+Name the branch below, and not its commit: a branch moves with the stack. A defect that belongs to an earlier
+phase is fixed in that phase's part, as [pull-requests.md](pull-requests.md) says. The files of such a fix join
+the scope, so add them to a slice.
+
+The branch below then holds the fix, so the diff from there does not show it. In the next `review` or `full` pass,
+name those files in a second range, with the commit that the last pass read: "and `<that commit>..HEAD` in
+`<those files>`". Then run `coverage` twice, the second time with `--since <that commit>`. A file goes into
+`passes[].read` only if one run names it under `read` and neither names it under `not_read`: each run compares
+other lines of it.
 
 ## The plan
 
@@ -70,7 +80,8 @@ For `fixes`, with the commit that the last pass read:
 Run `coverage` after each pass, on each slice that holds those files. It compares only the
 changed lines, so an older file with a small change stays in its slice: never exclude one to
 save reading. After a `fixes` pass, add `--since` with the commit that the last pass read.
-Never add it after another kind: it would leave out most of the change. The limit on the
+After another kind, use it only in the second run for a fix in an earlier phase, as above: alone, it would
+leave out most of the change. The limit on the
 size of a slice counts changed lines.
 
 ## Where each defect came from
