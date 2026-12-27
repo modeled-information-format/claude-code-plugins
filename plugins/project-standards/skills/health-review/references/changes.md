@@ -48,8 +48,9 @@ the scope, so add them to a slice.
 
 The branch below then holds the fix, so the diff from there does not show it. In the next `review` or `full` pass,
 name those files in a second range, with the commit that the last pass read: "and `<that commit>..HEAD` in
-`<those files>`". Then run `coverage` twice, the second time with `--since <that commit>`, and put the files that
-either run names as read in `passes[].read`.
+`<those files>`". Then run `coverage` twice, the second time with `--since <that commit>`. A file goes into
+`passes[].read` only if one run names it under `read` and neither names it under `not_read`: each run compares
+other lines of it.
 
 ## The plan
 

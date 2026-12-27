@@ -53,9 +53,10 @@ of the fixes are in what it reads.
 5. Make all fixes of a round first, then rebase once, and never while a pass runs. With fixes in several parts,
    check out the **lowest** of them for the rebase: it moves only the parts above the one that is checked out.
 
-Do not bring in the default branch during the review: `--no-trunk` prevents it. If the work needs it, do it before a
-round and not after the last one, with `gh stack rebase` and then `moved`. Never use `gh stack sync`, which also
-pushes. Each file in scope that it changes has to be read again, and a new one needs a slice.
+Do not bring in the default branch during the review: `--no-trunk` prevents it. If the work needs it, do it
+before a round and not after the last one, as `stacked-prs` says for a stack that is not published, and then run
+`moved`. Never use `gh stack sync`, which also pushes. Each file in scope that it changes has to be read again,
+and a new one needs a slice.
 
 Without `gh stack`, or where the project is not on GitHub, `stacked-prs` offers to install it, or delivers one
 part at a time. For that, keep one commit for each fix on one branch, and tell the owner in the plan that the
