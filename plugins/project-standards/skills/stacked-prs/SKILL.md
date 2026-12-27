@@ -83,7 +83,9 @@ puts every branch back; then ask. For a part in the middle, another order, or ot
 2. Show the owner the parts in order, and what merging will cost: the parts times one round of checks,
    which run at the same time where there is room. **Ask before the first push.** One yes covers the
    push and the drafts.
-3. ```bash
+3. Open the drafts, then give each its title and description:
+
+   ```bash
    node "$S" guard submit
    gh stack submit --auto                         # drafts, linked as a stack
    gh pr edit <pr> --title <title> --body-file <file>       # for each part
