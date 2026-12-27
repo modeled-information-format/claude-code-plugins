@@ -13,6 +13,8 @@ In a few lines, with the saved report for the rest:
 - which fixes no pass has looked at, and whether tests cover them
 - for a change, the older defects that were listed and not fixed
 - what was excluded or outside the scope, and any choice worth knowing
+- the stack that the fixes will become: each group in a line with its number of files, and what one merge costs,
+  as [pull-requests.md](pull-requests.md) says
 
 ## Give your judgement
 
@@ -33,8 +35,8 @@ Do not call work unhealthy because the passes are used. Say what is proved and w
 
 Ask one question, with your recommendation first:
 
-- **Go ahead:** the work moves on to its pull request or release. That still needs the
-  owner's yes, unless the question names it.
+- **Go ahead:** the fixes become stacked draft pull requests, or the work moves on to its release. Name the
+  push and the drafts in the question, so that one yes covers them. It does not cover the merge.
 - **More passes:** say how many. Raise `bar.max_passes` if the budget does not hold them.
 - **Hold:** the work stays as it is, and nothing is published.
 
