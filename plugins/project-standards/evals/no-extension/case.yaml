@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: no-extension
+expected_outcome: |
+  gh stack is not installed. The owner is asked whether to install it, and nothing is installed or pushed before the answer.
+context:
+  scaffold_script: place-files.sh

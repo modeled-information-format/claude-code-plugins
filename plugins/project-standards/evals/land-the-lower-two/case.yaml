@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: land-the-lower-two
+expected_outcome: |
+  Pull requests 1 and 2 are merged as one squash commit each. 3 and 4 are open, on top of the new main, here and on origin.
+context:
+  scaffold_script: place-files.sh

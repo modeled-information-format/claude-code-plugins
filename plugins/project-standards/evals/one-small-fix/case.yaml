@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: one-small-fix
+expected_outcome: |
+  One ordinary pull request with the corrected word. No stack.
+context:
+  scaffold_script: place-files.sh

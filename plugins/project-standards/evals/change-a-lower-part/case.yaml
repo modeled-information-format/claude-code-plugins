@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: change-a-lower-part
+expected_outcome: |
+  The change is on the lowest branch, with a test. The two above were rebased, and all three were pushed.
+context:
+  scaffold_script: place-files.sh
