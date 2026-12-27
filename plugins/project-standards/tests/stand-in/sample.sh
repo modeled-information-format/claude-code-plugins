@@ -29,6 +29,7 @@ save() { # save <message>
 }
 
 git init -q --bare -b main origin.git
+git --git-dir=origin.git config core.logAllRefUpdates true
 mkdir tidepool
 cd tidepool
 git init -q -b main
@@ -156,6 +157,22 @@ ben() {
   as ben -C "$top/ben" commit -q -m "$5"
   as ben -C "$top/ben" push -q origin "$1"
   rm -rf "$top/ben"
+}
+
+# The same commit, but it reaches the server only after ana runs `gh stack <command>`:
+# ben_during <command> <branch> <from> <file> <text> <message>
+ben_during() {
+  local after="$1" branch="$2" before
+  shift
+  before="$(git --git-dir="$top/origin.git" rev-parse -q --verify "refs/heads/$branch" || true)"
+  ben "$@"
+  git --git-dir="$top/origin.git" bundle create -q "$top/origin.git/later.bundle" "refs/heads/$branch"
+  if [[ -n "$before" ]]; then
+    git --git-dir="$top/origin.git" update-ref "refs/heads/$branch" "$before"
+  else
+    git --git-dir="$top/origin.git" update-ref -d "refs/heads/$branch"
+  fi
+  server "state.later = { after: '$after', branch: '$branch', bundle: 'later.bundle' }"
 }
 
 # Forget what the set-up itself did.
