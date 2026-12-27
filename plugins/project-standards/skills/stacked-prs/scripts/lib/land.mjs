@@ -1,6 +1,6 @@
 // Whether a stack may be merged, and whether a merge delivered all of it. It only reads.
 
-import { InputError } from "./tools.mjs";
+import { InputError, readStack, ToolError } from "./tools.mjs";
 
 const FIELDS = "number,title,state,isDraft,headRefName,headRefOid,baseRefName,reviewDecision,statusCheckRollup,mergeCommit,url";
 const KIND = { SUCCESS: "good", NEUTRAL: "good", SKIPPED: "skipped", PENDING: "running", EXPECTED: "running", QUEUED: "running", IN_PROGRESS: "running" };
@@ -28,6 +28,18 @@ function checksOf({ statusCheckRollup }) {
 /** The open pull request of this repository whose branch is `branch`, or undefined. */
 const openOn = (tools, branch) => tools.ghJson("pr", "list", "--head", branch, "--state", "open", "--json", "number,isCrossRepository").find((pr) => pr.isCrossRepository !== true);
 
+/** Whether a stack may stand on this branch. The trunk can have an open pull request too, such as main into production. */
+function isTrunk(tools, branch) {
+  if (tools.ghJson("repo", "view", "--json", "defaultBranchRef").defaultBranchRef?.name === branch) return true;
+  try {
+    return readStack(tools).trunk === branch;
+  } catch (error) {
+    // Pull requests can be checked from a folder that has no stack.
+    if (error instanceof InputError || error instanceof ToolError) return false;
+    throw error;
+  }
+}
+
 /** `numbers` are the pull requests to merge, lowest first. */
 export function land(tools, numbers) {
   const problems = [];
@@ -41,7 +53,7 @@ export function land(tools, numbers) {
     if (pr.isDraft) say("is a draft");
     if (index > 0 && pr.baseRefName !== parts[index - 1].pr.headRefName) say(`stands on '${pr.baseRefName}', not on '${parts[index - 1].pr.headRefName}': the order is wrong, or one is left out`);
     const under = index === 0 ? openOn(tools, pr.baseRefName) : undefined;
-    if (under !== undefined) say(`stands on '${pr.baseRefName}', which is #${under.number} and still open: the merge would take that one too, so name it here`);
+    if (under !== undefined && !isTrunk(tools, pr.baseRefName)) say(`stands on '${pr.baseRefName}', which is #${under.number} and still open: the merge would take that one too, so name it here`);
     if (["CHANGES_REQUESTED", "REVIEW_REQUIRED"].includes(pr.reviewDecision)) say(pr.reviewDecision === "CHANGES_REQUESTED" ? "has a review that asks for changes" : "still needs a review");
     const named = (state) => [...checks].filter(([, one]) => one === state).map(([name]) => name);
     if (named("failed").length > 0) say(`has failed checks: ${named("failed").join(", ")}`);
@@ -55,6 +67,15 @@ export function land(tools, numbers) {
   });
   if (every.size === 0) notes.push("no part has any check: say so before you ask for the merge");
   return { ready: problems.length === 0, parts: parts.map(({ pr, checks }) => ({ number: pr.number, title: pr.title, checks: checks.size })), problems, notes };
+}
+
+/**
+ * How the reviewed range arrived in `commit`: the "same", "near" where others changed the lines around it,
+ * or "changed". After a squash, one commit holds the part. After a rebase merge, all since the part below do.
+ */
+function arrival(tools, reviewed, starts, commit) {
+  const same = (around) => starts.some((start) => start !== null && tools.patchOf(...reviewed, around) === tools.patchOf(start, commit, around));
+  return same(3) ? "same" : same(0) ? "near" : "changed";
 }
 
 export function landed(tools, numbers, { base, remote }) {
@@ -83,8 +104,11 @@ export function landed(tools, numbers, { base, remote }) {
     const under = parts[parts.indexOf(pr) - 1]?.headRefOid ?? null;
     const from = tools.commitOf(pr.headRefOid) === null ? null : under === null || tools.commitOf(under) === null ? tools.git("merge-base", start, pr.headRefOid).trim() : under;
     if (from === null) notes.push(`#${pr.number}: its own commits are gone, so what arrived could not be compared`);
-    // After a squash, one commit holds the part. After a rebase merge, all since the part below do.
-    else if (![start, below].some((one) => one !== null && tools.patchOf(from, pr.headRefOid) === tools.patchOf(one, commit))) problems.push(`#${pr.number} did not arrive as it was reviewed: compare 'git diff ${from.slice(0, 9)} ${pr.headRefOid.slice(0, 9)}' with 'git diff ${start.slice(0, 9)} ${commit.slice(0, 9)}'`);
+    else {
+      const how = arrival(tools, [from, pr.headRefOid], [start, below], commit);
+      if (how === "near") notes.push(`#${pr.number}: the same lines arrived, but those around them differ, so look whether they are in the right place: git show ${commit.slice(0, 9)}`);
+      if (how === "changed") problems.push(`#${pr.number} did not arrive as it was reviewed: compare 'git diff ${from.slice(0, 9)} ${pr.headRefOid.slice(0, 9)}' with 'git diff ${start.slice(0, 9)} ${commit.slice(0, 9)}'`);
+    }
     const verified = tools.gh("api", `repos/{owner}/{repo}/commits/${commit}`, "--jq", ".commit.verification.verified");
     signed.push({ number: pr.number, commit, signed: verified.code === 0 ? verified.out.trim() === "true" : null });
     below = commit;

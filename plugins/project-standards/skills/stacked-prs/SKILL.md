@@ -112,10 +112,10 @@ folder is not yours. `gh stack rebase --no-trunk` leaves it alone.
    never tested. If the project's path filters explain it, tell the owner that. While the parts are still
    drafts, "is a draft" is the one reason you may pass over here; step 3 settles it.
 2. **Ask for the merge**, and name the parts. A yes to publish is no yes to merge.
-3. Mark the parts that will merge as ready, and run `land` again, because that can start new checks:
+3. Mark each part that will merge as ready: `gh pr ready <pr>`. That can start new checks, which take a moment
+   to appear, so look with `gh pr checks <pr>` until they do and have finished. Only then:
 
    ```bash
-   gh pr ready <pr>                               # for each part that will merge
    node "$S" land <pr>... && gh stack merge <pr of the highest part to merge> --yes --squash
    ```
 

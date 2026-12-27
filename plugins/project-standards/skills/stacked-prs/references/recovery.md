@@ -40,7 +40,7 @@ build it again. The branches and pull requests stay.
 3. Put the commits in the new order, from the bottom up. For each part that gets another one below it:
    `git rebase --onto <new branch below> <old commit of the branch below> <branch>`.
 4. `gh stack init --base <default branch> <branch> <branch>...`, lowest first, then `check`.
-5. If it was published: `guard submit`, then `gh stack submit --auto`.
+5. If it was published: `node "$S" guard submit && gh stack submit --auto`.
 
 Merged parts stay in the old stack on GitHub. That is right.
 
@@ -66,8 +66,8 @@ arrived, stop: do not merge, close, or push anything before the owner has seen w
 
 ## A part has no checks at all
 
-GitHub starts no checks for a pull request that conflicts, and it can fail to start them. Run `guard sync` and
-`gh stack sync`. If they still do not start, close the pull request and open it again.
+GitHub starts no checks for a pull request that conflicts, and it can fail to start them. Run
+`node "$S" guard sync && gh stack sync`. If they still do not start, close the pull request and open it again.
 
 ## Exit codes of gh stack
 

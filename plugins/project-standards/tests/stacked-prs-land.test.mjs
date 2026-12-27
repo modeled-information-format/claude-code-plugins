@@ -163,6 +163,21 @@ test("an open part below the ones that are named stops the merge, because it wou
   assert.equal(run(root, "land", "2", "3").code, 0);
 });
 
+test("an open pull request from the trunk itself does not stop the merge", (t) => {
+  const { root, server } = published(t);
+  const release = (branch) => server((state) => {
+    state.prs = state.prs.filter((pr) => pr.number !== 9);
+    state.prs.push({ ...state.prs[0], number: 9, headRefName: branch, baseRefName: "production" });
+    state.prs[0].baseRefName = branch;
+  });
+  release("main");
+  assert.equal(run(root, "land", "1").code, 0, "the default branch");
+  release("develop");
+  assert.match(run(root, "land", "1").json.problems[0], /stands on 'develop'/);
+  server((state) => (state.stack.trunk = "develop"));
+  assert.equal(run(root, "land", "1").code, 0, "the trunk of this stack");
+});
+
 test("a check that was skipped on one part and ran on another stops the merge", (t) => {
   const { root, server } = published(t);
   server((state) => (state.prs[1].checks.test = "SKIPPED"));
@@ -198,7 +213,9 @@ test("a part arrived although the trunk changed near it, between the parts, or g
   arrive(1);
   git(root, "cherry-pick", "one..two");
   arrive(2);
-  assert.deepEqual(run(root, "landed", "1", "2").json.problems, [], "a rebase merge of two commits");
+  const { json } = run(root, "landed", "1", "2");
+  assert.deepEqual([json.problems, json.commits.length], [[], 2], "a rebase merge of two commits");
+  assert.match(json.notes.join("\n"), /^#1: the same lines arrived, but those around them differ/);
   git(root, "reset", "-q", "--hard", "HEAD~2");
   commit(root, "other", "other\n", "fix: between the parts");
   git(root, "merge", "-q", "--squash", "two", "-X", "ours");
