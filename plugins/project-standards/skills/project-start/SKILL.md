@@ -96,6 +96,7 @@ an existing repository before the owner has seen the list.
 | One gate | `just check`, or `npm run check`, runs everything CI requires | `testing` |
 | Coverage | 90% in every language, enforced | `testing` |
 | Documentation | Diátaxis: `docs/{tutorials,how-to,reference,explanation}/`; the README opens with image, H1, and badges; pages change with the code | `documentation` |
+| Care of documents | Written, checked, and reviewed as MIF documents in ISO 24495-1:2023 plain language; scripts check facts before anyone reads; new work is followed to the pages it affects | `project-docs` |
 | Decisions | Structured MADR in `docs/adr/ADR-NNN-kebab-title.md`, full form, validated | `decision-records` |
 | Plans | Requirements in EARS form, design, then phased tasks with gates, in `docs/specs/<topic>/` or `docs/plans/<topic>/` | `planning` |
 | Command line | Verb subcommands, long flags, `--format pretty\|json`, published exit codes | `cli-design` |
@@ -107,7 +108,7 @@ an existing repository before the owner has seen the list.
 | Files and data | Atomic writes, same input gives same bytes, invented fixtures only, the data's creator decides on privacy | `data-handling` |
 | CI | Actions pinned to full commit SHAs, least privilege, scanners, secret scanning | `ci-security` |
 | Releases | A signed tag is the release: build, attest, verify, publish; provenance, SBOM, and each gate's verdict attested; changelog entry required; immutable | `releases` |
-| Git | Branch and pull request, Conventional Commits, signed, squash merge, no approval count | `git-workflow` |
+| Git | Branch and pull request, Conventional Commits, signed, squash merge (rebase for a stack), no approval count | `git-workflow` |
 | Finished product | Reviews that start at low effort and go up only while the findings call for it, up to an agreed bar, with proof of what was read; only the owner starts it, so suggest it | `health-review` |
 | Claude Code plugins | Skills, not commands; dependency-free Node scripts | `claude-plugins` |
 

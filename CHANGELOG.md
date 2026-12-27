@@ -9,6 +9,19 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Added
+
+- **[project-standards]** 0.6.0: the `project-docs` skill establishes, updates,
+  audits, improves, and cleans up a project's documentation. A script checks
+  links, paths, commands, MIF fields, and signs of hard text before anyone reads.
+  With `--base` it finds the documents that new work affects, also those that
+  the work did not touch. The Git history ranks the pages, so that those whose code
+  moved on are read first. Reviews rise from `low` to `high` only while the
+  findings call for it, and the owner closes them. It works in any assistant
+  that supports skills, and needs Git and Node 22 or later.
+- **[project-standards]** 0.6.0: the `documentation` skill shows the MIF fields
+  that each page under `docs/` starts with.
+
 ## [0.8.0] - 2026-12-27
 
 ### Added
