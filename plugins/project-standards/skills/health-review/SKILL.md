@@ -35,6 +35,7 @@ H="${CLAUDE_PLUGIN_ROOT}/skills/health-review/scripts/health.mjs"
 node "$H" init <repo> --out <record> [--path FOLDER]... [--base REF] [--stage STAGE] [--steps STEPS] [--older OLDER] [--passes N] [--behind-ok | --auto]
 node "$H" coverage <record> --repo <repo> --slice NAME --commit <commit> --log <log> [--log <log>]...
 node "$H" status <record> --repo <repo>
+node "$H" moved <record> --repo <repo>      # after each rebase; see step 4
 node "$H" report <record>
 ```
 
@@ -90,8 +91,8 @@ decides the next one:
 
 `xhigh` is the last level, so it repeats until it confirms no important defect. `max` and
 `ultra` are the owner's to start, and so is one more level after a part is healthy. Finish
-one part before the next, and take the seams last, as slice `(seams)`. The fixes become a stack of small
-pull requests that is merged once: read [references/pull-requests.md](references/pull-requests.md) before the plan.
+one part before the next, and take the seams last, as slice `(seams)`. Each cause that is fixed becomes one small
+pull request in a stack: read [references/pull-requests.md](references/pull-requests.md) before the plan.
 
 Run one pass at a time, with the slice's files or folder as the target:
 
@@ -108,9 +109,8 @@ file named in its completion notice, and those of any reviewers it started. Put 
 files it proves were read in the pass's `read` list, and review only the others again. If
 there is no log, say so.
 
-Record every pass, incomplete ones too, since each counts against the budget. Tell the
-owner in a line or two what it found and fixed, and how many passes are left; the list
-waits for the end. **A spent budget ends the passes, not the fixing**: fix everything
+Record every pass, incomplete ones too, since each counts against the budget. Tell the owner in a line or
+two what it found and fixed, and how many passes are left; the list waits for the end. **A spent budget ends the passes, not the fixing**: fix everything
 found, run the gate, then close.
 
 ## 3. Check every finding
@@ -139,8 +139,8 @@ hole, or publish something wrong. A rare case with limited harm is `minor`. Say 
    with their words and the date.
 3. Add a test that fails without the fix. For a kind of defect that recurs, add a lint
    rule, or a line in the repository's `REVIEW.md`, which `/code-review` reads.
-4. Run the gate. Commit each group by itself, by cause and never by round, and put the commit in
-   `fixed_in`. Do not rebase or squash while the review runs: the record names commits.
+4. Commit each fix in the part of the stack that holds its cause, by itself, and put the commit in `fixed_in`. After
+   a rebase, run `moved` before anything else. Never squash while the review runs. Then run the gate.
 5. Go back to step 2.
 
 After three rounds in a row at one level that each had to be repeated, look for the shared
@@ -156,4 +156,4 @@ above and confirmed no important defect, and that only recorded fixes came after
 Read [references/closing.md](references/closing.md). Save `report` as a file, share the
 facts, say what you judge best, and ask the owner once: go ahead, more passes, or hold.
 Record the answer in `closings`. Unless they chose more passes, the review is over. **If fixes go on to
-pull requests, deliver them as the stack, and check it first.**
+pull requests, publish the stack that holds them, and check it first.**

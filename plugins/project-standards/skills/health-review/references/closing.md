@@ -13,7 +13,7 @@ In a few lines, with the saved report for the rest:
 - which fixes no pass has looked at, and whether tests cover them
 - for a change, the older defects that were listed and not fixed
 - what was excluded or outside the scope, and any choice worth knowing
-- the stack that the fixes will become: each group in a line with its number of files, and what one merge costs,
+- the stack that holds the fixes: each group in a line with its number of files, and what one merge costs,
   as [pull-requests.md](pull-requests.md) says
 
 ## Give your judgement

@@ -1,10 +1,11 @@
 // The command line of the health review record: arguments, files, and Git.
 
 import { execFileSync } from "node:child_process";
-import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 import { STEPS } from "./change.mjs";
+import { namesFrom, pair, printOf } from "./moves.mjs";
 import { accepted, closing, coverageOf, gaps, hasOutput, InputError, isChange, isSettled, linesShared, linesShown, nextStep, passesUsed, report, SEAMS, uncounted, validate, within } from "./record.mjs";
 
 export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [--base REF]
@@ -13,14 +14,19 @@ export const HELP = `usage: health.mjs init REPO --out RECORD [--path PATH]... [
        health.mjs coverage RECORD --repo REPO --slice NAME --log LOG [--log LOG]...
                        [--commit COMMIT] [--since COMMIT]
        health.mjs status RECORD --repo REPO
+       health.mjs moved RECORD --repo REPO
        health.mjs report RECORD
 
-Keep the record of a health review. Only init writes, and only a new record.
+Keep the record of a health review. Only init and moved write: init a new
+record, and moved the names of commits.
 
   init       write a record that lists the files in scope, all still unsorted
   coverage   say which files of a slice a review pass was shown in full
   status     list what is missing before the subject is healthy, the next step,
              and whether the review may stop here
+  moved      run after each rebase of the branch: match the commits that the
+             record names with those that took their place, and keep the old
+             ones. A commit whose change is no longer the same counts as unread
   report     print every finding in full, as Markdown
 
   --commit COMMIT   the commit that the pass read, for coverage (default: the
@@ -42,12 +48,12 @@ Keep the record of a health review. Only init writes, and only a new record.
   --auto            the owner started this review to run without questions;
                     needs --passes, and --stage without --base
   --behind-ok       let init record a repository that is behind its remote
-  --format FORMAT   pretty or json, for coverage and status (default: pretty on
-                    a terminal, else json)
+  --format FORMAT   pretty or json, for coverage, status, and moved
+                    (default: pretty on a terminal, else json)
   --help            show this text
 
-Exit codes: 0 done or healthy, 1 not healthy or not all read, 2 usage, 3
-refused, 4 a file or the repository cannot be read, 70 internal.
+Exit codes: 0 done or healthy, 1 not healthy, not all read, or a commit did
+not stay the same, 2 usage, 3 refused, 4 a file or the repository cannot be read, 70 internal.
 `;
 
 class UsageError extends Error {}
@@ -57,9 +63,10 @@ const FLAGS = {
   init: ["out", "path", "base", "stage", "steps", "older", "passes", "behind-ok", "auto"],
   coverage: ["repo", "slice", "log", "commit", "since", "format"],
   status: ["repo", "format"],
+  moved: ["repo", "format"],
   report: [],
 };
-const NEEDS = { init: ["out"], coverage: ["repo", "slice", "log"], status: ["repo"], report: [] };
+const NEEDS = { init: ["out"], coverage: ["repo", "slice", "log"], status: ["repo"], moved: ["repo"], report: [] };
 const MANY = ["path", "log"];
 const SWITCHES = ["behind-ok", "auto"];
 
@@ -116,7 +123,7 @@ const ELSEWHERE = ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE
 /** How many bytes of files are read from Git at a time. */
 const BATCH = 32 * 1024 * 1024;
 
-function openGit(root) {
+function openGit(root, moved = []) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !ELSEWHERE.includes(name)));
   const start = (args, more) => {
     try {
@@ -155,7 +162,12 @@ function openGit(root) {
   const head = commitOf("HEAD");
   if (head === "") throw new InputError(`'${root}' has no commits`);
   const remotes = () => attempt("", "remote").split("\n").filter((name) => name !== "");
-  const contains = once((commit, older) => commitOf(commit) !== "" && commitOf(older) !== "" && attempt(null, "merge-base", "--is-ancestor", commitOf(older), commitOf(commit)) !== null);
+  const holds = once((commit, older) => commitOf(commit) !== "" && commitOf(older) !== "" && attempt(null, "merge-base", "--is-ancestor", commitOf(older), commitOf(commit)) !== null);
+  const names = namesFrom(moved);
+  /** Whether a commit has another in its history, under any name that it has had since. */
+  const contains = once((commit, older) => names.successors(older).some((name) => holds(commit, name)));
+  /** One name for all those of the same change. */
+  const nameOf = (commit) => names.aliases(commit).filter((name) => commitOf(name) !== "").sort()[0] ?? commit;
   /**
    * Where a commit left its base, or nothing where the base already has it. The local copy
    * of a branch may be older than the remote's, which was merged in, so the later point of
@@ -163,9 +175,12 @@ function openGit(root) {
    */
   const leftAt = once((base, commit) => {
     const name = /^refs\/heads\/(.+)$/.exec(base)?.[1];
+    // A base that is a commit of a lower part moves with that part.
+    const own = names.successors(base).find((one) => holds(commit, one)) ?? base;
     const copies = name === undefined ? [] : remotes().map((remote) => `refs/remotes/${remote}/${name}`).filter((ref) => commitOf(ref) !== "");
-    return [base, ...copies].filter((ref) => !contains(ref, commit)).map((ref) => attempt("", "merge-base", commitOf(ref), commitOf(commit)).trim()).filter((point) => point !== "").reduce((best, point) => (best === "" || contains(point, best) ? point : best), "");
+    return [own, ...copies].filter((ref) => !holds(ref, commit)).map((ref) => attempt("", "merge-base", commitOf(ref), commitOf(commit)).trim()).filter((point) => point !== "").reduce((best, point) => (best === "" || holds(point, best) ? point : best), "");
   });
+  const linesOf = (listed) => listed.split("\n").filter((line) => line !== "");
   const split = (listed) => listed.split("\0").filter((path) => path !== "");
   /** Everything a commit holds, by path. One command lists it all, however many files there are. */
   const treeAt = once((commit) => {
@@ -201,7 +216,7 @@ function openGit(root) {
     let files = [...treeAt(head)].filter(([, entry]) => entry.plain).map(([path]) => path);
     if (base !== null) {
       if (commitOf(base) === "") throw new InputError(`the base '${base}' is not a commit in this repository`);
-      if (contains(base, head)) throw new InputError(`the base '${base}' already has everything on this branch, so there is no changeset; if it was merged, set base to the commit where the branch began`);
+      if (holds(base, head)) throw new InputError(`the base '${base}' already has everything on this branch, so there is no changeset; if it was merged, set base to the commit where the branch began`);
       const point = leftAt(base, head);
       if (point === "") throw new InputError(`the base '${base}' shares no history with the current commit; name another, or fetch the full history`);
       const changed = new Set(split(git("diff", "--name-only", "--no-renames", "-z", point, "HEAD")));
@@ -245,13 +260,31 @@ function openGit(root) {
     const byPath = new Map();
     const from = commitOf(since);
     if (from === "") return byPath;
-    const commits = git("rev-list", "--first-parent", `${from}..${head}`).split("\n").filter((commit) => commit !== "");
+    const commits = linesOf(git("rev-list", "--first-parent", `${from}..${head}`)).filter((commit) => !names.aliases(commit).some((name) => holds(from, name)));
     if (commits.length === 0) return byPath;
     for (const [commit, paths] of changes(commits)) {
-      for (const path of paths) byPath.has(path) ? byPath.get(path).push(commit) : byPath.set(path, [commit]);
+      for (const path of paths) byPath.has(path) ? byPath.get(path).push(nameOf(commit)) : byPath.set(path, [nameOf(commit)]);
     }
     return byPath;
   });
+  /** The files whose changes a commit had in its history, and another one lacks. */
+  const lostIn = once((commit, since) => {
+    const commits = linesOf(git("rev-list", commitOf(since), `^${commitOf(commit)}`)).filter((one) => !contains(commit, one));
+    return new Set(commits.length === 0 ? [] : [...changes(commits).values()].flat());
+  });
+  /** What each of these commits changed, and who wrote it when, to know it again under another name. */
+  const described = (commits) => {
+    if (commits.length === 0) return [];
+    const input = commits.map((commit) => `${commit}\n`).join("");
+    const patches = new Map(commits.map((commit) => [commit, []]));
+    let current;
+    for (const line of start(["diff-tree", "--stdin", "--root", "-r", "-p", "--binary", "--full-index", "--no-renames", "--no-ext-diff", "--no-textconv", "--no-color", "--unified=3"], { input, encoding: "latin1" }).split("\n")) {
+      if (patches.has(line)) current = patches.get(line);
+      else current?.push(line);
+    }
+    const origins = new Map(split(start(["log", "--stdin", "--no-walk=unsorted", "-z", "--format=%H%n%an%n%ae%n%at%n%B"], { input, encoding: "utf8" })).map((entry) => [entry.slice(0, entry.indexOf("\n")), entry.slice(entry.indexOf("\n") + 1).trim()]));
+    return commits.map((id) => ({ id, print: patches.get(id).join("").trim() === "" ? null : printOf(patches.get(id).join("\n").trimEnd()), origin: origins.get(id) }));
+  };
   const view = {
     head,
     commitOf,
@@ -325,6 +358,18 @@ function openGit(root) {
     changedIn: (commit) => changes([commitOf(commit)]).get(commitOf(commit)) ?? [],
     commitsTo: (since, path) => changedBy(since).get(path) ?? [],
     contains,
+    isIn: holds,
+    nameOf,
+    lostSince: (commit, since, path) => moved.length > 0 && lostIn(commit, since).has(path),
+    /** Whether a rebase has stopped half way, so that the branch is not what it will be. */
+    rebasing: () => ["rebase-merge", "rebase-apply"].some((name) => existsSync(resolve(root, git("rev-parse", "--git-path", name).trim()))),
+    /** Which commits took the place of those in the history of `old`, a commit that HEAD does not hold. */
+    follow(old) {
+      const list = (from, not) => described(linesOf(git("rev-list", "--reverse", "--topo-order", from, `^${not}`)));
+      return pair(list(old, head), list(head, old));
+    },
+    subjectOf: (commit) => git("log", "-1", "--format=%h %s", commit).trim(),
+    keep: (commit, name) => git("update-ref", `refs/health-review/${name}/${commit}`, commit),
   };
   return view;
 }
@@ -420,7 +465,7 @@ function coverage(options, io) {
   for (const { path } of texts) if (!logs.some((entry) => entry.path === path)) io.stderr.write(`Warning: '${path}' holds no tool output, so it proves nothing\n`);
   const shownBy = (counts) => new Set(logs.flatMap(({ log }) => [...linesShown(log, counts)]));
   const shown = shownBy();
-  const at = options.commit === undefined ? null : openGit(options.repo);
+  const at = options.commit === undefined ? null : scoped(openGit(options.repo, record.moved), record);
   if (at !== null && at.commitOf(options.commit) === "") throw new InputError(`'${options.commit}' is not a commit in '${options.repo}'`);
   // As in status: a file that a later fix created or first changed was not there for the pass to read.
   const there = at === null ? slice.files : slice.files.filter((path) => at.wasInScope(options.commit, path, record.base));
@@ -475,7 +520,8 @@ function changedLines(options, record, at, paths) {
 
 function status(options, io) {
   const record = readRecord(options.target);
-  const repo = openGit(options.repo);
+  const repo = scoped(openGit(options.repo, record.moved), record);
+  for (const finding of record.findings) if (repo.known(finding.fixed_in ?? "")) finding.fixed_in = repo.nameOf(finding.fixed_in);
   const view = { ...repo, files: repo.scope(record.paths, record.base), wasInScope: (commit, path) => repo.wasInScope(commit, path, record.base) };
   const missing = gaps(record, view);
   const step = nextStep(record, view);
@@ -496,6 +542,60 @@ function status(options, io) {
   return missing.length === 0 || closed?.decision === "go ahead" ? 0 : 1;
 }
 
+/**
+ * In a stack, a fix can go into a part below the change under review. The files that it
+ * changed then belong to the review, as they do when the fix is made on the branch itself.
+ */
+function scoped(repo, record) {
+  if (!isChange(record)) return repo;
+  const point = repo.leftAt(record.base, repo.head);
+  const below = new Map();
+  for (const { check, decision, fixed_in: fix } of record.findings) {
+    if (check !== "confirmed" || decision !== "fix" || !repo.known(fix ?? "") || !repo.contains(point, fix)) continue;
+    for (const path of repo.changedIn(fix)) below.set(path, [...(below.get(path) ?? []), fix]);
+  }
+  if (below.size === 0) return repo;
+  return {
+    ...repo,
+    scope: (paths, base) => [...new Set([...repo.scope(paths, base), ...repo.scope([...below.keys()], null).filter((path) => below.has(path))])],
+    wasInScope: (commit, path, base) => repo.wasInScope(commit, path, base) || (below.get(path) ?? []).some((fix) => repo.contains(commit, fix) && repo.wasInScope(commit, path, null)),
+  };
+}
+
+/** Follow the commits that the record names to where a rebase put them. */
+function moved(options, io) {
+  const record = readRecord(options.target);
+  const repo = openGit(options.repo, record.moved);
+  if (repo.rebasing()) throw new RefusedError("a rebase has stopped half way; finish it with gh stack rebase --continue, or undo it with --abort");
+  if (!repo.clean) throw new RefusedError("there are uncommitted changes; commit them first, so that the branch is what the next pass will read");
+  const named = [...record.passes.map((pass) => pass.commit), ...record.findings.map((finding) => finding.fixed_in), ...(/^[0-9a-f]{40,64}$/.test(record.base ?? "") ? [record.base] : [])];
+  const old = [...new Set(named)].filter((commit) => repo.known(commit ?? "") && !namesFrom(record.moved).aliases(commit).some((name) => repo.isIn(repo.head, name)));
+  const move = { same: {}, changed: {} };
+  const lost = new Set();
+  const place = basename(options.target).replace(/\.json$/, "").replace(/[^A-Za-z0-9-]+/g, "-");
+  for (const commit of old) {
+    const found = repo.follow(commit);
+    Object.assign(move.same, found.same);
+    Object.assign(move.changed, found.changed);
+    for (const one of found.lost) lost.add(one);
+    repo.keep(commit, place);
+  }
+  if (Object.keys({ ...move.same, ...move.changed }).length > 0) {
+    record.moved = [...(record.moved ?? []), move];
+    for (const finding of record.findings) finding.fixed_in = move.same[finding.fixed_in] ?? finding.fixed_in;
+    writeFileSync(`${options.target}.new`, `${JSON.stringify(record, null, 2)}\n`);
+    renameSync(`${options.target}.new`, options.target);
+  }
+  const describe = ([from, to]) => ({ was: repo.subjectOf(from), is: repo.subjectOf(to) });
+  const view = { same: Object.keys(move.same).length, changed: Object.entries(move.changed).map(describe), lost: [...lost].map(repo.subjectOf) };
+  print(options, io, view, () => [
+    `${view.same} commit${view.same === 1 ? "" : "s"} moved with the same change`,
+    ...view.changed.map(({ was, is }) => `changed on the way, so to be read again: ${was}, now ${is}`),
+    ...view.lost.map((commit) => `no longer on this branch: ${commit}`),
+  ]);
+  return view.changed.length + view.lost.length === 0 ? 0 : 1;
+}
+
 function print(options, io, data, pretty) {
   const machine = options.format === "json" || (options.format === undefined && !io.stdout.isTTY);
   io.stdout.write(machine ? `${JSON.stringify(data, null, 2)}\n` : `${pretty().join("\n")}\n`);
@@ -503,7 +603,7 @@ function print(options, io, data, pretty) {
 
 const PROBLEMS = [
   [UsageError, "usage", "The command line is not valid", 400, 2, "run with --help to see the commands"],
-  [RefusedError, "refused", "The record was not written", 409, 3, "do what the message says, then run init again"],
+  [RefusedError, "refused", "The record was not written", 409, 3, "do what the message says, then run the command again"],
   [InputError, "input-unreadable", "An input cannot be used", 422, 4, "correct what the message names"],
 ];
 
@@ -528,7 +628,7 @@ export function main(args, io) {
     const options = parse(args);
     if (options.command === "help") io.stdout.write(HELP);
     else if (options.command === "report") io.stdout.write(report(readRecord(options.target)));
-    else return { init, coverage, status }[options.command](options, io);
+    else return { init, coverage, status, moved }[options.command](options, io);
     return 0;
   } catch (error) {
     const details = problem(error);

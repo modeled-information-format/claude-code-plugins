@@ -30,17 +30,21 @@ end the review, not a pass that finds nothing. This file replaces step 2 of the 
 
 ## Phases
 
-Where the work is built in phases, give each phase its own record, and read everything
-once at the end:
+Where the work is built in phases, **each phase is one part of a stack**, as the `stacked-prs` skill builds it.
+Give each phase its own record, and read everything once at the end:
 
 ```bash
-node "$H" init <repo> --out <record> --base <where the phase began> --steps phase   # each phase: steps 1 and 2, at most 4 passes
-node "$H" init <repo> --out <record> --base <where the change began> --steps full   # after the last: steps 3 and 4, at most 2
+node "$H" init <repo> --out <record> --base <branch below> --steps phase            # each phase: steps 1 and 2, at most 4 passes
+node "$H" init <repo> --out <record> --base <default branch> --steps full           # after the last: steps 3 and 4, at most 2
 ```
 
 List in `unfinished` what later phases will add, and name it in the text of each pass. A
 finding about it is `rejected`, with that entry as the evidence. A phase that has settled
 goes to the owner to close. Go ahead then means: start the next phase.
+
+Name the branch below, and not its commit: a branch moves with the stack. A defect that belongs to an earlier
+phase is fixed in that phase's part, as [pull-requests.md](pull-requests.md) says. The files of such a fix join
+the scope, so add them to a slice.
 
 ## The plan
 

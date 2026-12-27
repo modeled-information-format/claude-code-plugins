@@ -54,6 +54,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
 | `bar.gate.passed_at` | The commit at which the gate last passed |
 | `bar.gate.none` | `true` where the project has no gate, which ends the review before its first pass. Leave it out otherwise |
+| `moved[]` | Only `moved` writes it, after a rebase: which commits took the place of others, as `same`, with the same change, or `changed`. A pass keeps the commit that it read; `fixed_in` changes to the new name |
 | `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |
 | `fixed_in` | The one commit that holds the whole fix. If more turns out to be needed later, the fix had a defect: record that as a finding of its own, under the last pass in the list, so that no pass before it is judged by a defect nobody knew of |
 | `excluded[].path` | A file, or a folder ending in `/` |
@@ -94,7 +95,8 @@ Its `read` list
 holds the files that were read for it, also where the slice itself has no file left: run
 `coverage` on each slice that holds such files, and take those that it lists as read. A
 pass that read nothing is no such look. A commit that undoes a recorded fix counts as such
-a commit too, and so does a merge that changed a file in scope.
+a commit too, and so does a merge that changed a file in scope. After a rebase and `moved`, a commit with the same
+change is the same commit; one whose change became another, or that is gone, counts as such a commit.
 
 **A pass that was not the next step does not count**, and `status` lists it with the reason.
 The reasons are a skipped level, an earlier defect that was still unfixed, a round that had
@@ -147,6 +149,8 @@ pause, and `later` marks what waits until then. A phase of a change is `settled`
 and 1 when one was not. With `--since`, it leaves the files under `not_changed` out of that,
 and exits 1 when nothing is left: none of those files was read. It lists the others under `not_there`: check those for typing
 mistakes. The rest are errors.
+`moved` exits 0 when each commit has the same change as before, and 1 when it names one that `changed` or was `lost`.
+Nothing is wrong with the record then: run `status`, which says what has to be read again.
 
 ### usage
 
@@ -154,7 +158,7 @@ Exit 2. The command line is not valid. Run it with `--help`.
 
 ### refused
 
-Exit 3. `init` never overwrites a record: resume that one, or name another file. It
+Exit 3. `moved` refuses while a rebase is not finished or work is not committed. `init` never overwrites a record: resume that one, or name another file. It
 also refuses a checkout that is not a linked worktree: add one with `git worktree
 add`. It refuses a record inside the worktree, unless Git ignores it. And it refuses a
 repository that is behind its remote's default branch, as last fetched. Ask the owner to
