@@ -171,24 +171,34 @@ function openGit(root, moved = []) {
   const nameOf = (commit) => names.aliases(commit).filter((name) => commitOf(name) !== "").sort()[0] ?? commit;
   /**
    * Where a commit and a branch part. For a commit from before a rebase, Git finds a point that
-   * lies too far back, so the last of its commits that the branch holds under a newer name counts.
+   * lies too far back. So this follows the old line from there, for as long as the branch holds
+   * its commits under a newer name. A commit that only HEAD holds ends it: it belongs to the
+   * change. Nobody can tell where one belonged that is gone, so then the point that Git finds
+   * is given as well.
    */
-  const pointOf = (ref, commit) => {
+  const pointsOf = once((ref, commit) => {
     const point = attempt("", "merge-base", commitOf(ref), commitOf(commit)).trim();
-    if (moved.length === 0 || point === "") return point;
-    return linesOf(git("rev-list", "--first-parent", commitOf(commit), `^${point}`)).find((one) => contains(ref, one)) ?? point;
-  };
+    if (moved.length === 0 || point === "") return [point];
+    let [last, isGone, isDoubtful] = [point, false, false];
+    for (const one of linesOf(git("rev-list", "--first-parent", "--reverse", commitOf(commit), `^${point}`))) {
+      if (contains(ref, one)) [last, isDoubtful] = [one, isGone];
+      else if (contains(head, one)) break;
+      else isGone = true;
+    }
+    return isDoubtful ? [last, point] : [last];
+  });
   /**
    * Where a commit left its base, or nothing where the base already has it. The local copy
    * of a branch may be older than the remote's, which was merged in, so the later point of
    * the two counts. A copy that the branch was merged into shows no point any more.
    */
-  const leftAt = once((base, commit) => {
+  const leftAt = (base, commit) => leavings(base, commit)[0] ?? "";
+  const leavings = once((base, commit) => {
     const name = /^refs\/heads\/(.+)$/.exec(base)?.[1];
     // A base that is a commit of a lower part moves with that part.
     const own = names.successors(base).find((one) => holds(commit, one)) ?? base;
     const copies = name === undefined ? [] : remotes().map((remote) => `refs/remotes/${remote}/${name}`).filter((ref) => commitOf(ref) !== "");
-    return [own, ...copies].filter((ref) => !holds(ref, commit)).map((ref) => pointOf(ref, commit)).filter((point) => point !== "").reduce((best, point) => (best === "" || holds(point, best) ? point : best), "");
+    return [own, ...copies].filter((ref) => !holds(ref, commit)).map((ref) => pointsOf(ref, commit)).filter(([point]) => point !== "").reduce((best, points) => (best.length === 0 || holds(points[0], best[0]) ? points : best), []);
   });
   const linesOf = (listed) => listed.split("\n").filter((line) => line !== "");
   const split = (listed) => listed.split("\0").filter((path) => path !== "");
@@ -353,8 +363,8 @@ function openGit(root, moved = []) {
     wasInScope: (commit, path, base) => {
       const same = view.blob(commit, path) === view.blob(head, path);
       if (!(same ? treeAt(commit).get(path)?.plain : textIn(commit).has(path))) return false;
-      const point = base === null ? "" : leftAt(base, commit);
-      return point === "" || view.blob(commit, path) !== view.blob(point, path);
+      const points = base === null ? [] : leavings(base, commit);
+      return points.length === 0 || points.some((point) => view.blob(commit, path) !== view.blob(point, path));
     },
     leftAt,
     /** The lines that a file gained between two commits, or null where it did not change. */

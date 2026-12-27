@@ -339,7 +339,9 @@ function strangeIn(record, repo, head) {
   return (path, since) => {
     const same = repo.blob(since, path) === repo.blob(head, path);
     // Where the branch has lost that commit, the commits since do not show what was lost.
-    if (!repo.contains(head, since) || repo.lostSince?.(head, since, path)) return !same;
+    if (!repo.contains(head, since)) return !same;
+    // Where it is the same, the commits since still have to be looked at: one may undo a fix.
+    if (!same && repo.lostSince?.(head, since, path)) return true;
     const commits = repo.commitsTo(since, path).filter((commit) => repo.contains(head, commit));
     if (same && !commits.some((commit) => fixes.has(commit))) return false;
     return commits.length === 0 || commits.some((commit) => !fixes.has(commit));

@@ -356,3 +356,39 @@ test("a record that cannot be written stays as it is", (t) => {
   assert.match(error.detail, /cannot write .*; it is as it was/);
   assert.equal(readFileSync(path, "utf8"), before);
 });
+
+test("a pass over a part still had to read its other commits, after the top one went into the part below", (t) => {
+  const { commit, git, read, moved, status, save } = review(t, { base: "refs/heads/two", bar: { steps: "phase", older: "all" } });
+  save((record) => {
+    record.paths = [];
+    record.slices[0].files = ["three.js", "extra.js"];
+  });
+  commit("extra.js", "extra\n");
+  const low = commit("low.js", "belongs below\n");
+  read("P1", "low", ["extra.js"], { kind: "review" });
+  assert.match(about(status()), /was not read in full at low: three\.js/);
+  git("switch", "-q", "two");
+  git("cherry-pick", low);
+  git("rebase", "-q", "--onto", "two", "two~1", "three");
+  assert.equal(moved().code, 0);
+  assert.match(about(status()), /was not read in full at low: three\.js/);
+});
+
+test("a commit that undoes a fix is found, although another commit changed on the way", (t) => {
+  const { commit, git, root, read, found, moved, status } = review(t);
+  commit("two.js", lines(), "long");
+  writeFileSync(join(root, "one.js"), "// one, by both\n");
+  commit("two.js", lines([2, "early"]), "both");
+  read("P1", "low");
+  read("P2", "medium");
+  const [old, date] = [git("rev-parse", "three"), git("log", "-1", "--format=%aI")];
+  git("reset", "-q", "--hard", `${old}~1`);
+  writeFileSync(join(root, "one.js"), "// one, settled otherwise\n");
+  writeFileSync(join(root, "two.js"), lines([2, "early"]));
+  git("add", "-A");
+  git("commit", "-qm", "both", "--date", date);
+  assert.equal(moved().json.changed.length, 1);
+  found("F1", "P2", "two.js", commit("two.js", lines([2, "early"], [17, "fixed"]), "fix"), { severity: "minor" });
+  commit("two.js", lines([2, "early"]), "undo it");
+  assert.match(about(status()), /no fix explains: .*two\.js/);
+});
