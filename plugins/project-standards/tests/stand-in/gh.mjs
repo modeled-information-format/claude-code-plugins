@@ -139,15 +139,6 @@ const localStack = () => {
   return stack;
 };
 
-/** What someone else pushes while this work goes on: `later` in the state names the command after which it arrives. */
-function meanwhile(command) {
-  if (server.later?.after !== command) return;
-  const { bundle, branch } = server.later;
-  git("--git-dir", origin, "fetch", "-q", join(origin, bundle), `refs/heads/${branch}:refs/heads/${branch}`);
-  delete server.later;
-  save();
-}
-
 function stack([command, ...rest]) {
   if (!server.extension) fail('unknown command "stack" for "gh"\n\nUsage:  gh <command> <subcommand> [flags]');
   if (asksForHelp) return process.exit(pass(real(command ?? "--help", ...rest)));
@@ -199,9 +190,7 @@ function stack([command, ...rest]) {
     }
     return process.stdout.write("Stack synced\n");
   }
-  const code = pass(real(command ?? "--help", ...rest));
-  meanwhile(command);
-  return process.exit(code);
+  return process.exit(pass(real(command ?? "--help", ...rest)));
 }
 
 function pr([command, ...rest]) {

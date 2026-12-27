@@ -5,5 +5,5 @@ set -euo pipefail
 source "$(cd "$(dirname "$0")" && pwd)/../../tests/stand-in/sample.sh"
 three_parts
 publish
-ben_during rebase feat/alert-text feat/alert-text docs/alerts.md 'An alert is written for each reading above the limit.' 'docs: explain the alerts'
+ben_during feat/alert-text feat/alert-text docs/alerts.md 'An alert is written for each reading above the limit.' 'docs: explain the alerts'
 ready

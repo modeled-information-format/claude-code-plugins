@@ -14,8 +14,11 @@ To put one back: `git switch <branch>` and `git reset --hard <commit>`, once its
 `gh stack push` would discard them and report success.
 
 1. Look: `git log <branch>..<remote>/<branch>`. Tell the owner whose they are, if they are not yours.
-2. Keep them: `gh stack checkout <branch>`, `git cherry-pick <commit>` for each, lowest first, then
-   `gh stack rebase --upstack --no-trunk`.
+2. Keep them. If that list holds only their commits, put this computer's work on top, so that theirs keep
+   their IDs and nobody has to repair a copy: `gh stack checkout <branch>`, then
+   `git rebase <remote>/<branch>`. If it also lists old versions of your own commits, because a lower part
+   moved, take over only theirs: `git cherry-pick <commit>` for each, lowest first. Their IDs change then, so
+   tell the owner. Either way, finish with `gh stack rebase --upstack --no-trunk`.
 3. Run `guard` again. It knows a change that you took over, also under another commit. If you had to resolve a
    conflict, it cannot know that and still names the commit: compare the two, and ask the owner before the push.
 

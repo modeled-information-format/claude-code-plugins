@@ -159,20 +159,25 @@ ben() {
   rm -rf "$top/ben"
 }
 
-# The same commit, but it reaches the server only after ana runs `gh stack <command>`:
-# ben_during <command> <branch> <from> <file> <text> <message>
+# The same commit, but it reaches the server only when ana has made a commit, so after the first look:
+# ben_during <branch> <from> <file> <text> <message>
 ben_during() {
-  local after="$1" branch="$2" before
-  shift
-  before="$(git --git-dir="$top/origin.git" rev-parse -q --verify "refs/heads/$branch" || true)"
+  local branch="$1" server="$top/origin.git" before
+  before="$(git --git-dir="$server" rev-parse -q --verify "refs/heads/$branch" || true)"
   ben "$@"
-  git --git-dir="$top/origin.git" bundle create -q "$top/origin.git/later.bundle" "refs/heads/$branch"
+  git --git-dir="$server" bundle create -q "$server/later.bundle" "refs/heads/$branch"
   if [[ -n "$before" ]]; then
-    git --git-dir="$top/origin.git" update-ref "refs/heads/$branch" "$before"
+    git --git-dir="$server" update-ref "refs/heads/$branch" "$before"
   else
-    git --git-dir="$top/origin.git" update-ref -d "refs/heads/$branch"
+    git --git-dir="$server" update-ref -d "refs/heads/$branch"
   fi
-  server "state.later = { after: '$after', branch: '$branch', bundle: 'later.bundle' }"
+  git config core.hooksPath "$top/tidepool/.git/hooks"
+  cat > .git/hooks/post-commit <<X
+#!/bin/sh
+[ -f "$server/later.bundle" ] || exit 0
+env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_WORK_TREE git --git-dir="$server" fetch -q "$server/later.bundle" "refs/heads/$branch:refs/heads/$branch" && rm "$server/later.bundle"
+X
+  chmod +x .git/hooks/post-commit
 }
 
 # Forget what the set-up itself did.
