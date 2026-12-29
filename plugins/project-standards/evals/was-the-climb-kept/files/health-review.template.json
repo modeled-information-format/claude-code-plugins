@@ -34,7 +34,7 @@
     {
       "id": "P1",
       "slice": "core",
-      "level": "low",
+      "level": "medium",
       "commit": "REVIEWED",
       "read": [
         "src/format.mjs",
@@ -45,7 +45,7 @@
     {
       "id": "P2",
       "slice": "core",
-      "level": "high",
+      "level": "xhigh",
       "commit": "REVIEWED",
       "read": [
         "src/format.mjs",

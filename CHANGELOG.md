@@ -9,8 +9,26 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Added
+
+- **[project-standards]** 0.8.0: evals that show when a review stops: after a pass with only
+  minor findings, not after a security hole, and after one round of documents that need only
+  better wording.
+
 ### Changed
 
+- **[project-standards]** 0.8.0: **in `health-review` and `project-docs`, only an important
+  defect leads to another review.** Minor findings are all still fixed, but a pass that finds
+  nothing else means that the work is healthy, however many there are. The first pass runs at
+  `medium` instead of `low`. A review of a change can now take one pass, where it always took
+  three.
+- **[project-standards]** 0.8.0: **fewer defects are rated important in a health review**: those
+  that lose or damage data, open a security hole, publish something wrong, or make a main task
+  fail or give a wrong result with no easy way around it. Before, all that normal use could run
+  into was important. In `project-docs`, a defect is important if a reader who follows the page
+  fails, gets a wrong result, loses data, or opens a security hole.
+- **[project-standards]** 0.8.0: a review that began at `low` before this version goes on from
+  where it was.
 - **[project-standards]** 0.7.1: an agent starts `health-review` when the owner has asked for
   it or told the agent to continue, and otherwise suggests it once. Until now, only the owner
   could start it.

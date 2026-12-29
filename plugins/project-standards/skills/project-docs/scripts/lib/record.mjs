@@ -8,6 +8,8 @@ export class RefusedError extends Error {}
 
 /** From the lightest look to the deepest. Each level includes the ones before it. */
 export const LEVELS = ["low", "medium", "high"];
+/** The level of the first round. A lower one finds too little for a clean round to show health. */
+const START = "medium";
 export const ROUNDS = { change: 3, project: 5 };
 /** This many important defects in one round mean that the same level is read again. */
 export const MANY = 3;
@@ -111,7 +113,7 @@ export function nextStep(record, now) {
   if (open.length > 0) return step("fix", `fix these findings, run scan until nothing required is left, then settle them: ${open.map((finding) => finding.id).join(", ")}`);
   if (now.required > 0) return step("scan", `correct what the scan calls required (${now.required}) before anyone reads: a script has already decided these`);
   if (now.scope.length === 0) return ready("no document is left in scope; say so, and ask the owner to close", { empty: true });
-  if (last === undefined) return read("low", now.scope, 1, now.scope);
+  if (last === undefined) return read(START, now.scope, 1, now.scope);
 
   const missing = last.asked.filter((path) => now.scope.includes(path) && !last.read.has(path));
   if (missing.length > 0) return read(last.level, missing, last.number, last.asked);
@@ -119,6 +121,7 @@ export function nextStep(record, now) {
   const changed = unread(record, now);
   const asking = record.closings.findLast((entry) => ["go ahead", "more rounds"].includes(entry.decision));
   const more = asking?.after === record.passes.length && asking.decision === "more rounds";
+  // Records from before 0.8.0 began at low, where a clean round is not enough.
   const settled = last.important === 0 && last.level !== "low";
   const healthy = settled && changed.length === 0;
   if (healthy && !more) return ready("the documents are healthy: share the report and ask the owner to close the review", { healthy });

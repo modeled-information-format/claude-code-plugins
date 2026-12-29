@@ -1,6 +1,6 @@
 ---
 name: project-docs
-description: Establish, update, audit, improve, and clean up a project's documentation, with scripts that check facts first and judgment second. Pages are MIF documents (Diátaxis tutorials, how-to guides, reference, and explanation, decision records, runbooks, specifications, and more) in ISO 24495-1:2023 plain language. Reviews rise from low to high only while the findings call for it, and the owner closes them. Use when the user wants documentation written, set up, checked, reviewed, fixed, reorganized, or converted to MIF, asks whether the docs are still true or what a branch, feature, or release means for them, or finishes work that changes what a page describes. Not for reviewing code, and not for one wording question.
+description: Establish, update, audit, improve, and clean up a project's documentation, with scripts that check facts first and judgment second. Pages are MIF documents (Diátaxis tutorials, how-to guides, reference, and explanation, decision records, runbooks, specifications, and more) in ISO 24495-1:2023 plain language. A review repeats only while it finds important defects, and the owner closes it. Use when the user wants documentation written, set up, checked, reviewed, fixed, reorganized, or converted to MIF, asks whether the docs are still true or what a branch, feature, or release means for them, or finishes work that changes what a page describes. Not for reviewing code, and not for one wording question.
 argument-hint: "[establish|update|audit|fix|improve|clean|review|resume <record>] [<folder>] [--base <branch or commit>]"
 compatibility: Needs Git and Node 22 or later. Works better with mif-cli or the mif-mcp server, and runs without them. For any assistant that can read files and run commands.
 ---
@@ -107,14 +107,13 @@ its reviews, or else beside the repository. Give the owner its full path, and of
 ## 5. Review and fix
 
 Read [references/review.md](references/review.md) first. A review repeats one round: a separate
-reader reads, and you check each finding, fix, and scan. What the round found decides the next one:
+reader reads, and you check each finding, fix, and scan. The first is at `medium`. What a round found decides the next one:
 
 | The round confirmed | Next |
 |---|---|
 | Three or more important defects | The same level again |
 | One or two important defects | One level up |
-| None, at `low` | `medium`, once |
-| None, at `medium` or `high` | **Healthy. The owner closes it** |
+| None, however many minor ones | **Healthy. Fix them, and the owner closes it** |
 
 ```bash
 node "$D" init <repo> --out <record> --readers <file> [--base REF] [--path PATH] [--rounds N]

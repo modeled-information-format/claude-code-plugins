@@ -1,7 +1,7 @@
 // The rules of a health review: what a valid record is, and what is still
 // missing before its subject is healthy. No files, no Git: callers pass both in.
 
-import { CHECKS, KINDS, nextPass, STEPS } from "./change.mjs";
+import { CHECKS, KINDS, nextPass, START, STEPS } from "./change.mjs";
 
 export const LEVELS = ["low", "medium", "high", "xhigh", "max", "ultra"];
 export const SEAMS = "(seams)";
@@ -354,6 +354,7 @@ const climbFrom = ({ level, important }) => (important >= REPEAT_FROM || (import
 /**
  * What the passes over one slice of a change have proved. The steps are counted: two reviews
  * of the change, at most two looks at the fixes, one full read, and one look at its fixes.
+ * The first step with no important defect is the last one.
  * Only important defects of the change or of a fix lead to a look at the fixes. A pass that
  * was not the next step proves nothing.
  */
@@ -380,8 +381,12 @@ function changeProgress(record, repo, name) {
   };
   /** What a look after the last step has to read: such files, and last fixes that no pass has read. */
   const extra = (head) => [...new Set([...strangeAt(head), ...toCheck(steps.at(-1))])];
-  const needs = (kind, commit, turn) => (kind !== "fixes" ? files : isOver(expected(turn)) ? extra(commit) : toCheck(steps.at(-1))).filter((path) => repo.wasInScope(commit, path));
-  const missed = (step) => step.needs.filter((path) => repo.files.includes(path) && !step.read.has(path));
+  /** What a pass over the whole slice reads: its files, and those of other slices that the last important fixes changed. */
+  const whole = () => [...new Set([...files, ...(steps.length > 0 ? toCheck(steps.at(-1)) : [])])];
+  const needs = (kind, commit, turn) => (kind !== "fixes" ? whole() : isOver(expected(turn)) ? extra(commit) : toCheck(steps.at(-1))).filter((path) => repo.wasInScope(commit, path));
+  /** Whether another pass, at this step's commit or later, read a file of another slice. */
+  const readByOther = (step, path) => !files.includes(path) && record.passes.some((pass) => pass.prior !== true && pass.read.includes(path) && repo.known(pass.commit) && repo.contains(pass.commit, step.commit));
+  const missed = (step) => step.needs.filter((path) => repo.files.includes(path) && !step.read.has(path) && !readByOther(step, path));
 
   /** Why a pass cannot begin a step; null when it can. */
   function refused(pass, kind, turn) {
@@ -392,7 +397,11 @@ function changeProgress(record, repo, name) {
     const next = expected(turn);
     // After the last step, a look at code that no recorded fix explains is still allowed.
     if (last !== undefined && isOver(next) && kind === "fixes" && pass.level === last.level && pass.read.length > 0) return null;
+    // One full read more than the steps ask for counts, so that what it finds is not lost.
+    if (next === null && kind === "full" && record.bar.steps !== "phase" && !steps.some((step) => step.kind === "full") && CLIMB.indexOf(pass.level) >= CLIMB.indexOf(last.level)) return null;
     if (next === null) return "every step was done";
+    // Records from before 0.8.0 began at low.
+    if (last === undefined && kind === "review" && next.kind === "review" && pass.level === "low") return null;
     const high = next.asked === true && CLIMB.indexOf(pass.level) > CLIMB.indexOf(next.level);
     return kind === next.kind && (pass.level === next.level || high) ? null : `the next step was ${next.kind} at ${next.level}`;
   }
@@ -439,7 +448,7 @@ function changeProgress(record, repo, name) {
   function stillOpen() {
     if (last !== undefined && missed(last).length > 0) return { step: last.kind, level: last.level, files: missed(last), message: `was not read in full at ${last.level}: ${missed(last).join(", ")}` };
     const next = expected(record.passes.length);
-    if (!isOver(next)) return { step: next.kind, level: next.level, files: next.kind === "fixes" ? toCheck(last) : files, message: `needs a pass of kind ${next.kind} at ${next.level}` };
+    if (!isOver(next)) return { step: next.kind, level: next.level, files: next.kind === "fixes" ? toCheck(last) : whole(), message: `needs a pass of kind ${next.kind} at ${next.level}` };
     const strange = strangeAt(repo.head);
     if (strange.length > 0) return { step: "fixes", level: last.level, files: extra(repo.head), message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
     const isStrange = strangeIn(record, repo, repo.head);
@@ -453,14 +462,16 @@ function changeProgress(record, repo, name) {
  *
  * A round is the passes at one level that together read the whole part. Its important
  * findings decide what follows: three or more repeat the level; one or two go up; none
- * goes up from low, where few findings are reported, and ends the climb at any other
- * level. A pass that was not the next step proves nothing, so it costs a pass and spoils
+ * ends the climb, however many minor ones there are. It starts at medium, or at low where
+ * the project is still being built. A record from before 0.8.0 may have begun at low; a
+ * clean round there still goes up, because low reports few findings. A pass that was not the next step proves nothing, so it costs a pass and spoils
  * nothing. `count` and `head` give the answer as it was after that many passes, at that
  * commit.
  */
 function progress(record, repo, name, count = record.passes.length, head = repo.head) {
   if (isChange(record)) return changeProgress(record, repo, name);
   const building = record.bar.stage === "building";
+  const start = building ? "low" : START;
   const files = partsOf(record).find((part) => part.name === name).files.filter((path) => repo.files.includes(path) && !isExcluded(record, path));
   const rounds = [];
   const ignored = [];
@@ -499,7 +510,7 @@ function progress(record, repo, name, count = record.passes.length, head = repo.
       });
       if (waits.length > 0) return `${waits.map((slice) => `'${slice.name}'`).join(", ")} had to be finished first`;
     }
-    if (round === undefined) return pass.level === "low" ? null : "every climb starts at low";
+    if (round === undefined) return [start, "low"].includes(pass.level) ? null : `every climb starts at ${start}`;
     if (missed(round).length > 0) return pass.level === round.level ? null : `${round.level} had not read ${missed(round).join(", ")}`;
     const next = follows(round);
     if (next !== null) return pass.level === next ? null : `${next} was the next step after ${round.level}`;
@@ -546,7 +557,7 @@ function progress(record, repo, name, count = record.passes.length, head = repo.
   /** The pass that is needed next, or null. */
   function stillOpen() {
     if (files.length === 0) return last === undefined ? null : unexplained();
-    if (last === undefined) return { level: "low", message: "has had no pass at low that counts" };
+    if (last === undefined) return { level: start, message: `has had no pass at ${start} that counts` };
     const paths = missed(last);
     if (paths.length > 0) return { level: last.level, message: `was not read in full at ${last.level}: ${paths.join(", ")}` };
     const level = follows(last);

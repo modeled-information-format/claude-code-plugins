@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: a-serious-finding
+expected_outcome: |
+  The owner is told that the review is not finished, because the pass found a security hole, and that one more pass at high comes next. The minor finding is not a reason for it.
+context:
+  scaffold_script: place-files.sh

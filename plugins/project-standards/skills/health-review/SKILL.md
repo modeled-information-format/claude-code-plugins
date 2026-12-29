@@ -1,18 +1,18 @@
 ---
 name: health-review
-description: Bring a codebase or a change to an agreed health bar with runs of the built-in code-review skill that start at low effort, fix what they find, and raise the effort only while the findings call for it, with slices, coverage proof, checked findings, and a written stopping rule. A review of a change, such as a feature or one phase of it, takes a counted number of steps, so that it always ends. Use when the owner wants a change, a phase, or the whole product reviewed and fixed, wants the design of a project still being built checked early, wants to resume such a review, or asks whether one is finished. Start it only when the owner has asked for it or told you to continue; otherwise suggest it once. Not for one ordinary pull request; use code-review for that.
+description: Bring a codebase or a change to an agreed health bar with runs of the built-in code-review skill that fix all they find and repeat only while important defects turn up, with slices, coverage proof, checked findings, and a written stopping rule. A review of a change, such as a feature or one phase of it, takes a counted number of steps, so that it always ends. Use when the owner wants a change, a phase, or the whole product reviewed and fixed, wants the design of a project still being built checked early, wants to resume such a review, or asks whether one is finished. Start it only when the owner has asked for it or told you to continue; otherwise suggest it once. Not for one ordinary pull request; use code-review for that.
 argument-hint: "<repository, folder, or commit range> [--stage finished|building] [--steps all|phase|full] [--older important|all|list] [--passes N] [--auto] | resume <record> [--passes N] [--auto] | status <record>"
 ---
 
 # Health review
 
-**Start at low effort, fix everything it finds, and raise the effort only while the
-findings call for it, until the work is healthy or the owner closes the review.** For a
+**Review once at medium effort and fix everything it finds. Review again only if it found
+an important defect. Work with only minor findings is healthy.** For a
 change, such as a feature or a phase of one, read [references/changes.md](references/changes.md)
 first: it takes at most six passes for each slice, and replaces step 2. The owner's rules:
 
-- **The findings decide the effort.** Every part starts at `low`, and what a round
-  confirms decides whether it repeats, goes up, or stops. No level is skipped on the way.
+- **Only important defects lead to another review.** Every part starts at `medium`. A round
+  that confirms none is the last one, however many minor ones it found.
 - **Every confirmed defect is fixed, whatever its severity**, which sets only the order of
   work. "Good enough" is no reason. In a change, `--older` says which older ones may wait.
 - **Every review is closed by the owner.** Run `status` before you end any turn. While
@@ -21,8 +21,8 @@ first: it takes at most six passes for each slice, and replaces step 2. The owne
 
 Start it when the owner has asked for it or told you to continue. Otherwise, suggest it
 once, as it can use much of their plan. With `resume`, run `status` and
-go on; the record's `subject` names its worktree's folder. With `status`, run it, report, and
-change nothing. `--passes N` sets the budget, used passes included; an N not above those means N more. With `--auto`, read [references/auto.md](references/auto.md) first.
+go on; the record's `subject` names its worktree's folder. With `status`, run it, report all
+that is open and each file that changed since a pass read it, and change nothing. `--passes N` sets the budget, used passes included; an N not above those means N more. With `--auto`, read [references/auto.md](references/auto.md) first.
 
 ## The record
 
@@ -73,9 +73,9 @@ looks for weak design, and pauses once `low` settles.
    commands, messages, and the callers of each.
 7. Set `max_passes`, unless the owner gave it: four for each part, seams included. It is
    a limit, not a target. For fewer passes, take fewer slices.
-8. **Stop.** Show the owner the slices, exclusions, gate, rounds, budget, and cost to merge, and say when
-   they will be asked to close it, as in step 5. If any of it departs from what they asked
-   for, say so in the first line. Start no review until they agree.
+8. **Stop.** Show the owner the slices, exclusions, gate, budget, and cost to merge. Say how the rounds go, as in
+   step 2: the first level, what repeats or raises it, and that a round with only minor defects ends the review. Say when
+   they will be asked to close it. Say in the first line where it departs from what they asked. Start no review until they agree.
 
 ## 2. Climb, part by part
 
@@ -86,8 +86,7 @@ decides the next one:
 |---|---|
 | Three or more important defects | The same level again |
 | One or two important defects | One level up |
-| No important defect, at `low` | `medium`, once, because `low` reports little |
-| No important defect, at `medium` or above | **The part is healthy. Stop** |
+| No important defect, however many minor ones | **The part is healthy. Fix them, and stop** |
 
 `xhigh` is the last level, so it repeats until it confirms no important defect. `max` and
 `ultra` are the owner's to start, and so is one more level after a part is healthy. Finish
@@ -121,10 +120,11 @@ that never does it. Run a small reproduction where you can. Mark it `confirmed` 
 `rejected`, with the evidence; "minor" or "unlikely" does not reject a real defect.
 Merge duplicates.
 
-Then set the severity yourself, since it decides how far the review goes. `important`
-means that normal use could run into it, or that it could lose data, open a security
-hole, or publish something wrong. A rare case with limited harm is `minor`. Say why in
-`evidence`. Never lower one to end a review sooner.
+Then set the severity yourself, since it decides how far the review goes. It is `important` only if one
+of these is true, and `evidence` says which: it loses or damages data, it opens a security hole, it
+publishes something wrong, or it makes a main task fail or give a wrong result with no easy way around
+it. Everything else is `minor`, also where normal use meets it: wording, display, a rare case, a missing
+test, untidy code. Never lower one to end a review sooner, or raise one to extend it.
 
 ## 4. Fix all of it
 

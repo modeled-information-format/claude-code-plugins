@@ -68,29 +68,48 @@ test("a review of a change ends within its steps, whatever each pass finds", () 
       const counts = Array.from({ length: limit }, (_, n) => [0, 1, 4][Math.floor(mix / 3 ** n) % 3]);
       const { trail } = play(counts, { steps, max_passes: 50 });
       assert.ok(trail.length <= limit, `${steps} ${counts}: ${trail.join(", ")}`);
-      if (steps !== "phase") assert.equal(trail.filter((pass) => pass.startsWith("full")).length, 1, trail.join(", "));
+      // The first pass without an important defect is the last one, and none ends the review before that.
+      const clean = counts.indexOf(0);
+      if (clean >= 0 && clean < trail.length) assert.equal(trail.length, clean + 1, `${steps} ${counts}: ${trail.join(", ")}`);
     }
   }
 });
 
 test("the effort climbs with the findings, and a bad fix keeps its level", () => {
-  assert.deepEqual(play([]).trail, ["review low", "review medium", "full medium"]);
-  assert.deepEqual(play([1, 1, 0, 1]).trail, ["review low", "review medium", "fixes high", "full high", "fixes xhigh"]);
-  assert.deepEqual(play([4, 4, 4, 0]).trail, ["review low", "review low", "fixes low", "fixes low", "full medium"]);
-  assert.deepEqual(play([0, 1, 1, 0]).trail, ["review low", "review medium", "fixes high", "fixes high", "full high"]);
-  assert.deepEqual(play([1, 0], { steps: "phase" }).trail, ["review low", "review medium"]);
+  assert.deepEqual(play([]).trail, ["review medium"]);
+  assert.deepEqual(play([1, 1, 0]).trail, ["review medium", "review high", "fixes xhigh"]);
+  assert.deepEqual(play([4, 4, 4, 4, 4]).trail, ["review medium", "review medium", "fixes medium", "fixes medium", "full medium", "fixes medium"]);
+  assert.deepEqual(play([1, 1, 1, 1, 0]).trail, ["review medium", "review high", "fixes xhigh", "fixes xhigh", "full xhigh"]);
+  assert.deepEqual(play([1, 0], { steps: "phase" }).trail, ["review medium", "review high"]);
   assert.deepEqual(play([4], { steps: "full" }).trail, ["full medium", "fixes medium"]);
 });
 
-test("minor and older defects are fixed, and never add a pass", () => {
-  const clean = ["review low", "review medium", "full medium"];
-  assert.deepEqual(play([9, 9, 9], {}, { severity: "minor" }).trail, clean);
-  assert.deepEqual(play([9, 9, 9], {}, { origin: "older" }).trail, clean);
-  assert.match(play([9, 9, 9], {}, { severity: "minor" }).step.next, /it is healthy/);
+test("minor and older defects are fixed, and lead to no other pass", () => {
+  for (const steps of ["all", "phase", "full"]) {
+    const { length } = play([25], { steps }, { severity: "minor" }).trail;
+    assert.equal(length, 1, steps);
+  }
+  assert.equal(play([25], {}, { origin: "older" }).trail.length, 1);
+  assert.match(play([25], {}, { severity: "minor" }).step.next, /it is healthy/);
+  const { review, repo } = play([25], {}, { severity: "minor" });
+  review.findings[0].fixed_in = null;
+  assert.match(nextStep(review, repo).next, /^fix P1-1 now/, "each one still has to be fixed");
+});
+
+test("a record from before 0.8.0 that began at low goes on, and what an extra full read finds counts", () => {
+  const pass = (id, kind, level, commit = 1) => ({ id, slice: "core", kind, level, commit: hash(commit), read: ["a.ts", "b.ts"] });
+  const bar = { gate: { command: "npm test", passed_at: hash(2) } };
+  const low = record({ passes: [pass("P1", "review", "low")] }, bar);
+  assert.deepEqual(uncounted(validate(low), view(2)), []);
+  assert.match(nextStep(low, view(2)).next, /review the change in 'core' at medium/);
+  const found = { id: "F1", pass: "P3", file: "a.ts", severity: "important", origin: "change", summary: "Wrong.", check: "confirmed", evidence: "Ran it.", decision: "fix", fixed_in: hash(2) };
+  const old = record({ passes: [pass("P1", "review", "low"), pass("P2", "review", "medium"), pass("P3", "full", "medium")], findings: [found] }, bar);
+  assert.deepEqual(uncounted(validate(old), view(2, { 2: ["a.ts"] })), []);
+  assert.match(nextStep(old, view(2, { 2: ["a.ts"] })).next, /check only the fixes in 'core' at high/);
 });
 
 test("last fixes that no pass has read are said, and the owner is asked", () => {
-  const { step, review, repo } = play([0, 0, 1, 1]);
+  const { step, review, repo } = play([1, 1, 1, 1, 1, 1]);
   assert.match(step.next, /no pass has read the last fixes in core/);
   assert.equal(step.may_stop, true);
   assert.match(gaps(review, repo).find((gap) => gap.kind === "unread").message, /found 1 important defect;/);
@@ -114,10 +133,10 @@ test("a phase settles without a full read, and says that one follows", () => {
 });
 
 test("the owner can choose more passes after the last step, at a higher level too", () => {
-  const { review, repo } = play([0, 0, 0]);
-  review.closings.push({ after: "P3", commit: repo.head, on: "2026-01-16", decision: "more passes", words: "One more." });
+  const { review, repo } = play([0]);
+  review.closings.push({ after: "P1", commit: repo.head, on: "2026-01-16", decision: "more passes", words: "One more." });
   assert.match(nextStep(review, repo).next, /once more in 'core' at medium/);
-  review.passes.push({ id: "P4", slice: "core", kind: "full", level: "high", commit: repo.head, read: ["a.ts", "b.ts"] });
+  review.passes.push({ id: "P2", slice: "core", kind: "full", level: "high", commit: repo.head, read: ["a.ts", "b.ts"] });
   assert.deepEqual(uncounted(review, repo), []);
   assert.match(nextStep(review, repo).next, /healthy/);
 });
@@ -125,12 +144,13 @@ test("the owner can choose more passes after the last step, at a higher level to
 test("a pass that was not the next step does not count", () => {
   const pass = (id, kind, level, more = {}) => ({ id, slice: "core", kind, level, commit: hash(1), read: ["a.ts", "b.ts"], ...more });
   const why = (passes, more = {}) => uncounted(validate(record({ passes, ...more })), view(3)).map(({ message }) => message);
-  assert.deepEqual(why([pass("P1", "review", "medium")]), ["the next step was review at low"]);
+  assert.deepEqual(why([pass("P1", "review", "high")]), ["the next step was review at medium"]);
   assert.deepEqual(why([pass("P1", "review", "low", { read: ["a.ts"] }), pass("P2", "review", "medium")]), ["the pass before it had not read b.ts"]);
   assert.deepEqual(why([pass("P1", "review", "low", { read: ["a.ts"] }), pass("P2", "review", "low", { commit: hash(2), read: ["b.ts"] }), pass("P3", "review", "medium", { commit: hash(2) })]), []);
   assert.deepEqual(why([pass("P1", "review", "low"), pass("P2", "review", "medium"), pass("P3", "full", "medium"), pass("P4", "full", "high")]), ["every step was done"]);
   assert.deepEqual(why([pass("P1", "review", "low", { commit: hash(9) })]), ["its commit is no longer in this repository"]);
   assert.deepEqual(why([pass("P1", "review", "low", { slice: "(seams)" })]), ["a review of a change has no pass over the points where slices meet"]);
+  assert.deepEqual(why([pass("P1", "review", "medium"), pass("P2", "review", "medium", { commit: hash(2) })]), ["every step was done"], "no second review after a clean one");
   const finding = { id: "F1", pass: "P1", file: "a.ts", severity: "minor", origin: "change", summary: "Wrong.", check: "confirmed", evidence: "Ran it.", decision: "fix", fixed_in: hash(3) };
   assert.deepEqual(why([pass("P1", "review", "low"), pass("P2", "review", "medium", { commit: hash(2) })], { findings: [finding] }), ["F1 had to be fixed first"]);
   assert.match(gaps(record({ passes: [pass("P1", "review", "low", { read: ["a.ts"] })] }), view(1)).find((gap) => gap.kind === "pass").message, /was not read in full at low: b\.ts/);
@@ -141,7 +161,7 @@ test("code that no recorded fix explains needs a look, and one look settles it",
   const later = view(2, { 2: ["b.ts"] });
   review.bar.gate.passed_at = later.head;
   assert.match(nextStep(review, later).next, /check only the fixes in 'core' at medium.*has to read b\.ts/);
-  review.passes.push({ id: "P4", slice: "core", kind: "fixes", level: "medium", commit: later.head, read: ["b.ts"] });
+  review.passes.push({ id: "P2", slice: "core", kind: "fixes", level: "medium", commit: later.head, read: ["b.ts"] });
   assert.match(nextStep(review, later).next, /healthy/);
   const gone = view(3, { 3: ["b.ts"] }, { files: ["a.ts"] });
   assert.match(gaps(review, gone).find((gap) => gap.kind === "pass").message, /no longer holds b\.ts/);
@@ -149,11 +169,25 @@ test("code that no recorded fix explains needs a look, and one look settles it",
 
 test("the full read waits for every slice", () => {
   const pass = (id, slice, kind, level, path) => ({ id, slice, kind, level, commit: hash(1), read: [path] });
-  const passes = [pass("P1", "a", "review", "low", "a.ts"), pass("P2", "a", "review", "medium", "a.ts")];
-  const review = record({ passes, slices: [{ name: "a", files: ["a.ts"] }, { name: "b", files: ["b.ts"] }] }, { max_passes: 12, gate: { command: "npm test", passed_at: hash(1) } });
-  assert.match(nextStep(validate(review), view(1)).next, /review the change in 'b' at low/);
-  review.passes.push(pass("P3", "b", "review", "low", "b.ts"), pass("P4", "b", "review", "medium", "b.ts"));
-  assert.match(nextStep(review, view(1)).next, /once more in 'a' at medium/);
+  // Two reviews of 'a' found important defects, and their fixes changed no file that is still there to check.
+  const passes = [pass("P1", "a", "review", "medium", "a.ts"), { ...pass("P2", "a", "review", "high", "a.ts"), commit: hash(2) }];
+  const findings = passes.map(({ id }, n) => ({ id: `F${n}`, pass: id, file: "gone.ts", severity: "important", origin: "change", summary: "Wrong.", check: "confirmed", evidence: "Ran it.", decision: "fix", fixed_in: hash(n + 2) }));
+  const repo = view(3, { 2: ["gone.ts"], 3: ["gone.ts"] });
+  const review = record({ passes, findings, slices: [{ name: "a", files: ["a.ts"] }, { name: "b", files: ["b.ts"] }] }, { max_passes: 12, gate: { command: "npm test", passed_at: hash(3) } });
+  assert.match(nextStep(validate(review), repo).next, /review the change in 'b' at medium/);
+  review.passes.push({ ...pass("P3", "b", "review", "medium", "b.ts"), commit: hash(3) });
+  assert.match(nextStep(review, repo).next, /once more in 'a' at xhigh/);
+});
+
+test("an important fix that changes a finished slice is read by the next pass", () => {
+  const pass = (id, slice, level, commit, read) => ({ id, slice, kind: "review", level, commit: hash(commit), read });
+  const finding = { id: "F1", pass: "P2", file: "b.ts", severity: "important", origin: "change", summary: "Wrong.", check: "confirmed", evidence: "Ran it.", decision: "fix", fixed_in: hash(2) };
+  const repo = view(2, { 2: ["a.ts", "b.ts"] });
+  const review = (...more) => validate(record({ passes: [pass("P1", "a", "medium", 1, ["a.ts"]), pass("P2", "b", "medium", 1, ["b.ts"]), ...more], findings: [finding], slices: [{ name: "a", files: ["a.ts"] }, { name: "b", files: ["b.ts"] }] }, { max_passes: 12, gate: { command: "npm test", passed_at: hash(2) } }));
+  assert.match(nextStep(review(), repo).next, /in 'b' at high.*has to read b\.ts, a\.ts$/);
+  assert.match(nextStep(review(pass("P3", "b", "high", 2, ["b.ts"])), repo).next, /in 'b' at high.*has to read a\.ts$/);
+  assert.match(nextStep(review(pass("P3", "b", "high", 2, ["a.ts", "b.ts"])), repo).next, /healthy/);
+  assert.match(nextStep(review(pass("P3", "b", "high", 2, ["b.ts"]), pass("P4", "b", "high", 2, ["a.ts"])), repo).next, /healthy/);
 });
 
 test("only an older defect can be left on the list, and the owner's flag says which", () => {

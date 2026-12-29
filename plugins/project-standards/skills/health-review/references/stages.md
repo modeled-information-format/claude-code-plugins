@@ -10,7 +10,7 @@ levels checked. So the same rules serve another purpose there.
 | Look for shared causes | After three repeats of one level | After every round |
 | Preferred fix | The smallest safe change | The design, where one cause explains several defects |
 | Unfinished parts | None | Listed, and not reported as defects |
-| Levels | `low`, then as high as the findings call for | `low` until it settles, then a pause |
+| Levels | `medium`, then higher only while important defects turn up | `low` until it settles, then a pause |
 | Result | Healthy | Settled: sound enough to build on |
 
 Every confirmed defect is still fixed, and no level is skipped: the higher ones wait.
@@ -31,5 +31,5 @@ Every confirmed defect is still fixed, and no level is skipped: the higher ones 
    changed since it was read, other than in a commit named in `fixed_in`, needs another
    look at `low` first.
 
-When the project is finished, start a new record at `low`, with its own budget: the code
+When the project is finished, start a new record, which begins at `medium`, with its own budget: the code
 has changed, so the old passes no longer show that it was read.
