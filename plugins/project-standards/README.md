@@ -30,8 +30,8 @@ Ask for the work as usual. Claude loads the skills that fit: writing Rust loads
 
 To call one yourself, type its name and an argument, such as
 `/project-standards:project-start audit .`. Each skill shows a hint of what it
-accepts. `health-review` never loads by itself: only you can start it, because it can
-use much of your plan.
+accepts. `health-review` can use much of your plan, so it starts when you have asked for
+it or told the agent to continue. Otherwise the agent suggests it once.
 
 | Area | Skills |
 |---|---|
