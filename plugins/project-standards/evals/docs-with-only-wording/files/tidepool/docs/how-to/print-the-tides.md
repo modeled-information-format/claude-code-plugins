@@ -14,4 +14,5 @@ node src/tidepool.mjs --reach 3
 ```
 
 It prints one line for for each hour: the hour, and the height in metres. Without `--reach`, it prints 24.
-After the last height in the file, it starts again at the first one.
+The first hour is 0. To print your own heights, change `tides.json`, as
+[Command line](../reference/command-line.md) describes. After the last height in the file, it starts again at the first one.

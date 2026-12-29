@@ -29,6 +29,9 @@ Releases before this file was added, up to 0.7.2, are described on the
   fails, gets a wrong result, loses data, or opens a security hole.
 - **[project-standards]** 0.8.0: a review that began at `low` before this version goes on from
   where it was.
+- **[project-standards]** 0.7.1: an agent starts `health-review` when the owner has asked for
+  it or told the agent to continue, and otherwise suggests it once. Until now, only the owner
+  could start it.
 
 ## [0.10.0] - 2026-12-27
 

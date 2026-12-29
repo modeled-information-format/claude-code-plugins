@@ -1,8 +1,7 @@
 ---
 name: health-review
-description: Bring a codebase or a change to an agreed health bar with runs of the built-in code-review skill that fix all they find and repeat only while important defects turn up, with slices, coverage proof, checked findings, and a written stopping rule. A review of a change, such as a feature or one phase of it, takes a counted number of steps, so that it always ends. Use when the owner wants a change, a phase, or the whole product reviewed and fixed, wants the design of a project still being built checked early, wants to resume such a review, or asks whether one is finished. Not for one ordinary pull request; use code-review for that.
+description: Bring a codebase or a change to an agreed health bar with runs of the built-in code-review skill that fix all they find and repeat only while important defects turn up, with slices, coverage proof, checked findings, and a written stopping rule. A review of a change, such as a feature or one phase of it, takes a counted number of steps, so that it always ends. Use when the owner wants a change, a phase, or the whole product reviewed and fixed, wants the design of a project still being built checked early, wants to resume such a review, or asks whether one is finished. Start it only when the owner has asked for it or told you to continue; otherwise suggest it once. Not for one ordinary pull request; use code-review for that.
 argument-hint: "<repository, folder, or commit range> [--stage finished|building] [--steps all|phase|full] [--older important|all|list] [--passes N] [--auto] | resume <record> [--passes N] [--auto] | status <record>"
-disable-model-invocation: true
 ---
 
 # Health review
@@ -20,9 +19,10 @@ first: it takes at most six passes for each slice, and replaces step 2. The owne
   `may_stop` is false, do what `next` says; the only wait is for a running pass. When it
   says `ready`, share the facts and ask. The review serves the work, not itself.
 
-Only the owner starts this, as it can use much of their plan. With `resume`, run `status` and
-go on; the record's `subject` names its worktree's folder. With `status`, run it, report, and
-change nothing. `--passes N` sets the budget, used passes included; an N not above those means N more. With `--auto`, read [references/auto.md](references/auto.md) first.
+Start it when the owner has asked for it or told you to continue. Otherwise, suggest it
+once, as it can use much of their plan. With `resume`, run `status` and
+go on; the record's `subject` names its worktree's folder. With `status`, run it, report all
+that is open and each file that changed since a pass read it, and change nothing. `--passes N` sets the budget, used passes included; an N not above those means N more. With `--auto`, read [references/auto.md](references/auto.md) first.
 
 ## The record
 
