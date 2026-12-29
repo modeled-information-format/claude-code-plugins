@@ -179,6 +179,17 @@ test("the full read waits for every slice", () => {
   assert.match(nextStep(review, repo).next, /once more in 'a' at xhigh/);
 });
 
+test("an important fix that changes a finished slice is read by the next pass", () => {
+  const pass = (id, slice, level, commit, read) => ({ id, slice, kind: "review", level, commit: hash(commit), read });
+  const finding = { id: "F1", pass: "P2", file: "b.ts", severity: "important", origin: "change", summary: "Wrong.", check: "confirmed", evidence: "Ran it.", decision: "fix", fixed_in: hash(2) };
+  const repo = view(2, { 2: ["a.ts", "b.ts"] });
+  const review = (...more) => validate(record({ passes: [pass("P1", "a", "medium", 1, ["a.ts"]), pass("P2", "b", "medium", 1, ["b.ts"]), ...more], findings: [finding], slices: [{ name: "a", files: ["a.ts"] }, { name: "b", files: ["b.ts"] }] }, { max_passes: 12, gate: { command: "npm test", passed_at: hash(2) } }));
+  assert.match(nextStep(review(), repo).next, /in 'b' at high.*has to read b\.ts, a\.ts$/);
+  assert.match(nextStep(review(pass("P3", "b", "high", 2, ["b.ts"])), repo).next, /in 'b' at high.*has to read a\.ts$/);
+  assert.match(nextStep(review(pass("P3", "b", "high", 2, ["a.ts", "b.ts"])), repo).next, /healthy/);
+  assert.match(nextStep(review(pass("P3", "b", "high", 2, ["b.ts"]), pass("P4", "b", "high", 2, ["a.ts"])), repo).next, /healthy/);
+});
+
 test("only an older defect can be left on the list, and the owner's flag says which", () => {
   const listed = (finding, older) => gaps(validate(record({ passes: [{ id: "P1", slice: "core", level: "low", commit: hash(1), read: ["a.ts", "b.ts"] }], findings: [{ id: "F1", pass: "P1", file: "a.ts", severity: "minor", origin: "older", summary: "Wrong.", check: "confirmed", evidence: "Ran it.", decision: "list", ...finding }] }, { older })), view(1)).filter((gap) => gap.about === "F1").map((gap) => gap.kind);
   assert.deepEqual(listed({}, "important"), []);

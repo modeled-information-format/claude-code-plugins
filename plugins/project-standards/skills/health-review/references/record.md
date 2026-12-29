@@ -25,7 +25,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
   "closings": [],
   "passes": [
     {
-      "id": "P1", "slice": "storage", "level": "low",
+      "id": "P1", "slice": "storage", "level": "medium",
       "commit": "<full commit>", "read": ["src/store.ts"]
     }
   ],

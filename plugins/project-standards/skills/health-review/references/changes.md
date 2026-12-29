@@ -21,6 +21,8 @@ end the review at the latest, and **the first pass with no important defect ends
 - **The findings still decide the effort.** It starts at `medium`. After three or more
   important defects the next pass has the same level, and after one or two it is one level
   up.
+- **An important fix is always read.** Where it changed a file of another slice, `status` names that file
+  for the next pass too.
 - **A bad fix keeps the level.** Where a check of the fixes finds an important defect, the
   next pass has the same level. After two such checks in a row, stop patching: find the
   shared cause, and take a redesign to the owner (with `--auto`, choose it).

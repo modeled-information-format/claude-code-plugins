@@ -381,8 +381,12 @@ function changeProgress(record, repo, name) {
   };
   /** What a look after the last step has to read: such files, and last fixes that no pass has read. */
   const extra = (head) => [...new Set([...strangeAt(head), ...toCheck(steps.at(-1))])];
-  const needs = (kind, commit, turn) => (kind !== "fixes" ? files : isOver(expected(turn)) ? extra(commit) : toCheck(steps.at(-1))).filter((path) => repo.wasInScope(commit, path));
-  const missed = (step) => step.needs.filter((path) => repo.files.includes(path) && !step.read.has(path));
+  /** What a pass over the whole slice reads: its files, and those of other slices that the last important fixes changed. */
+  const whole = () => [...new Set([...files, ...(steps.length > 0 ? toCheck(steps.at(-1)) : [])])];
+  const needs = (kind, commit, turn) => (kind !== "fixes" ? whole() : isOver(expected(turn)) ? extra(commit) : toCheck(steps.at(-1))).filter((path) => repo.wasInScope(commit, path));
+  /** Whether another pass, at this step's commit or later, read a file of another slice. */
+  const readByOther = (step, path) => !files.includes(path) && record.passes.some((pass) => pass.prior !== true && pass.read.includes(path) && repo.known(pass.commit) && repo.contains(pass.commit, step.commit));
+  const missed = (step) => step.needs.filter((path) => repo.files.includes(path) && !step.read.has(path) && !readByOther(step, path));
 
   /** Why a pass cannot begin a step; null when it can. */
   function refused(pass, kind, turn) {
@@ -444,7 +448,7 @@ function changeProgress(record, repo, name) {
   function stillOpen() {
     if (last !== undefined && missed(last).length > 0) return { step: last.kind, level: last.level, files: missed(last), message: `was not read in full at ${last.level}: ${missed(last).join(", ")}` };
     const next = expected(record.passes.length);
-    if (!isOver(next)) return { step: next.kind, level: next.level, files: next.kind === "fixes" ? toCheck(last) : files, message: `needs a pass of kind ${next.kind} at ${next.level}` };
+    if (!isOver(next)) return { step: next.kind, level: next.level, files: next.kind === "fixes" ? toCheck(last) : whole(), message: `needs a pass of kind ${next.kind} at ${next.level}` };
     const strange = strangeAt(repo.head);
     if (strange.length > 0) return { step: "fixes", level: last.level, files: extra(repo.head), message: `holds code that no pass has read and no fix explains: ${strange.join(", ")}` };
     const isStrange = strangeIn(record, repo, repo.head);
