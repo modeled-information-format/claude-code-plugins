@@ -44,8 +44,9 @@ first commit. Steps 1 to 3 then come before the stack is published, and 4 to 8 h
    finding against the code, fix every one that is real, and run the gate again. After
    three or more important ones, repeat it. A change that `health-review` covered has
    had this. A clean result means ready for a pull request, not ready to merge.
-4. **If `health-review` was not used, suggest it before the pull request is opened**, with
-   one line on what it would cover. The owner chooses, and starts it. Ask once.
+4. **Start `health-review` when the owner has asked for it or told you to continue.**
+   Otherwise, suggest it once before the pull request is opened, with one line on what it
+   would cover.
 5. Open it with `gh pr create --draft`, after checking that `gh` is signed in with the
    right account for that repository. Say what changes for the user, put breaking
    effects in bold, and list the gates you ran and their results. Add one line on the

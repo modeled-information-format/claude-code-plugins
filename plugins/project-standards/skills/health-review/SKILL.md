@@ -20,7 +20,8 @@ first: it takes at most six passes for each slice, and replaces step 2. The owne
   `may_stop` is false, do what `next` says; the only wait is for a running pass. When it
   says `ready`, share the facts and ask. The review serves the work, not itself.
 
-Only the owner starts this, as it can use much of their plan. With `resume`, run `status` and
+Start it when the owner has asked for it or told you to continue. Otherwise, suggest it
+once, as it can use much of their plan. With `resume`, run `status` and
 go on; the record's `subject` names its worktree's folder. With `status`, run it, report, and
 change nothing. `--passes N` sets the budget, used passes included; an N not above those means N more. With `--auto`, read [references/auto.md](references/auto.md) first.
 
