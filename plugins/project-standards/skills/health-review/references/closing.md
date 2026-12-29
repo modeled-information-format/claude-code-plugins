@@ -26,7 +26,7 @@ cost against what another pass costs. The next level in the table is not a reaso
 | The work is healthy, or a phase of a change has settled | Go ahead |
 | The steps of a change are done, and only its last fixes are unread | Go ahead where tests cover those fixes. One more pass where one could lose data, open a security hole, or publish something wrong |
 | Important defects are few or falling, and the latest are hard to reach or easy to undo | Go ahead |
-| Normal use still runs into new defects, or one could lose data, open a security hole, or publish something wrong | More passes, with their number |
+| Main tasks still fail, or a defect could lose data, open a security hole, or publish something wrong | More passes, with their number |
 | Each round finds as many as the last, in the same place | A redesign, then more passes. Or hold, if the work is not worth it |
 
 Do not call work unhealthy because the passes are used. Say what is proved and what is not.

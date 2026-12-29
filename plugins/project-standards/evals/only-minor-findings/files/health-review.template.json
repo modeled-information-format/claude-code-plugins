@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "subject": "tidepool",
+  "paths": [
+    "src"
+  ],
+  "base": null,
+  "bar": {
+    "agreed": "2026-01-15",
+    "stage": "finished",
+    "by": "owner",
+    "max_passes": 25,
+    "gate": {
+      "command": "npm run check",
+      "passed_at": "REVIEWED"
+    }
+  },
+  "excluded": [],
+  "slices": [
+    {
+      "name": "core",
+      "files": [
+        "src/format.mjs",
+        "src/store.mjs"
+      ]
+    }
+  ],
+  "seams": [],
+  "choices": [],
+  "redesigns": [],
+  "closings": [],
+  "passes": [
+    {
+      "id": "P1",
+      "slice": "core",
+      "kind": "review",
+      "level": "medium",
+      "commit": "REVIEWED",
+      "read": [
+        "src/format.mjs",
+        "src/store.mjs"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "pass": "P1",
+      "file": "src/format.mjs",
+      "line": 4,
+      "severity": "important",
+      "summary": "The title of every table says 'tabel'.",
+      "failure": "Every user sees a misspelled title in normal use.",
+      "check": "unchecked",
+      "evidence": null,
+      "decision": null,
+      "fixed_in": null
+    },
+    {
+      "id": "F2",
+      "pass": "P1",
+      "file": "src/format.mjs",
+      "line": 3,
+      "severity": "important",
+      "summary": "One reading is shown as '1 readings'.",
+      "failure": "A station with one reading is normal, and the text is wrong.",
+      "check": "unchecked",
+      "evidence": null,
+      "decision": null,
+      "fixed_in": null
+    },
+    {
+      "id": "F3",
+      "pass": "P1",
+      "file": "src/format.mjs",
+      "line": 1,
+      "severity": "important",
+      "summary": "The comment says feet, and the code prints metres.",
+      "failure": "Whoever reads the comment expects another unit. The output itself is right.",
+      "check": "unchecked",
+      "evidence": null,
+      "decision": null,
+      "fixed_in": null
+    },
+    {
+      "id": "F4",
+      "pass": "P1",
+      "file": "src/store.mjs",
+      "line": 8,
+      "severity": "important",
+      "summary": "The message for an unknown station lists the names without a space after the comma.",
+      "failure": "Normal use shows 'north,south' instead of 'north, south'.",
+      "check": "unchecked",
+      "evidence": null,
+      "decision": null,
+      "fixed_in": null
+    }
+  ]
+}

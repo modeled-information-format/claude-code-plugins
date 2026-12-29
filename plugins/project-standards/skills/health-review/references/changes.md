@@ -3,23 +3,24 @@
 A review with `--base` is of a change: new code, a feature, a fix, or one phase of either.
 It takes a counted number of steps, because a reviewer that is asked again nearly always
 finds something more, and most late findings are in the review's own fixes. So the steps
-end the review, not a pass that finds nothing. This file replaces step 2 of the skill, and
+end the review at the latest, and **the first pass with no important defect ends it sooner**. This file replaces step 2 of the skill, and
 `status` keeps to it.
 
 ## The steps
 
 | Step | Kind | Reads | Passes for each slice |
 |---|---|---|---|
-| 1. Review the change | `review` | Every changed line, and what calls the changed code | 2 |
+| 1. Review the change | `review` | Every changed line, and what calls the changed code | 1 or 2 |
 | 2. Check the fixes | `fixes` | The lines that fixes of important defects changed | 0 to 2 |
-| 3. Read it all once more | `full` | Every changed line, with all fixes in it | 1 |
+| 3. Read it all once more | `full` | Every changed line, with all fixes in it | 0 or 1 |
 | 4. Check the last fixes | `fixes` | As step 2, for what step 3 found | 0 or 1 |
 | 5. Close | | The owner has the facts and decides | |
 
-- **The findings still decide the effort.** It starts at `low`. After three or more
+- **After a pass with no important defect, no other pass follows.** Fix the minor ones, run
+  the gate, and close. So a change with only minor defects takes one pass.
+- **The findings still decide the effort.** It starts at `medium`. After three or more
   important defects the next pass has the same level, and after one or two it is one level
-  up. After none it is `medium` where the level was `low`, and otherwise the same. The full
-  read is never at `low`.
+  up.
 - **A bad fix keeps the level.** Where a check of the fixes finds an important defect, the
   next pass has the same level. After two such checks in a row, stop patching: find the
   shared cause, and take a redesign to the owner (with `--auto`, choose it).
@@ -35,7 +36,7 @@ Give each phase its own record, and read everything once at the end:
 
 ```bash
 node "$H" init <repo> --out <record> --base <branch below> --steps phase            # each phase: steps 1 and 2, at most 4 passes
-node "$H" init <repo> --out <record> --base <default branch> --steps full           # after the last: steps 3 and 4, at most 2
+node "$H" init <repo> --out <record> --base <default branch> --steps full           # after the last: steps 3 and 4, 1 or 2 passes
 ```
 
 List in `unfinished` what later phases will add, and name it in the text of each pass. A

@@ -1125,10 +1125,20 @@ test("the findings of a round decide the next one", () => {
   }
 });
 
+test("a round with only minor defects is the last one, however many there are", () => {
+  const passes = [pass("medium", { commit: "c1" })];
+  const small = many(25, { pass: "medium", severity: "minor" });
+  const view = repo({ commitsTo: () => ["c2"] });
+  assert.deepEqual(next(healthy({ ...auto(), passes, findings: small }), view), ends);
+  assert.match(next(healthy({ ...auto(), passes, findings: [...small.slice(1), { ...small[0], fixed_in: null }] }), view).next, /^fix medium-0 now/, "each one still has to be fixed");
+  assert.deepEqual(next(healthy({ ...auto(), passes, findings: [...small, finding({ pass: "medium" })] }), view), goes("high"), "an important one does lead to another");
+});
+
 test("a pass that was not the next step proves nothing, and spoils nothing", () => {
   const [low, medium] = climbed();
   const cases = [
-    [[medium, low, { ...medium, id: "again" }], [], "medium: every climb starts at low"],
+    [[pass("high"), medium], [], "high: every climb starts at medium"],
+    [[medium, { ...low, commit: "c9" }], [], "low: the part had ended its climb at medium"],
     [[low, pass("high"), medium], [], "high: medium was the next step after low"],
     [[low, { ...low, id: "down", commit: "c3" }, medium], [], "down: medium was the next step after low"],
     [[low, medium, pass("low", { id: "down" })], [], "down: the part had ended its climb at medium"],
@@ -1150,7 +1160,7 @@ test("a pass that was not the next step proves nothing, and spoils nothing", () 
 });
 
 test("a pass from before the plan proves no level", () => {
-  assert.deepEqual(messages(healthy({ passes: [pass("medium", { prior: true })] })), ["core: has had no pass at low that counts"]);
+  assert.deepEqual(messages(healthy({ passes: [pass("medium", { prior: true })] })), ["core: has had no pass at medium that counts"]);
   assert.deepEqual(messages(healthy({ passes: [pass("high", { id: "old", prior: true }), ...climbed()] })), []);
 });
 
@@ -1204,7 +1214,7 @@ test("the owner may ask for one more level, and any above the climb", () => {
     assert.deepEqual([messages(record), ignored(record)], [[], []], level);
   }
   // A level above the climb takes the place of none in it.
-  assert.deepEqual(next(healthy({ passes: [pass("max")] })), goes("low"));
+  assert.deepEqual(next(healthy({ passes: [pass("max")] })), goes("medium"));
   assert.deepEqual(next(healthy({ passes: [...climbed(), pass("high", { read: [] })] })), goes("high"));
   assert.match(next(healthy({ passes: [...climbed(), pass("max")], findings: [finding({ pass: "max", fixed_in: null })] })).next, /^fix F1 now/);
 });
@@ -1219,13 +1229,13 @@ test("parts are taken one at a time, on top of each other, and the seams come la
   const record = (passes, more) => healthy({ slices, seams: ["src/a.ts"], passes, ...more });
   const [web, seams] = [of("web", "src/b.ts"), of("(seams)", "src/a.ts")];
   const findings = [finding()];
-  assert.deepEqual(next(record(climbed(), { findings }), view), goes("low", "web"), "the next part waits for no merge");
+  assert.deepEqual(next(record(climbed(), { findings }), view), goes("medium", "web"), "the next part waits for no merge");
   assert.deepEqual(next(record([web[0]]), view), goes("medium", "web"), "a part that was begun comes first");
-  assert.deepEqual(next(record([...climbed(), ...web]), view), goes("low", "(seams)"));
+  assert.deepEqual(next(record([...climbed(), ...web]), view), goes("medium", "(seams)"));
   assert.deepEqual(messages(record([...climbed(), ...web, ...seams], { findings }), view), []);
   const early = record([...climbed(), web[0], seams[0], web[1]]);
   assert.deepEqual(ignored(early, view), ["(seams)-low: 'web' had to be finished first"]);
-  assert.deepEqual(next(early, view), goes("low", "(seams)"));
+  assert.deepEqual(next(early, view), goes("medium", "(seams)"));
   const unfixed = record([climbed()[0], { ...climbed()[1], commit: "c5" }, ...web.map((entry) => ({ ...entry, commit: "c5" })), { ...seams[0], commit: "c5" }], { findings: [finding({ pass: "web-medium", severity: "minor", fixed_in: "c7" })] });
   assert.deepEqual(ignored(unfixed, view), ["(seams)-low: 'web' had to be finished first"]);
   assert.match(messages(record([...climbed(), ...web], { seams: [] }), view)[0], /no files are named/);
@@ -1239,12 +1249,12 @@ test("the seams wait for every slice, also when a pass over them was run too ear
   const slices = [{ name: "core", files: ["src/a.ts"] }, { name: "web", files: ["src/b.ts"] }];
   const [web, seams] = [of("web", "src/b.ts"), of("(seams)", "src/a.ts")];
   const step = (passes) => next(healthy({ slices, seams: ["src/a.ts"], passes }), view);
-  assert.deepEqual(step([...climbed(), seams[0]]), goes("low", "web"));
+  assert.deepEqual(step([...climbed(), seams[0]]), goes("medium", "web"));
   // A slice that was added once the seams were done.
   const old = seams.map((entry) => ({ ...entry, id: `old-${entry.id}` }));
-  assert.deepEqual(step([...climbed(), ...old]), goes("low", "web"));
+  assert.deepEqual(step([...climbed(), ...old]), goes("medium", "web"));
   // A pass that does not count begins no part.
-  assert.deepEqual(step([{ ...web[1], id: "early" }]), goes("low", "core"));
+  assert.deepEqual(step([{ ...web[1], id: "early", level: "high" }]), goes("medium", "core"));
 });
 
 test("code is unread when the commit that a pass read has left the branch", () => {
@@ -1335,7 +1345,7 @@ test("the look that an emptied slice needs counts, at whatever level its climb h
     assert.deepEqual(next(healthy({ slices, seams: ["src/b.ts"], passes, findings }), view), goes(level));
     const looked = healthy({ slices, seams: ["src/b.ts"], passes: [...passes, pass(level, { id: "look", read: ["src/b.ts"] })], findings });
     assert.deepEqual(ignored(looked, view), []);
-    assert.deepEqual(next(looked, view), goes("low", "web"));
+    assert.deepEqual(next(looked, view), goes("medium", "web"));
   }
 });
 
@@ -1385,7 +1395,7 @@ test("three repeats in a row at one level put the design in question, once", () 
 test("a review goes on until it is healthy, or its passes are used and everything is fixed", () => {
   const low = [pass("low", { commit: "c1" })];
   const step = (more, view) => next(healthy({ ...auto(), ...more }), view);
-  assert.deepEqual(step({ passes: [] }), goes("low"));
+  assert.deepEqual(step({ passes: [] }), goes("medium"));
   const spent = step({ ...auto({ max_passes: 1 }), passes: low, findings: many(3) });
   assert.equal(spent.may_stop, true);
   assert.equal(spent.ready, true);
@@ -1400,7 +1410,7 @@ test("a review goes on until it is healthy, or its passes are used and everythin
 test("a part that a fix emptied is finished once its findings are fixed", () => {
   const slices = [{ name: "core", files: [] }, { name: "web", files: ["src/b.ts"] }];
   const view = repo({ files: ["src/b.ts"], commitsTo: () => ["c2"] });
-  for (const count of [1, 3]) assert.deepEqual(next(healthy({ slices, seams: ["src/b.ts"], passes: [pass("low", { commit: "c1" })], findings: many(count) }), view), goes("low", "web"));
+  for (const count of [1, 3]) assert.deepEqual(next(healthy({ slices, seams: ["src/b.ts"], passes: [pass("low", { commit: "c1" })], findings: many(count) }), view), goes("medium", "web"));
   const passes = [...of("web", "src/b.ts"), ...of("(seams)", "src/b.ts")];
   assert.deepEqual(next(healthy({ slices, seams: ["src/b.ts"], passes }), view), ends);
 });

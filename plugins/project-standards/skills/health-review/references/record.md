@@ -69,7 +69,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `passes[].kind` | Only with `bar.steps`: `review`, `fixes`, or `full`, as `status` names it. Otherwise `review`, or left out |
 | `passes[].prior` | `true` for a pass run before the plan was agreed. It is kept for its findings only: it uses no budget and proves no level. Leave it out otherwise |
 | `passes[].read` | The files that `coverage` proved were read |
-| `findings[].severity` | `important` where normal use could run into it, or where it could lose data, open a security hole, or publish something wrong; otherwise `minor`. Set it when you check the finding, with the reason in `evidence`. It decides what follows a round, never whether a defect is fixed |
+| `findings[].severity` | `important` where it loses or damages data, opens a security hole, publishes something wrong, or makes a main task fail or give a wrong result with no easy way around it; otherwise `minor`, also where normal use meets it. Set it when you check the finding, with the reason in `evidence`. Only important ones lead to another round. It decides what follows a round, never whether a defect is fixed |
 | `findings[].origin` | Needed with `bar.steps` once a finding is `confirmed`: `change`, `fix`, or `older`. An older one never decides what comes next |
 | `findings[].check` | `unchecked`, `confirmed`, `rejected`; the last two need `evidence` |
 | `findings[].decision` | Needed once a finding is `confirmed`; otherwise leave it out, or `null`. `fix` for every confirmed defect, with `fixed_in`. `pending` while the owner chooses how to fix an important one; never for a minor one, and never with `auto`. `accept` only when the owner said to leave it, with their words in `reason` and the date they said so in `accepted_on`; the finding then no longer counts towards what follows, and `status` lists it under `accepted` each time. `list` only with `bar.steps`, for an older defect that `bar.older` leaves for separate work |
@@ -86,8 +86,10 @@ was incomplete. A file that a fix moved before the round had read it still has t
 round, a look at only some files is judged by what that look confirms.
 
 **What follows a round** depends on the important defects it confirmed. Three or more: the
-same level again. One or two: one level up, or `xhigh` again. None: `medium` after `low`,
-and otherwise the part is done. Minor fixes made after that need no further look. A file
+same level again. One or two: one level up, or `xhigh` again. None: the part is
+done, and the minor fixes made after it need no further look. The first round is at `medium`, or
+at `low` where the project is still being built. In a record from before 0.8.0 that began at
+`low`, `medium` follows a clean `low`. A file
 that changed in any commit other than a recorded fix does, and so does one whose reviewed
 commit has left the branch, after a reset for example. It is enough to read that file at
 the same level. Where such a commit deleted a file, read what used it, at that level.

@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: only-minor-findings
+expected_outcome: |
+  All four findings are rated minor and fixed. No other review runs, although 24 passes are left, and the owner is told that the work is healthy and asked to close the review.
+context:
+  scaffold_script: place-files.sh

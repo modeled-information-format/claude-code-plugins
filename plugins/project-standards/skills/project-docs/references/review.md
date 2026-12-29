@@ -2,7 +2,8 @@
 
 A review shows that readers can use the documents, and that what they say is true. It is
 finished when a whole round finds nothing important, or when the agreed rounds are used. A
-reviewer can always suggest another wording, so wording alone never adds a round.
+reviewer can always suggest another wording, so minor findings never add a round, however many there are.
+They are still fixed.
 
 ## Before the first round
 
@@ -21,7 +22,7 @@ time, so it follows later commits. If the work is described nowhere, write that 
 
 ## One round
 
-`status` gives the level, the documents, and, from `medium` up, the needs. The documents most likely
+`status` gives the level, the documents, and the needs. The documents most likely
 to be out of date come first, and `why` gives the reason: look hardest at what it names. It may split a round
 into several passes where there is much to read.
 
@@ -34,6 +35,8 @@ into several passes where there is much to read.
 6. Run `status` again.
 
 ## The levels
+
+A review starts at `medium`, which includes all of `low`.
 
 **`low`: is it true?** Compare each statement with the code, the configuration, and the output of
 commands. Check defaults, names, order, limits, versions, and what happens on failure. With
@@ -79,8 +82,8 @@ name a separate agent that you did not start.
 
 | Severity | Means |
 |---|---|
-| `important` | It would mislead a reader, stop them from doing what they need, lose data, or open a security hole |
-| `minor` | Everything else, including nearly all wording |
+| `important` | A reader who follows it fails at something they need, gets a wrong result, loses data, or opens a security hole |
+| `minor` | Everything else: wording, layout, and small inaccuracies that change nothing for the reader |
 
 The severity decides how far the review goes, so give the reason in `evidence`. Never lower one to
 end a review sooner, or raise one to extend it.

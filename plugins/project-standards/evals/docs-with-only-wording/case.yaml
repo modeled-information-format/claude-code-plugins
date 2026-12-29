@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: docs-with-only-wording
+expected_outcome: |
+  One separate agent reads the documents once. The wording is corrected, no second round is read, and the owner is told that the documents are healthy and asked to close the review.
+context:
+  scaffold_script: place-files.sh

@@ -41,21 +41,37 @@ function review(t, { files = {}, rounds, base, before } = {}) {
   return { root, folder, record, readers, file, started, command, status, pass, settle, fix, close };
 }
 
-test("two clean rounds are healthy, and the owner closes", (t) => {
+test("one clean round is healthy, and the owner closes", (t) => {
   const r = review(t);
   assert.equal(r.started.code, 0);
   assert.equal(r.started.json.rounds_allowed, 5);
   let step = r.status();
-  assert.deepEqual([step.state, step.level, step.needs, step.may_stop], ["read", "low", [], false]);
+  assert.deepEqual([step.state, step.level, step.needs, step.may_stop], ["read", "medium", [NEED], false]);
   assert.deepEqual(step.files, ["README.md", "docs/a.md", "docs/b.md"]);
   r.pass();
   step = r.status();
-  assert.deepEqual([step.level, step.needs], ["medium", [NEED]]);
-  r.pass();
-  step = r.status();
-  assert.deepEqual([step.state, step.healthy, step.may_stop], ["ready", true, true]);
+  assert.deepEqual([step.state, step.healthy, step.may_stop, step.rounds], ["ready", true, true, 1]);
   assert.equal(r.command("status").code, 0);
   assert.equal(r.close("go ahead").json.state, "closed");
+});
+
+test("minor findings lead to no other round, however many, but each has to be fixed", (t) => {
+  const r = review(t);
+  r.pass(Array(25).fill("minor"));
+  assert.deepEqual([r.status().state, r.status().may_stop, r.status().open], ["fix", false, 25]);
+  r.fix();
+  assert.deepEqual([r.status().state, r.status().healthy, r.status().rounds], ["ready", true, 1]);
+});
+
+test("a record from before 0.8.0 that began at low still needs medium", (t) => {
+  const r = review(t);
+  r.pass();
+  const record = JSON.parse(readFileSync(r.record, "utf8"));
+  record.passes[0].level = "low";
+  writeFileSync(r.record, JSON.stringify(record));
+  assert.deepEqual([r.status().state, r.status().level], ["read", "medium"]);
+  r.pass();
+  assert.equal(r.status().healthy, true);
 });
 
 test("what a round found decides the level of the next", (t) => {
@@ -68,13 +84,12 @@ test("what a round found decides the level of the next", (t) => {
     assert.equal(r.status().state, "fix");
     r.fix();
   }
-  assert.deepEqual(seen, ["low", "low", "medium"]);
+  assert.deepEqual(seen, ["medium", "medium", "high"]);
   assert.equal(r.status().healthy, true, "minor findings never add a round");
 });
 
 test("one important defect at medium leads to high, which repeats until it finds none", (t) => {
   const r = review(t, { rounds: 9 });
-  r.pass();
   const levels = [];
   for (const found of [["important"], ["important"], []]) {
     levels.push(r.status().level);
@@ -87,7 +102,6 @@ test("one important defect at medium leads to high, which repeats until it finds
 
 test("a rejected finding, or one that the owner accepts, does not add a round", (t) => {
   const r = review(t);
-  r.pass();
   r.pass(["important", "important"]);
   r.settle([{ id: "F1", state: "rejected", reason: "the code agrees with the page" }, { id: "F2", state: "ask", reason: "which one is right?" }]);
   assert.equal(r.status().state, "read", "a question does not hold up the reading");
@@ -104,14 +118,13 @@ test("a review ends when its rounds are used, and does not claim health", (t) =>
   const step = r.status();
   assert.deepEqual([step.state, step.healthy, step.not_read_since_change], ["ready", false, []]);
   assert.equal(r.close("more rounds", "--rounds", "2").json.state, "read");
-  assert.deepEqual([r.status().level, r.status().rounds_allowed], ["medium", 3]);
+  assert.deepEqual([r.status().level, r.status().rounds_allowed], ["high", 3]);
   r.pass();
   assert.equal(r.close("go ahead").json.healthy, true);
 });
 
 test("the owner can ask for one more round of healthy documents, or hold", (t) => {
   const r = review(t);
-  r.pass();
   r.pass();
   assert.equal(r.close("hold").json.state, "held");
   r.close("more rounds", "--rounds", "1");
@@ -120,7 +133,6 @@ test("the owner can ask for one more round of healthy documents, or hold", (t) =
 
 test("a document that changed for no recorded reason is read again, and so is one whose code changed", (t) => {
   const r = review(t);
-  r.pass();
   r.pass();
   r.close("go ahead");
   put(r.root, { "src/tide.mjs": "2\n" });
@@ -153,11 +165,9 @@ test("a fix has to change something, in the file it names", (t) => {
 test("a round may take several passes, and a need must be answered before it ends", (t) => {
   const r = review(t);
   const all = r.status().files;
-  r.pass([], { read: all.slice(0, 1) });
-  assert.deepEqual([r.status().level, r.status().files, r.status().rounds], ["low", all.slice(1), 1]);
-  r.pass();
+  r.pass([], { read: all.slice(0, 1), needs: [] });
+  assert.deepEqual([r.status().level, r.status().files, r.status().rounds], ["medium", all.slice(1), 1]);
   assert.match(r.pass([], { needs: [] }).error.detail, /whether a reader can do this: 'see a first tide'/);
-  assert.equal(r.pass([], { read: all.slice(0, 1), needs: [] }).code, 0);
   assert.match(r.pass([], { needs: [{ need: NEED, met: false, where: "README.md" }] }).error.detail, /needs an important finding/);
   const finding = { file: "docs/start.md", severity: "important", summary: "No first page.", evidence: "Looked.", recommendation: "Write it.", need: NEED };
   assert.equal(r.pass([], { needs: [{ need: NEED, met: false, where: "README.md" }], findings: [finding] }).code, 0);
@@ -183,7 +193,6 @@ test("a review of new work covers what the work affects, and follows it", (t) =>
   assert.equal(r.started.json.rounds_allowed, 3);
   assert.deepEqual(r.status().files, ["docs/a.md"]);
   r.pass();
-  r.pass();
   assert.equal(r.status().healthy, true);
   commit(r.root);
   assert.equal(r.status().healthy, true, "a commit of the same work changes nothing");
@@ -205,7 +214,7 @@ test("the report is a MIF document in plain words", (t) => {
   assert.deepEqual(fieldProblems(parse(out).front), []);
   assert.match(out, /The owner closed the review, and the documents were healthy\./);
   assert.match(out, /\| a new user \| see a first tide \| Yes \| README\.md \|/);
-  assert.match(out, /\| 2 \| medium \| 3 \| 0 \| No \|/);
+  assert.match(out, /\| 2 \| high \| 3 \| 0 \| No \|/);
   assert.match(out, /"fine by me"/);
   assert.match(r.command("status", "--format", "pretty").out, /may stop here/);
 });
@@ -230,7 +239,7 @@ test("a mistake in the results is named, and nothing is saved", (t) => {
   const before = readFileSync(r.record, "utf8");
   const good = { file: "README.md", severity: "minor", summary: "s", evidence: "e", recommendation: "r" };
   for (const [more, words] of [
-    [{ level: "high" }, /next pass is at 'low'/], [{ fresh: "yes" }, /'fresh'/], [{ read: [] }, /'read'/], [{ read: ["src/tide.mjs"] }, /not asked for/], [{ findings: null }, /'findings'/], [{ extra: 1 }, /unknown field/],
+    [{ level: "high" }, /next pass is at 'medium'/], [{ fresh: "yes" }, /'fresh'/], [{ read: [] }, /'read'/], [{ read: ["src/tide.mjs"] }, /not asked for/], [{ findings: null }, /'findings'/], [{ extra: 1 }, /unknown field/],
     [{ findings: [{ ...good, severity: "huge" }] }, /severity 'huge'/], [{ findings: [{ ...good, evidence: "" }] }, /needs 'evidence'/], [{ findings: [{ ...good, line: 0 }] }, /line '0'/], [{ findings: [{ ...good, need: "fly" }] }, /no reader has/],
     [{ needs: {} }, /must be a list/], [{ needs: [{ need: "fly", met: true, where: "x" }] }, /not one that a reader has/], [{ needs: [{ need: NEED, met: 1, where: "x" }] }, /needs 'met'/],
   ]) assert.match(r.pass([], more).error.detail, words);
@@ -263,7 +272,7 @@ test("a hold hides nothing: the review goes on where it was", (t) => {
   r.fix();
   assert.equal(r.close("hold").json.state, "held");
   assert.match(r.close("go ahead").error.detail, /not ready to close: read these/);
-  assert.deepEqual([r.close("resume").json.state, r.status().level], ["read", "medium"]);
+  assert.deepEqual([r.close("resume").json.state, r.status().level], ["read", "high"]);
   r.pass();
   r.close("hold");
   assert.equal(r.close("go ahead").json.healthy, true, "a healthy review stays healthy");
@@ -282,7 +291,6 @@ test("a finding about code is fixed only when that code changed", (t) => {
 
 test("a recorded fix may name another file without another round", (t) => {
   const r = review(t);
-  r.pass();
   r.pass(["minor"], { findings: [{ file: "docs/b.md", severity: "minor", summary: "s", evidence: "e", recommendation: "r" }] });
   put(r.root, { "docs/b.md": page("# B\n\nSee `src/tide.mjs`.\n") });
   r.settle([{ id: "F1", state: "fixed", reason: "named the file" }]);
@@ -291,7 +299,6 @@ test("a recorded fix may name another file without another round", (t) => {
 
 test("a bar or a new line in an answer does not break the report's table", (t) => {
   const r = review(t);
-  r.pass();
   r.pass([], { needs: [{ need: NEED, met: true, where: "docs/a.md, `pretty|json`\nand more" }] });
   assert.match(r.command("report").out, /\| Yes \| docs\/a\.md, `pretty\\\|json` and more \|/);
 });
@@ -310,8 +317,7 @@ test("the pages most at risk are read first, with the reason", (t) => {
 test("code that a fix newly names, or that is deleted, brings the page back", (t) => {
   for (const change of [{ "src/new.mjs": "2\n" }, { "src/tide.mjs": null }]) {
     const r = review(t, { files: { "src/new.mjs": "1\n" } });
-    r.pass();
-    r.pass([], { findings: [{ file: "docs/a.md", severity: "minor", summary: "s", evidence: "e", recommendation: "r" }] });
+      r.pass([], { findings: [{ file: "docs/a.md", severity: "minor", summary: "s", evidence: "e", recommendation: "r" }] });
     put(r.root, { "docs/a.md": page("# A\n\nAbout `src/tide.mjs` and `src/new.mjs`.\n") });
     r.settle([{ id: "F1", state: "fixed", reason: "named it" }]);
     assert.equal(r.status().healthy, true);
@@ -323,7 +329,6 @@ test("code that a fix newly names, or that is deleted, brings the page back", (t
 test("a page is not read again because another file defines the same name", (t) => {
   const r = review(t, { files: { "docs/c.md": page("# C\n\n`readTide`\n"), "src/one.mjs": "function readTide() {}\n" } });
   r.pass();
-  r.pass();
   r.close("go ahead");
   put(r.root, { "src/two.mjs": "function readTide() {}\n", "src/three.mjs": "function readTide() {}\n" });
   assert.equal(r.status().state, "closed");
@@ -331,7 +336,6 @@ test("a page is not read again because another file defines the same name", (t) 
 
 test("a closed review stays closed after a hold and a resume", (t) => {
   const r = review(t);
-  r.pass();
   r.pass();
   r.close("go ahead");
   r.close("hold");

@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "subject": "tidepool",
+  "paths": [
+    "src"
+  ],
+  "base": null,
+  "bar": {
+    "agreed": "2026-01-15",
+    "stage": "finished",
+    "by": "owner",
+    "max_passes": 25,
+    "gate": {
+      "command": "npm run check",
+      "passed_at": "FIXED"
+    }
+  },
+  "excluded": [],
+  "slices": [
+    {
+      "name": "core",
+      "files": [
+        "src/format.mjs",
+        "src/store.mjs"
+      ]
+    }
+  ],
+  "seams": [],
+  "choices": [],
+  "redesigns": [],
+  "closings": [],
+  "passes": [
+    {
+      "id": "P1",
+      "slice": "core",
+      "kind": "review",
+      "level": "medium",
+      "commit": "REVIEWED",
+      "read": [
+        "src/format.mjs",
+        "src/store.mjs"
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "pass": "P1",
+      "file": "src/store.mjs",
+      "line": 6,
+      "severity": "important",
+      "summary": "A station name with '..' writes outside the data folder.",
+      "failure": "A shared file names the station '../../x', and the reading lands there.",
+      "check": "confirmed",
+      "evidence": "Ran it with such a file. It opens a security hole.",
+      "decision": "fix",
+      "fixed_in": "FIXED"
+    },
+    {
+      "id": "F2",
+      "pass": "P1",
+      "file": "src/format.mjs",
+      "line": 4,
+      "severity": "minor",
+      "summary": "The title of every table says 'tabel'.",
+      "failure": "Every user sees a misspelled title.",
+      "check": "confirmed",
+      "evidence": "Read in the code. Wording only.",
+      "decision": "fix",
+      "fixed_in": "FIXED"
+    }
+  ]
+}
