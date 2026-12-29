@@ -61,7 +61,8 @@ something they said.
 | 52 | Pages under `docs/` are MIF documents. Root files keep their usual form. Every document and every reply follows ISO 24495-1:2023, plain language | Owner, 2026-12-27 |
 | 53 | `project-docs` delivers every change to documents as a stack of draft pull requests, one for each group of related work, as a core step and not an option. The stack starts when the groups are agreed, before the writing. A script checks it before it is pushed. The owner hears the cost first, and it is merged once | Owner, 2026-12-27. How to group, and what the script checks, are derived |
 | 54 | One skill, `stacked-prs`, holds every rule for stacks, and the others use it. It uses `gh stack` fully, and a script checks before each step that can lose work. It was built with evals | Owner, 2026-12-27. What the script checks is derived |
-| 55 | Everything else in these skills | Derived |
+| 55 | An agent starts a health review when the owner has asked for it or told it to continue. Otherwise it suggests one once | Owner, 2026-12-28 |
+| 56 | Everything else in these skills | Derived |
 
 ## Gaps filled
 
