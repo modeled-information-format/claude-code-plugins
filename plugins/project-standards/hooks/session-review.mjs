@@ -25,18 +25,18 @@ async function main(env) {
   const last = load(folder, "last-scan.json", { at: "1970-01-01T00:00:00Z" });
   if (Date.now() - Date.parse(last.at) > DAY) spawn(process.execPath, [SCRIPT, "scan"], { detached: true, stdio: "ignore", env }).unref();
 
-  const { told, failure } = load(folder, "told.json", { told: [] });
+  const { told, failure, checked } = load(folder, "told.json", { told: [] });
+  if (checked === last.at) return; // nothing was counted since the last look
   if (last.failed) {
     if (failure !== last.failed) {
-      save(folder, "told.json", { told, failure: last.failed });
+      save(folder, "told.json", { told, failure: last.failed, checked: last.at });
       say(`Session review: the last scan failed, so its counts are old. ${last.failed}`);
     }
     return;
   }
   const notice = noticeOf(JSON.parse(await sessions(["status", "--format", "json"])), told);
-  if (!notice) return;
-  save(folder, "told.json", { told: [...new Set([...told, ...notice.names])] });
-  say(notice.text);
+  save(folder, "told.json", { told: [...new Set([...told, ...(notice?.names ?? [])])], checked: last.at });
+  if (notice) say(notice.text);
 }
 
 main(process.env).catch((error) => say(`Session review could not run: ${error.message}`));

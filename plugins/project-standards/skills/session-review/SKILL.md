@@ -26,8 +26,8 @@ most projects first. Stop there if they choose none.
 
 ## With a problem
 
-1. Find the rules that load where it happens: `node "$S" rules <project folder>`. Read them
-   in full, with the skills that they require.
+1. Find where it happens with `node "$S" where <problem>`, and the rules that load there with
+   `node "$S" rules <folder>`. Read them in full, with the skills that they require.
 2. Find the cause, and look for a rule to change or remove before one to add:
 
    | Cause | Fix |
@@ -43,13 +43,15 @@ most projects first. Stop there if they choose none.
    left alone, record `ignored`, and it is not raised again.
 
 `status` then shows the sessions with the problem before and since. Few sessions prove
-little; say how many there were. If it did not help, put the old text back.
+little; say how many there were. If it did not help, put the old text
+back and record `reopened`, or the problem is never raised again.
 
 ## With `rules`
 
 Read everything that it lists, and mark what the owner has since overruled, what
 contradicts or repeats, and what names something gone. Leave rules against rare but serious
-harm alone. Show removals first, and ask about each one. The script does not pick them: we
+harm alone. Show removals first, and ask about each one.
+Record each approved one as `rule/<short name>`, with `--old`, before you change the file. The script does not pick them: we
 tested that, and it missed too many.
 
 ## Limits

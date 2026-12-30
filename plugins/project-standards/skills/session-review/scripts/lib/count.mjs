@@ -2,20 +2,36 @@
 
 import { familyOf } from "./problems.mjs";
 
-/** Every turn once. A resumed session copies the rows of the one before it, so the same turn is in two logs. */
+/**
+ * Every turn once, under one name for its session. A resumed session copies the turns of the one before it,
+ * so logs that share a turn are the same piece of work, and count as one session whatever their files are called.
+ */
 export function merged(files) {
+  const parent = new Map();
+  const find = (id) => {
+    let at = id;
+    while (parent.has(at)) at = parent.get(at);
+    return at;
+  };
+  const join = (a, b) => {
+    const [first, second] = [find(a), find(b)].sort();
+    if (first !== second) parent.set(second, first);
+  };
   const turns = new Map();
   for (const path of Object.keys(files).sort()) {
+    const { project, folder } = files[path];
     for (const turn of files[path].turns) {
       const seen = turns.get(turn.id);
-      if (!seen) turns.set(turn.id, { ...turn, could: new Set(turn.could), did: new Set(turn.did) });
-      else {
-        for (const name of turn.could) seen.could.add(name);
-        for (const name of turn.did) seen.did.add(name);
+      if (!seen) {
+        turns.set(turn.id, { ...turn, project, folder, could: new Set(turn.could), did: new Set(turn.did) });
+        continue;
       }
+      join(seen.session, turn.session);
+      for (const name of turn.could) seen.could.add(name);
+      for (const name of turn.did) seen.did.add(name);
     }
   }
-  return [...turns.values()];
+  return [...turns.values()].map((turn) => ({ ...turn, session: find(turn.session) }));
 }
 
 /** For each problem: the sessions, projects, and turns that had it, and the sessions that could have. */
@@ -35,8 +51,15 @@ export function problems(turns) {
   }
   return [...found]
     .map(([name, entry]) => {
-      const eligible = Math.max(could.get(familyOf(name))?.size ?? 0, entry.sessions.size);
+      const eligible = could.get(familyOf(name))?.size ?? entry.sessions.size;
       return { name, sessions: entry.sessions.size, eligible, share: entry.sessions.size / eligible, projects: entry.projects.size, turns: entry.turns, first: entry.first, last: entry.last };
     })
     .sort((a, b) => b.projects - a.projects || b.sessions - a.sessions || a.name.localeCompare(b.name));
+}
+
+/** The folders where one problem happened, with the most sessions first. */
+export function foldersOf(turns, name) {
+  const folders = new Map();
+  for (const turn of turns) if (turn.did.has(name)) (folders.get(turn.cwd) ?? folders.set(turn.cwd, new Set()).get(turn.cwd)).add(turn.session);
+  return [...folders].map(([folder, sessions]) => ({ folder, sessions: sessions.size })).sort((a, b) => b.sessions - a.sessions || a.folder.localeCompare(b.folder));
 }

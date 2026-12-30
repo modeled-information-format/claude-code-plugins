@@ -25,7 +25,7 @@ export function statusOf(turns, decisions, now) {
     hooks: week.filter((row) => familyOf(row.name) === "hook" && row.sessions > 1 && open(row)),
     undecided: month.filter((row) => RAISED(row.name) && row.projects > 2 && open(row)),
     controls: [...latest.values()]
-      .filter((entry) => entry.answer === "fixed")
+      .filter((entry) => entry.answer === "fixed" && !entry.problem.startsWith("rule/"))
       .map((entry) => ({
         problem: entry.problem,
         since: entry.at,

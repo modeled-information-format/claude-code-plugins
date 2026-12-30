@@ -10,6 +10,9 @@ export function stateDir(given, env = process.env) {
   return given ?? join(env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "session-review");
 }
 
+/** Where Claude Code keeps its own files. */
+export const claudeDir = (env = process.env) => env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+
 export function load(folder, name, empty) {
   let text;
   try {

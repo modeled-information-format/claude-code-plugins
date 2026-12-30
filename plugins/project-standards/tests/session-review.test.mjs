@@ -97,6 +97,75 @@ test("a changed log is read again, and the counts of a deleted one stay", (t) =>
   assert.equal(it.json("list", "--all").sessions, 2);
 });
 
+test("a resumed session gives the same counts whatever the files are called", (t) => {
+  const counts = [["a", "b"], ["b", "a"]].map(([first, second]) => {
+    const it = home(t);
+    const rows = session("dover", { output: NESTED });
+    it.write(`-src-dover/${first}.jsonl`, rows);
+    it.write(`-src-dover/${second}.jsonl`, [...rows.map((row) => ({ ...row, sessionId: "resumed" })), ...session("later", { output: NESTED }).map((row) => ({ ...row, sessionId: "resumed" }))]);
+    it.json("scan");
+    const { sessions, eligible, turns } = named(it.json("list", "--all").problems, "clippy/excessive_nesting");
+    return { sessions, eligible, turns };
+  });
+  assert.deepEqual(counts, Array(2).fill({ sessions: 1, eligible: 1, turns: 2 }));
+});
+
+test("where names the folders, so that the rules there can be read", (t) => {
+  const it = home(t);
+  it.write("-src-dover/a.jsonl", session("dover", { output: NESTED }).map((row) => ({ ...row, cwd: "/src/dover" })));
+  it.json("scan");
+  assert.deepEqual(it.json("where", "clippy/excessive_nesting").folders, [{ folder: "/src/dover", sessions: 1 }]);
+  assert.match(it.call("where", "clippy/excessive_nesting").stdout, /1 sessions {2}\/src\/dover/);
+});
+
+test("a hook that fails before the first message is counted", (t) => {
+  const it = home(t);
+  const early = { type: "attachment", uuid: "h", timestamp: ago(1), sessionId: "dover", attachment: { type: "hook_non_blocking_error", hookName: "SessionStart:startup" } };
+  it.write("-src-dover/a.jsonl", [early, ...session("dover")]);
+  it.json("scan");
+  assert.equal(named(it.json("list", "--all").problems, "hook/SessionStart:startup-failed").sessions, 1);
+});
+
+test("a turn that is still running is not judged, and a line separator inside a text is kept", (t) => {
+  const it = home(t);
+  const more = [{ type: "assistant", uuid: "w", timestamp: ago(1), sessionId: "dover", message: { content: [{ type: "text", text: "Should I open it?" }, { type: "tool_use", id: "w", name: "Read", input: {} }] } }];
+  it.write("-src-dover/a.jsonl", session("dover", { output: `one\u2028two\n${NESTED}`, more }).slice(0, -1));
+  it.json("scan");
+  assert.deepEqual(it.json("list", "--all").problems.map((row) => row.name), ["clippy/excessive_nesting"]);
+});
+
+test("a log without messages passes, one with a renamed row stops, and other files are not logs", (t) => {
+  const it = home(t);
+  it.write("-src-dover/a.jsonl", Array.from({ length: 30 }, () => ({ type: "file-history-snapshot" })));
+  it.write("-src-dover/work/table.jsonl", [{ tide: 1 }]);
+  it.write("-private-tmp/a.jsonl", session("temporary"));
+  assert.equal(it.json("scan").read, 1);
+  const path = it.write("-src-dover/b.jsonl", session("dover").map((row) => ({ ...row, type: row.type === "assistant" ? "model" : row.type, message: { role: row.type, ...row.message } })));
+  assert.ok(it.call("scan").stderr.includes(path));
+});
+
+test("a first scan that failed is named by status, and its logs folder is kept for the next scan", (t) => {
+  const it = home(t);
+  const other = join(it.folder, "elsewhere");
+  mkdirSync(join(other, "-src-hull"), { recursive: true });
+  const path = join(other, "-src-hull/a.jsonl");
+  writeFileSync(path, '{"kind":"new"}');
+  assert.equal(it.call("scan", "--logs", other).status, 1);
+  assert.match(it.call("status").stderr, /The last scan failed: .*a\.jsonl/);
+  writeFileSync(path, session("hull").map((row) => JSON.stringify(row)).join("\n"));
+  it.json("scan", "--logs", other);
+  assert.deepEqual(it.json("scan"), { read: 0, unchanged: 1, kept: 0 });
+});
+
+test("logs are read again when the detectors have changed", (t) => {
+  const it = home(t);
+  threeProjects(it);
+  it.json("scan");
+  const file = join(it.state, "facts.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), detectors: 0 }));
+  assert.equal(it.json("scan").read, 3);
+});
+
 test("an unknown format stops the scan, names the file, and shows in the next status", (t) => {
   const it = home(t);
   threeProjects(it);
@@ -128,7 +197,11 @@ test("a question through the tool is not a question in text", (t) => {
 });
 
 test("reading a file that quotes a lint message is not breaking the rule", () => {
-  assert.deepEqual(lint("cat notes.md", NESTED), { could: [], did: [] });
+  for (const command of ["cat notes.md", "cd /x && cat notes.md", "git -C /x diff", "gh pr view 3 | head"]) assert.deepEqual(lint(command, NESTED), { could: [], did: [] }, command);
+  assert.deepEqual(lint("grep -c x f; cargo clippy 2>&1 | tail", NESTED).did, ["clippy/excessive_nesting"]);
+  assert.deepEqual(lint("./report", "  1:2  error  said the owner  secretword").did, []);
+  assert.deepEqual(lint("npm run lint", "  1:2  error  'a' is not defined  no-undef\n\n\u2716 1 problem").did, ["eslint/no-undef"]);
+  assert.deepEqual(lint("ruff check", "F401 [*] `os` imported but unused\n --> a.py:1:8").did, ["ruff/F401"]);
   assert.deepEqual(lint("just check", NESTED).did, ["clippy/excessive_nesting"]);
   assert.deepEqual(lint("npx tsc", "a.ts(1,2): error TS2345: no").did, ["tsc/TS2345"]);
   assert.deepEqual(lint("npx eslint .", "  1:2  error  'a' is not defined  no-undef").did, ["eslint/no-undef"]);
@@ -137,14 +210,16 @@ test("reading a file that quotes a lint message is not breaking the rule", () =>
 
 test("a tool that the owner stopped is told apart from one that failed", () => {
   assert.equal(failure("Edit", "The user doesn't want to proceed with this tool use."), "owner/stopped-a-tool");
+  assert.equal(failure("Bash", "[Request interrupted by user for tool use]"), "owner/stopped-a-tool");
   assert.equal(failure("Edit", "String not found"), "tool/Edit-failed");
+  assert.equal(failure("Bash", "Exit code 1"), null);
 });
 
 test("temporary folders, and what the owner keeps separate, are left out", (t) => {
   const it = home(t);
   threeProjects(it);
   it.write("-private-tmp-x/a.jsonl", session("temporary", { output: NESTED }));
-  it.write("-src-ACME-tides/a.jsonl", session("acme", { output: NESTED }));
+  it.write("-src-worktrees-ACME-fix/a.jsonl", session("acme", { output: NESTED }));
   it.json("scan");
   assert.equal(it.json("list").sessions, 4);
   assert.deepEqual(it.json("separate", "acme").separate, ["acme"]);
@@ -154,7 +229,7 @@ test("temporary folders, and what the owner keeps separate, are left out", (t) =
 
 test("status reports a failing hook, and a problem in three projects", (t) => {
   const it = home(t);
-  const broken = (id) => [{ type: "attachment", uuid: `${id}-h`, attachment: { type: "hook_non_blocking_error", hookName: "PostToolUse:Write" } }];
+  const broken = (id) => [{ type: "attachment", uuid: `${id}-h`, timestamp: ago(1), sessionId: id, attachment: { type: "hook_non_blocking_error", hookName: "PostToolUse:Write" } }];
   for (const name of ["dover", "leith", "wick"]) it.write(`-src-${name}/a.jsonl`, session(name, { output: NESTED, more: broken(name) }));
   it.json("scan");
   const status = it.json("status");
@@ -188,6 +263,9 @@ test("a fix keeps the old file, and status compares before with since", (t) => {
   assert.deepEqual([controls[0].before, controls[0].after], [{ sessions: 3, eligible: 3 }, { sessions: 1, eligible: 2 }]);
   assert.deepEqual(undecided, []);
   assert.match(it.call("status").stdout, /3 of 3 before, 1 of 2 since/);
+  assert.match(it.call("record", "clippy/exessive_nesting", "fixed", "--note", "x").stderr, /no session had the problem/);
+  it.json("record", "rule/tides", "fixed", "--note", "repeated another");
+  assert.equal(it.json("status").controls.length, 1);
   it.json("record", "clippy/excessive_nesting", "reopened", "--note", "it did not help");
   assert.equal(it.json("status").undecided.length, 1);
 });
@@ -228,11 +306,16 @@ test("one scan runs at a time, and a lock that was left behind is taken over", (
   threeProjects(it);
   mkdirSync(it.state, { recursive: true });
   const lock = join(it.state, "scan.lock");
-  writeFileSync(lock, "");
+  writeFileSync(lock, String(process.pid));
   assert.match(it.call("scan").stderr, /another scan is running/);
+  assert.ok(existsSync(lock));
   utimesSync(lock, new Date(0), new Date(0));
   assert.equal(it.json("scan").read, 3);
   assert.ok(!existsSync(lock));
+  writeFileSync(lock, String(spawnSync("true").pid));
+  assert.match(it.json("status").failed, /stopped before it finished/);
+  assert.equal(it.json("scan").unchanged, 3);
+  assert.equal(it.json("status").failed, null);
 });
 
 test("rules lists what loads, from the home folder down, and the faults in the memory index", (t) => {
@@ -250,14 +333,17 @@ test("rules lists what loads, from the home folder down, and the faults in the m
   const found = it.json("rules", project);
   assert.deepEqual(found.files.map((file) => file.path.slice(it.folder.length + 1)), Object.keys(files));
   assert.equal(found.files[2].lines, 2);
-  assert.deepEqual(found.memories.map((file) => file.path), [join(memory, "here.md"), join(memory, "lost.md")]);
+  assert.deepEqual(found.memories.map((file) => file.path), ["MEMORY.md", "here.md", "lost.md"].map((name) => join(memory, name)));
+  mkdirSync(join(project, "src"));
+  assert.equal(it.json("rules", join(project, "src")).memories.length, 3);
+  assert.equal(it.call("rules", join(project, "gone")).status, 1);
   assert.deepEqual(found.faults.map((entry) => entry.path), [join(memory, "gone.md"), join(memory, "lost.md")]);
   assert.match(it.call("rules", project).stdout, /a memory is not in the index/);
 });
 
 test("wrong use exits with 2 and says what is needed", (t) => {
   const it = home(t);
-  for (const args of [[], ["guess"], ["list", "--wrong"], ["scan", "--format", "xml"], ["record", "a/b", "maybe"], ["record", "a/b", "fixed"], ["separate"]]) assert.equal(it.call(...args).status, 2, args.join(" "));
+  for (const args of [[], ["guess"], ["list", "--wrong"], ["scan", "--format", "xml"], ["record", "a/b", "maybe"], ["record", "a/b", "fixed"], ["separate"], ["where"]]) assert.equal(it.call(...args).status, 2, args.join(" "));
   assert.equal(it.call("--help").status, 0);
   const early = it.call("status");
   assert.equal(early.status, 1);
