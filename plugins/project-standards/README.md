@@ -40,7 +40,7 @@ it or told the agent to continue. Otherwise the agent suggests it once.
 | Repository | `repo-layout`, `documentation`, `decision-records`, `planning` |
 | Interfaces | `cli-design`, `config-and-folders`, `error-reporting`, `mcp-servers`, `observability`, `data-handling` |
 | Documents | `project-docs` |
-| Quality and delivery | `testing`, `ci-security`, `releases`, `git-workflow`, `stacked-prs`, `health-review` |
+| Quality and delivery | `testing`, `ci-security`, `releases`, `git-workflow`, `stacked-prs`, `health-review`, `session-review` |
 | Claude Code | `claude-plugins` |
 
 To write, check, or review documents, ask for that, such as "update the docs
@@ -62,9 +62,19 @@ node skills/project-start/scripts/audit.mjs <repository>
 [Audit reference](skills/project-start/references/audit.md) lists the checks and
 how to record an exception.
 
-## The hook
+## Find what keeps going wrong
 
-The plugin has one hook. When an agent ends its turn with a question for you in
+Type `/project-standards:session-review`. A script counts the problems that repeat
+across your Claude Code sessions: broken lint rules, failing hooks, and questions asked in
+text. You choose one, agree the fix, and later see whether it helped. The counts stay on
+your computer, in `~/.local/state/session-review`, and hold no message text.
+
+After your first scan, a hook repeats it daily in the background and tells you once about
+each new problem. To turn the hook off, set `PROJECT_STANDARDS_REVIEW=off`.
+
+## The question hook
+
+When an agent ends its turn with a question for you in
 text, the hook sends it back once, to ask through the question tool. Quoted text,
 code, and tables do not count, and it stays quiet in CI and in scripted runs. To turn it off, set `PROJECT_STANDARDS_ASK=off` in
 the `env` part of your Claude Code settings.
