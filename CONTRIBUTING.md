@@ -25,6 +25,10 @@ When a plugin stored here changes, raise the `version` in its
 # The two catalogs agree.
 python3 scripts/check_catalogs.py
 
+# Admission refuses a pin that is not the commit of the verified release.
+# Needs an authenticated gh.
+node --test scripts/admission-pin.test.mjs
+
 # The marketplace and each plugin stored here are valid.
 claude plugin validate .
 for plugin in plugins/*/; do claude plugin validate "$plugin"; done

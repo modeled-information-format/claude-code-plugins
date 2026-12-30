@@ -9,6 +9,13 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Security
+
+- **[Catalog admission]** the tag that an external entry names must now point to the
+  commit that the entry pins. Until now, the check verified the release of the tag and did
+  not compare the two. The guide to adding a plugin now looks up the commit of an
+  annotated tag correctly.
+
 ## [0.11.0] - 2026-12-29
 
 ### Added

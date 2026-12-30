@@ -43,19 +43,18 @@ author plugin → its repo attests its tarball (provenance + SBOM + gate verdict
 
 ## 1. Resolve the source commit SHA
 
-Pin to an immutable 40-char commit SHA, never a tag or branch. Resolve it at use
-time:
+Pin to an immutable 40-char commit SHA, never a tag or branch. Resolve the commit
+of the release's tag at use time:
 
 ```bash
-gh api repos/<owner>/<plugin-repo>/git/ref/tags/<tag> \
-  --jq '.object.sha'
+gh api repos/<owner>/<plugin-repo>/commits/refs/tags/<tag> --jq .sha
 ```
 
 ## 2. Add a `git-subdir` + `sha` entry to `marketplace.json`
 
 Append an entry to the `plugins` array. The `sha` is the effective pin — when
-both `ref` and `sha` are present, the digest is the identity and the ref is only
-a human-readable label.
+both `ref` and `sha` are present, the digest is the identity. The `ref` names the
+release that admission verifies, so its tag must point to the `sha`.
 
 ```jsonc
 {
@@ -66,7 +65,7 @@ a human-readable label.
     "source": "git-subdir",                          // plugin lives in a subdirectory of a repo
     "url": "https://github.com/<owner>/<repo>.git",  // the external plugin's source repo (full git URL)
     "path": "plugins/<plugin-name>",                 // subdirectory holding the plugin's .claude-plugin/
-    "ref": "v1.2.3",                                 // human-readable label (mutable)
+    "ref": "v1.2.3",                                 // tag of the release; must point to the sha
     "sha": "<40-char-commit-sha>"                    // EFFECTIVE PIN — immutable identity
   },
   "license": "<SPDX-id>",
@@ -129,6 +128,8 @@ required status check) and fails closed unless **all** of these hold:
 - `claude plugin validate` passes (canonical manifest check);
 - the Codex catalog lists the same plugins at the same commits, each under its
   manifest's name;
+- the tag in an external entry's `ref` **points to the pinned `sha`**. Without a `ref`,
+  a release whose tag points to the `sha` must exist;
 - each external entry's pinned release **attestations verify fail-closed** (SLSA
   provenance), using the same verify the central catalog-updater runs.
 

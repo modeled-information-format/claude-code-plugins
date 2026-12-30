@@ -129,8 +129,8 @@ The repository follows Anthropic's documented plugin layout.
 | `<plugin>/.mcp.json` | optional | Bundled MCP server definitions |
 
 Plugin sources support a native **40-char `sha`** pin. When both `ref` and `sha`
-are set, the `sha` is the effective pin — the ref is a label, the digest is the
-identity.
+are set, the `sha` is the effective pin: the digest is the identity. Admission
+requires the tag in `ref` to point to it.
 
 ## Gates and attestations
 
