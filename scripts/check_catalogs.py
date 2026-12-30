@@ -21,20 +21,55 @@ CODEX = ".agents/plugins/marketplace.json"
 SHA = re.compile(r"[0-9a-f]{40}")
 
 
+GITHUB_URL = re.compile(r"(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)(.+)", re.IGNORECASE)
+PATH = re.compile(r"(?!\.{1,2}(/|$))[A-Za-z0-9._-]+(/(?!\.{1,2}(/|$))[A-Za-z0-9._-]+)*")
+REPO = re.compile(r"[a-z0-9_-]+/(?!\.{1,2}$)[a-z0-9._-]+")
+
+
+def repository(src, field):
+    """Lower-case owner/repo on github.com that `repo` or `url` of a source names."""
+    name = str(src.get(field, "")).strip().rstrip("/")
+    if field == "url":
+        url = GITHUB_URL.fullmatch(name)
+        if url:
+            name = url.group(1).removesuffix(".git")
+        elif src["source"] != "git-subdir":  # only git-subdir takes owner/repo here
+            name = ""
+    if not REPO.fullmatch(name.lower()):
+        raise ValueError(f"{field} {src.get(field)!r} does not name a github.com repository")
+    return name.lower()
+
+
 def target(src, plugin_root=""):
     """(repo, path) a source points at; repo is None for a plugin in this repo.
 
-    Accepts every spelling catalog-admission and the catalog-updater accept.
+    Reads the fields that Claude Code and Codex read: `repo` for a `github` source,
+    `url` for `url` and `git-subdir`, and `path` for `git-subdir` alone. They ignore
+    any other field without a message, so one that says something else is refused.
+    Raises ValueError for a source that admission cannot verify.
+    https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources
     """
     if isinstance(src, str):
         if not src.startswith("./") and plugin_root:  # bare name, resolved against metadata.pluginRoot
             src = f"{plugin_root.strip('/')}/{src}"
         return None, src.removeprefix("./").strip("/")
-    path = (src.get("subdir") or src.get("path") or "").removeprefix("./").strip("/")
-    if src.get("source") == "local":
+    kind = src.get("source")
+    path = str(src.get("path") or "").removeprefix("./").strip("/")
+    if kind == "local":
         return None, path
-    repo = src.get("repo") or re.sub(r"^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)", "", src.get("url", ""))
-    return repo.strip("/").removesuffix(".git").lower(), path
+    if kind not in ("github", "url", "git-subdir"):
+        raise ValueError(f"source type {kind!r} cannot be verified; use github, url or git-subdir")
+    used, other = ("repo", "url") if kind == "github" else ("url", "repo")
+    repo = repository(src, used)
+    if other in src and repository(src, other) != repo:
+        raise ValueError(f"repo {src['repo']!r} and url {src['url']!r} do not name the same repository")
+    if "subdir" in src or (kind != "git-subdir" and "path" in src):
+        raise ValueError(f"a {kind} source does not use {'subdir' if 'subdir' in src else 'path'}; "
+                         "name the directory in the path of a git-subdir source")
+    path = "" if path == "." else path
+    if path and not PATH.fullmatch(path):  # it becomes part of a URL
+        raise ValueError(f"path {src['path']!r} is not a plain directory path")
+    return repo, path
 
 
 def pin(src):
@@ -61,7 +96,11 @@ def check(claude, codex, manifests=False):
     for rel, cat in ((CLAUDE, claude), (CODEX, codex)):
         seen = {}
         for p in cat.get("plugins", []):
-            t = target(p["source"], cat.get("metadata", {}).get("pluginRoot", ""))
+            try:
+                t = target(p["source"], cat.get("metadata", {}).get("pluginRoot", ""))
+            except ValueError as e:
+                errs.append(f"{rel}: {p['name']!r}: {e}")
+                continue
             if t in seen:
                 errs.append(f"{rel}: {p['name']!r} and {seen[t]['name']!r} point at the same plugin")
             seen[t] = p
