@@ -66,7 +66,7 @@ how to record an exception.
 
 The plugin has one hook. When an agent ends its turn with a question for you in
 text, the hook sends it back once, to ask through the question tool. Quoted text,
-code, and tables do not count. To turn it off, set `PROJECT_STANDARDS_ASK=off` in
+code, and tables do not count, and it stays quiet in CI and in scripted runs. To turn it off, set `PROJECT_STANDARDS_ASK=off` in
 the `env` part of your Claude Code settings.
 
 ## Change a preference

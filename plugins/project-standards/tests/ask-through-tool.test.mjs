@@ -38,7 +38,21 @@ test("a question in text is sent back, and the reason quotes it", (t) => {
 });
 
 test("a decision without a question mark is sent back too", () => {
-  for (const text of ["**Decisions for you**\n1. The port", "Let me know which one fits.", "It is your call."]) assert.ok(asks(text), text);
+  for (const text of ["**Decisions for you**\n1. The port", "Let me know which one fits.", "It is your call.", "**Your decision:** the port", "Task 8 still needs your decision.", "That\u2019s your call."])
+    assert.ok(asks(text), text);
+});
+
+test("a question is found beside a link, code, a quotation, or a closing mark", () => {
+  for (const text of [
+    "Is the right page https://example.com/tides?",
+    "Which fits, [A](https://a.example)?",
+    "Should we run `tides`?",
+    'Do we keep "Dover"?',
+    "_Which port?_",
+    "[Which port?]",
+    "Which port\uff1f",
+  ])
+    assert.ok(asks(text), text);
 });
 
 test("a report, and a question in code, a quotation, a table, or a link, passes", () => {
@@ -51,6 +65,13 @@ test("a report, and a question in code, a quotation, a table, or a link, passes"
     "> Which port?",
     "| Which port? | Dover |",
     "See https://example.com/tides?port=dover for more.",
+    "~~~\nwhich port?\n~~~",
+    "    const port = given ? given : 80;",
+    "There are no decisions for you.",
+    "It ended without any open questions for you.",
+    "your call to `parse()` fails",
+    "I recorded your decision in the notes.",
+    "**Your decision is in the specs:** one port.",
   ])
     assert.equal(asks(text), null, text);
 });
@@ -67,12 +88,18 @@ test("rows from a helper, from Claude Code itself, and rows that cannot be read 
   assert.equal(stop(t, "Which port?", [prompt("go"), tool("AskUserQuestion"), prompt("note", { isMeta: true })]).answer, null);
 });
 
+test("a summary of a long session does not hide that the tool was used", (t) => {
+  const summary = prompt("so far", { isCompactSummary: true });
+  assert.equal(stop(t, "Which port?", [prompt("go"), tool("AskUserQuestion"), result, summary]).answer, null);
+});
+
 test("a turn is sent back only once", (t) => {
   assert.equal(stop(t, "Which port?", [prompt("go")], { input: { stop_hook_active: true } }).answer, null);
 });
 
 test("a run with nobody there to answer passes", (t) => {
   assert.equal(stop(t, "Which port?", [prompt("go", { entrypoint: "sdk-cli" })]).answer, null);
+  assert.equal(stop(t, "Which port?", [prompt("go")], { env: { CI: "true" } }).answer, null);
 });
 
 test("the owner can turn it off", (t) => {
