@@ -37,6 +37,9 @@ for plugin in plugins/*/; do claude plugin validate "$plugin"; done
 (cd plugins/project-standards && node --test tests/*.test.mjs)
 (cd plugins/mif-mcp && node --test tests/*.test.mjs)
 
+# The release workflow publishes only for a pushed version tag.
+node --test scripts/release-workflow.test.mjs
+
 # The site builds.
 npm ci && npm run build
 ```
@@ -54,6 +57,23 @@ repository to the
 - Say what changed, what you checked, and what you did not check.
 - An external plugin is admitted only when its attestation verifies. A pull
   request cannot waive that.
+
+## Release
+
+Pushing a version tag, such as `v1.2.3`, starts
+[`release.yml`](.github/workflows/release.yml), which signs, attests, verifies, and
+publishes the release.
+
+A run of that workflow started by hand is a dry run, on a branch and on a version
+tag alike. It builds the tarball, generates the SBOM, and runs the gates. It signs,
+attests, verifies, and publishes nothing.
+
+To repeat a release that failed, re-run the run that the tag started. Do not start a
+new one by hand:
+
+```bash
+gh run rerun <run-id> --failed
+```
 
 ## Security
 
