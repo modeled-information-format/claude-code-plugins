@@ -180,6 +180,9 @@ jobs:
           --test-coverage-functions=90
           tests/*.test.mjs
 
+      - name: Test that a release workflow run by hand publishes nothing
+        run: node --test scripts/release-workflow.test.mjs
+
       # Exit 1 on a required finding. Accepted exceptions are in
       # .config/project-standards/exceptions.json.
       - name: Audit this repository against project-standards

@@ -9,6 +9,13 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Fixed
+
+- **[Release]** a run of `release.yml` started by hand signs, attests, and publishes
+  nothing, on any ref. Until now, one started on a version tag published, and one
+  started on a branch signed and attested. `CONTRIBUTING.md` says how to repeat a
+  release that failed.
+
 ## [0.11.0] - 2026-12-29
 
 ### Added
