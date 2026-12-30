@@ -109,7 +109,7 @@ jobs:
       contents: read
       security-events: write
       actions: read
-    uses: modeled-information-format/.github/.github/workflows/reusable-manifest-review.yml@4541f4e633aefa059d32972929176d47585636b5
+    uses: modeled-information-format/.github/.github/workflows/reusable-manifest-review.yml@cb5e75834f217d797b09282e9b5ca096cc2413d8
     with:
       directory: .
 

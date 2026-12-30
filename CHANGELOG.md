@@ -34,6 +34,14 @@ Releases before this file was added, up to 0.7.2, are described on the
   commit that the entry pins. Until now, the check verified the release of the tag and did
   not compare the two. The guide to adding a plugin now looks up the commit of an
   annotated tag correctly.
+- **[Catalog admission]** the verified artifact must be built from the pinned commit. An
+  entry for this repository that names a `ref` or a `sha` is verified as any other. In
+  both catalogs, `repo` and `url` of one entry must name the same github.com repository,
+  a directory is read only from the `path` of a `git-subdir` source, as a plain path. A
+  source type that cannot be verified, such as `npm`, `archive` or `command`, is refused.
+- **[Catalog admission]** a plugin stored in this repository is refused as soon as the
+  repository has a Git submodule. The manifest review reports a source type that cannot be
+  verified, as `MR010`.
 
 ## [0.11.0] - 2026-12-29
 

@@ -17,8 +17,9 @@ name: catalog-admission
 #   3. the Codex catalog (.agents/plugins/marketplace.json) lists the same plugins
 #      at the same commits, under the names Codex requires, and
 #   4. each external entry belongs to a release whose tag points to the pinned commit,
-#      and an artifact of that release has every required attestation (SLSA build
-#      provenance). A release without artifacts or attestations is REJECTED.
+#      and an artifact of that release, built from that commit, has every required
+#      attestation (SLSA build provenance). A release without artifacts or
+#      attestations is REJECTED, and so is an entry whose `repo` and `url` differ.
 # A plugin SHA enters the catalog only when these hold.
 #
 # Make this job a REQUIRED status check in branch protection so the pin
@@ -93,22 +94,18 @@ jobs:
           set -euo pipefail
           python3 - .claude-plugin/marketplace.json > entries.tsv <<'PY'
           import json, sys
+          sys.path.insert(0, "scripts")
+          from check_catalogs import target  # the one reading of a source's repo and path
           mp = json.load(open(sys.argv[1]))
           for p in mp.get("plugins", []):
               s = p.get("source")
               if not isinstance(s, dict) or s.get("source") not in ("github", "git-subdir", "url"):
                   continue
               sha = s.get("sha", ""); name = p.get("name", "")
-              if s.get("source") == "github":
-                  slug = s.get("repo", "").strip("/"); path = s.get("path", "").strip("/")
-              else:  # git-subdir / url — accept url+path (claude-canonical) or repo+subdir (legacy)
-                  raw = (s.get("repo") or s.get("url", "")).strip().rstrip("/")
-                  for pre in ("https://github.com/", "git@github.com:", "ssh://git@github.com/"):
-                      if raw.startswith(pre):
-                          raw = raw[len(pre):]
-                          break
-                  slug = raw.removesuffix(".git").strip("/")  # non-github -> invalid slug -> fail-closed
-                  path = (s.get("subdir") or s.get("path") or "").strip("/")
+              try:
+                  slug, path = target(s)
+              except ValueError as e:
+                  sys.exit("::error::%s: %s" % (name, e))
               man = (path + "/" if path else "") + ".claude-plugin/plugin.json"
               print("%s	%s	%s	%s" % (name, slug, man, sha))
           PY
@@ -133,16 +130,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/check_catalogs.py --manifests
 
-      - name: Test that a pin outside the verified release is refused
+      - name: Test that admission refuses what it cannot verify
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node --test scripts/admission-pin.test.mjs
+        run: node --test scripts/admission-pin.test.mjs scripts/check-catalogs.test.mjs
 
       # Fail-closed verification of every external entry's attestations, shared
       # with the central catalog-updater hub so "what must verify for an external
       # entry" lives in one place.
       - name: Verify external entries' attestations (shared, fail-closed)
-        uses: modeled-information-format/.github/.github/actions/plugin-catalog-update@4ce8685f7b152d1e35a2f01d369852c84714ae6b # .github#140: the tag must point to the pinned commit
+        uses: modeled-information-format/.github/.github/actions/plugin-catalog-update@cb5e75834f217d797b09282e9b5ca096cc2413d8 # .github#143: one repository, the pinned commit, a verifiable source type, no submodule
         with:
           mode: verify
           repo: ${{ github.repository }}
