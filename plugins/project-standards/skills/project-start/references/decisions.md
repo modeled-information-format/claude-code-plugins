@@ -62,7 +62,10 @@ something they said.
 | 53 | `project-docs` delivers every change to documents as a stack of draft pull requests, one for each group of related work, as a core step and not an option. The stack starts when the groups are agreed, before the writing. A script checks it before it is pushed. The owner hears the cost first, and it is merged once | Owner, 2026-12-27. How to group, and what the script checks, are derived |
 | 54 | One skill, `stacked-prs`, holds every rule for stacks, and the others use it. It uses `gh stack` fully, and a script checks before each step that can lose work. It was built with evals | Owner, 2026-12-27. What the script checks is derived |
 | 55 | An agent starts a health review when the owner has asked for it or told it to continue. Otherwise it suggests one once | Owner, 2026-12-28 |
-| 56 | Everything else in these skills | Derived |
+| 56 | A question for the owner in text is sent back once, to be asked through the question tool. The hook is on wherever the plugin is, and `PROJECT_STANDARDS_ASK=off` turns it off | Owner, 2026-12-30. The switch: Derived |
+| 57 | The `rust` skill states the nesting limit that `clippy.toml` holds | Owner, 2026-12-30, after a test: 9 of 12 tasks broke the limit without the line, and none with it |
+| 58 | `session-review` counts repeated problems with a script, keeps the decisions, and compares the rate before and since a fix. A hook keeps the count fresh, and only after the owner has run the first scan. The skill is short: advice alone made no difference in three tests | Owner, 2026-12-30: a lasting tool, scripts wherever possible. The thresholds: Derived |
+| 59 | Everything else in these skills | Derived |
 
 ## Gaps filled
 

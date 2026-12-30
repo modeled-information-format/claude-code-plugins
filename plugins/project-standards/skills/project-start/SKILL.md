@@ -111,6 +111,7 @@ an existing repository before the owner has seen the list.
 | Git | Branch and pull request, Conventional Commits, signed, squash merge, no approval count | `git-workflow` |
 | Dependent work | A stack of small pull requests, made with `gh stack`, checked before each risky step, and merged once with a squash for each part | `stacked-prs` |
 | Finished product | A review at medium effort, repeated only while it finds important defects, up to an agreed bar, with proof of what was read; start it when the owner has asked for it or told you to continue, and otherwise suggest it once | `health-review` |
+| Repeated problems | Counted from the session logs by a script; look for a rule to change or remove before one to add; the owner decides, and the count shows whether it helped | `session-review` |
 | Claude Code plugins | Skills, not commands; dependency-free Node scripts | `claude-plugins` |
 
 ## Where a rule came from

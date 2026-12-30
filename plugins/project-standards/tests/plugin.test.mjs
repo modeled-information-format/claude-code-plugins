@@ -89,3 +89,9 @@ test("nothing names a home folder or an email address", () => {
     assert.doesNotMatch(read(path), /\/Users\/|\/home\/(?!ana\/)|[\w.+-]+@[\w-]+\.(com|org|net)\b/, path);
   }
 });
+
+test("the rust skill states the nesting limit that clippy.toml holds", () => {
+  const [, limit] = read("skills/rust/assets/clippy.toml").match(/^excessive-nesting-threshold = (\d+)$/m);
+  const words = ["none", "one", "two", "three", "four", "five", "six"];
+  assert.match(read("skills/rust/SKILL.md"), new RegExp(`Nest at most ${words[limit]} levels`));
+});

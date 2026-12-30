@@ -31,6 +31,10 @@ Copy from [assets/](assets/): `Cargo.toml` (root), `member.Cargo.toml`,
   it as narrow as possible and say why in a comment.
 - **No `println!` or `eprintln!`, in binaries too.** Write through
   `std::io::stdout()` with `writeln!`, and handle a failed write.
+- **Nest at most four levels, and count every enclosing block:** `mod`, `impl`,
+  `fn`, loops, `if`, and closures with braces. A method body has room for two more.
+  Use `let ... else`, an early `continue` or `return`, an iterator chain, or a
+  helper function. Clippy refuses more, so deeper code is written twice.
 - **Keep binaries thin:** parse, call a library, render. Split a command-line
   crate into one module per command.
 - Small topic modules, private, with the public API re-exported from `lib.rs`.

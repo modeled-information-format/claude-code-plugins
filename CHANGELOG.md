@@ -9,6 +9,20 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
+### Added
+
+- **[project-standards]** 0.10.0: **a new tool, `session-review`**, counts what keeps going
+  wrong across your Claude Code sessions, keeps your decisions, and shows whether a fix
+  helped. After your first scan, a hook repeats it daily and tells you once about each new
+  problem; `PROJECT_STANDARDS_REVIEW=off` turns that off. It changes nothing without your yes.
+- **[project-standards]** 0.9.0: **a hook sends an agent back when it asks you something in
+  text**, so that the question comes through the question tool. It does so once in a turn, and
+  not in a run with nobody there to answer. Set `PROJECT_STANDARDS_ASK=off` to turn it off.
+- **[project-standards]** 0.9.0: the `rust` skill states the limit of four nesting levels, how
+  they are counted, and what to do instead. Before, only Clippy knew it.
+
 ### Fixed
 
 - **[Release]** a run of `release.yml` started by hand signs, attests, and publishes
