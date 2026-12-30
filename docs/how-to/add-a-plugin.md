@@ -135,6 +135,9 @@ required status check) and fails closed unless **all** of these hold:
 - the source is a path in this marketplace, or of the type `github`, `url` or
   `git-subdir`. Another type, such as `npm`, `archive` or `command`, **cannot be verified**
   and is rejected;
+- this repository has **no Git submodule** while the catalog lists a plugin stored here.
+  Files of a submodule come from another repository and are not verified, so a marketplace
+  with a submodule is refused;
 - the release artifact was **built from the pinned commit**, as its attestation records
   it. A release attested by a workflow that ran on a branch does not pass;
 - each external entry's pinned release **attestations verify fail-closed** (SLSA

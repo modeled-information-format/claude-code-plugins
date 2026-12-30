@@ -2,7 +2,8 @@
 //
 // The check itself lives in the shared action. This test gets the action at the commit
 // that catalog-admission.yml pins, and runs it on invented catalogs with a stand-in for
-// `gh`. So it also fails when the workflow pins a commit without the check.
+// `gh`. So it also fails when the workflow pins a commit without the check. It treats the
+// script inside the shared manifest review in the same way.
 // It needs Python and an authenticated `gh`. Run: node --test scripts/admission-pin.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -45,14 +46,20 @@ assert.ok(commit, "catalog-admission.yml does not run the action in verify mode 
 const dir = mkdtempSync(join(tmpdir(), "admission-pin-"));
 after(() => rmSync(dir, { recursive: true }));
 const [owner, repo, ...path] = ACTION.split("/");
+/** A file of the shared repository at a commit. */
+const shared = (file, ref) => execFileSync("gh", [
+  "api", "-H", "Accept: application/vnd.github.raw+json", `repos/${owner}/${repo}/contents/${file}?ref=${ref}`,
+], { encoding: "utf8" });
 const engine = join(dir, "catalog_update.py");
-writeFileSync(engine, execFileSync("gh", [
-  "api", "-H", "Accept: application/vnd.github.raw+json",
-  `repos/${owner}/${repo}/contents/${path.join("/")}/catalog_update.py?ref=${commit}`,
-]));
+writeFileSync(engine, shared(`${path.join("/")}/catalog_update.py`, commit));
 mkdirSync(join(dir, "bin"));
 writeFileSync(join(dir, "bin", "gh"), GH, { mode: 0o755 });
-execFileSync("git", ["init", "--quiet", dir]); // a marketplace is a Git checkout
+
+// A Git hook sets GIT_DIR and GIT_INDEX_FILE, which would point Git at this repository.
+const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
+env.PATH = join(dir, "bin") + delimiter + env.PATH;
+const git = (...args) => execFileSync("git", ["-C", dir, ...args], { env });
+git("init", "--quiet"); // a marketplace is a Git checkout
 
 /** Run admission on a catalog with this one entry. */
 function admit(source, marketplace = "acme/marketplace") {
@@ -61,7 +68,7 @@ function admit(source, marketplace = "acme/marketplace") {
   return spawnSync(
     "python3",
     [engine, "--mode", "verify", "--repo", marketplace, "--marketplace", catalog],
-    { encoding: "utf8", env: { ...process.env, PATH: join(dir, "bin") + delimiter + process.env.PATH } },
+    { encoding: "utf8", env },
   );
 }
 
@@ -113,6 +120,40 @@ test("a plugin stored in the marketplace is admitted", () => {
   const run = admit("./plugins/widgets");
   assert.equal(run.status, 0, run.stdout + run.stderr);
 });
+
+test("a plugin stored in a marketplace with a submodule is refused", () => {
+  git("update-index", "--add", "--cacheinfo", `160000,${OTHER},elsewhere`);
+  try {
+    const local = admit("./plugins/widgets");
+    assert.equal(local.status, 1, local.stdout + local.stderr);
+    assert.match(local.stdout, /has the submodule elsewhere/);
+    const external = admit({ ...SOURCES[0], ref: "v1.2.3", sha: RELEASED });
+    assert.equal(external.status, 0, external.stdout + external.stderr);
+  } finally {
+    git("update-index", "--force-remove", "elsewhere");
+  }
+});
+
+for (const name of ["quality-gates.yml", "release.yml"]) {
+  test(`${name}: the manifest review reports a source type that cannot be verified`, () => {
+    const caller = readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8");
+    const file = ".github/workflows/reusable-manifest-review.yml";
+    const pin = new RegExp(`uses: ${owner}/${repo}/${file}@([0-9a-f]{40})\\b`.replaceAll(".", "\\.")).exec(caller)?.[1];
+    assert.ok(pin, `${name} does not call the manifest review at a full commit SHA`);
+    const script = /<<'PY'\n([^]*?)\n +PY\n/.exec(shared(file, pin))[1].replace(/^ {10}/gm, "");
+    writeFileSync(join(dir, "review.py"), script);
+    const root = join(dir, "review");
+    mkdirSync(join(root, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(root, ".claude-plugin", "marketplace.json"), JSON.stringify({
+      name: "m", owner: { name: "o" },
+      plugins: [{ name: "local", source: "./plugins/local" }, ...["npm", "archive", "command"].map((source) => ({ name: source, source: { source } }))],
+    }));
+    const run = spawnSync("python3", [join(dir, "review.py"), root], { encoding: "utf8", env });
+    assert.equal(run.status, 0, run.stderr);
+    const findings = JSON.parse(run.stdout).runs[0].results.map((result) => result.message.text);
+    assert.deepEqual(findings.map((text) => /source type '(\w+)'/.exec(text)?.[1]), ["npm", "archive", "command"]);
+  });
+}
 
 test("a tag that does not exist is refused", () => {
   const run = admit({ ...SOURCES[0], ref: "v9.9.9", sha: RELEASED });
