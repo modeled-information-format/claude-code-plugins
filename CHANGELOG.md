@@ -9,6 +9,8 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
 ### Added
 
 - **[project-standards]** 0.10.0: **a new tool, `session-review`**, counts what keeps going
