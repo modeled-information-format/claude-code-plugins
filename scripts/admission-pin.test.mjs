@@ -15,12 +15,17 @@ const ACTION = "modeled-information-format/.github/.github/actions/plugin-catalo
 const RELEASED = "1".repeat(40);
 const OTHER = "2".repeat(40);
 
-// Every release has one attested artifact. The tag v1.2.3 is the only one that exists.
+// The tags v1.2.3 and v1.2.4 exist, and point to the same commit. Each release has one
+// attested artifact; the one of v1.2.4 was built from another commit.
 const GH = `#!/bin/sh
 args="$*"
 case "$args" in
-  "api repos/acme/widgets/commits/refs/tags/v1.2.3 "*) echo ${RELEASED} ;;
-  "release download "*" --dir "*) echo invented > "\${args##* --dir }/widgets.tar.gz" ;;
+  "api repos/acme/widgets/commits/refs/tags/v1.2."[34]" "*) echo ${RELEASED} ;;
+  "release download v1.2.3 "*" --dir "*) echo invented > "\${args##* --dir }/${RELEASED}" ;;
+  "release download v1.2.4 "*" --dir "*) echo invented > "\${args##* --dir }/${OTHER}" ;;
+  "attestation verify "*" --source-digest "*)
+    wanted="\${args##* --source-digest }"
+    [ "\${wanted%% *}" = "$(basename "$3")" ] && echo "[]" ;;
   "attestation verify "*) echo "[]" ;;
   *) echo "not found: $args" >&2; exit 1 ;;
 esac
@@ -47,14 +52,15 @@ writeFileSync(engine, execFileSync("gh", [
 ]));
 mkdirSync(join(dir, "bin"));
 writeFileSync(join(dir, "bin", "gh"), GH, { mode: 0o755 });
+execFileSync("git", ["init", "--quiet", dir]); // a marketplace is a Git checkout
 
 /** Run admission on a catalog with this one entry. */
-function admit(source) {
+function admit(source, marketplace = "acme/marketplace") {
   const catalog = join(dir, "marketplace.json");
   writeFileSync(catalog, JSON.stringify({ plugins: [{ name: "widgets", source }] }));
   return spawnSync(
     "python3",
-    [engine, "--mode", "verify", "--repo", "acme/marketplace", "--marketplace", catalog],
+    [engine, "--mode", "verify", "--repo", marketplace, "--marketplace", catalog],
     { encoding: "utf8", env: { ...process.env, PATH: join(dir, "bin") + delimiter + process.env.PATH } },
   );
 }
@@ -72,6 +78,41 @@ for (const source of SOURCES) {
     assert.match(run.stdout, new RegExp(`points to ${RELEASED}, but the entry pins ${OTHER}`));
   });
 }
+
+test("an artifact built from another commit is refused", () => {
+  const run = admit({ ...SOURCES[0], ref: "v1.2.4", sha: RELEASED });
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.match(run.stdout, /failed verification/);
+});
+
+test("an entry for the marketplace's own repository is held to its release", () => {
+  const refused = admit({ ...SOURCES[0], ref: "v1.2.3", sha: OTHER }, "acme/widgets");
+  assert.equal(refused.status, 1, refused.stdout + refused.stderr);
+  const admitted = admit({ ...SOURCES[0], ref: "v1.2.3", sha: RELEASED }, "acme/widgets");
+  assert.equal(admitted.status, 0, admitted.stdout + admitted.stderr);
+  assert.match(admitted.stdout, /attestations verified/);
+});
+
+test("a repo and a url of different repositories are refused", () => {
+  for (const url of ["https://github.com/acme/other.git", "https://git.example/acme/widgets.git"]) {
+    const run = admit({ source: "url", repo: "acme/widgets", url, ref: "v1.2.3", sha: RELEASED });
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+  }
+});
+
+test("a source type that cannot be verified is refused", () => {
+  for (const source of [{ source: "npm", package: "widgets" }, { source: "archive", url: "https://files.example/w.zip" },
+    { source: "command", command: "widgets path" }, { source: "invented" }]) {
+    const run = admit(source);
+    assert.equal(run.status, 1, run.stdout + run.stderr);
+    assert.match(run.stdout, /cannot be verified/);
+  }
+});
+
+test("a plugin stored in the marketplace is admitted", () => {
+  const run = admit("./plugins/widgets");
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+});
 
 test("a tag that does not exist is refused", () => {
   const run = admit({ ...SOURCES[0], ref: "v9.9.9", sha: RELEASED });

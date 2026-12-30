@@ -25,9 +25,9 @@ When a plugin stored here changes, raise the `version` in its
 # The two catalogs agree.
 python3 scripts/check_catalogs.py
 
-# Admission refuses a pin that is not the commit of the verified release.
-# Needs an authenticated gh.
-node --test scripts/admission-pin.test.mjs
+# Admission refuses a pin that is not the commit of the verified release, and a source
+# that does not name one repository. Needs an authenticated gh.
+node --test scripts/admission-pin.test.mjs scripts/check-catalogs.test.mjs
 
 # The marketplace and each plugin stored here are valid.
 claude plugin validate .
@@ -67,6 +67,10 @@ publishes the release.
 A run of that workflow started by hand is a dry run, on a branch and on a version
 tag alike. It builds the tarball, generates the SBOM, and runs the gates. It signs,
 attests, verifies, and publishes nothing.
+
+Do not start it on the tag `v0.11.0` or an older one. GitHub takes the workflow file from
+the ref that a run is started on, and those tags hold an earlier version of `release.yml`,
+which can still sign and publish in a run started by hand.
 
 To repeat a release that failed, re-run the run that the tag started. Do not start a
 new one by hand:

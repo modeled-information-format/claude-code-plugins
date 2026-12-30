@@ -130,6 +130,13 @@ required status check) and fails closed unless **all** of these hold:
   manifest's name;
 - the tag in an external entry's `ref` **points to the pinned `sha`**. Without a `ref`,
   a release whose tag points to the `sha` must exist;
+- the entry names **one repository on github.com**: `repo` for a `github` source, `url`
+  for `url` and `git-subdir`. If it gives both, they must name the same repository;
+- the source is a path in this marketplace, or of the type `github`, `url` or
+  `git-subdir`. Another type, such as `npm`, `archive` or `command`, **cannot be verified**
+  and is rejected;
+- the release artifact was **built from the pinned commit**, as its attestation records
+  it. A release attested by a workflow that ran on a branch does not pass;
 - each external entry's pinned release **attestations verify fail-closed** (SLSA
   provenance), using the same verify the central catalog-updater runs.
 
