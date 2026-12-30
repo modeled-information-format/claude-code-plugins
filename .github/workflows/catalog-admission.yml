@@ -139,7 +139,7 @@ jobs:
       # with the central catalog-updater hub so "what must verify for an external
       # entry" lives in one place.
       - name: Verify external entries' attestations (shared, fail-closed)
-        uses: modeled-information-format/.github/.github/actions/plugin-catalog-update@c81c49d7c8783a2e8da6ca4aa8168c3f8b5926a7 # .github#142: one repository, the pinned commit, a verifiable source type
+        uses: modeled-information-format/.github/.github/actions/plugin-catalog-update@cb5e75834f217d797b09282e9b5ca096cc2413d8 # .github#143: one repository, the pinned commit, a verifiable source type, no submodule
         with:
           mode: verify
           repo: ${{ github.repository }}
