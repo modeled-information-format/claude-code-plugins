@@ -175,6 +175,7 @@ jobs:
         run: >-
           node --test --experimental-test-coverage
           --test-coverage-include='skills/**/*.mjs'
+          --test-coverage-include='hooks/*.mjs'
           --test-coverage-lines=90
           --test-coverage-branches=90
           --test-coverage-functions=90

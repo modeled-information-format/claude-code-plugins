@@ -9,6 +9,14 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Added
+
+- **[project-standards]** 0.9.0: **a hook sends an agent back when it asks you something in
+  text**, so that the question comes through the question tool. It does so once in a turn, and
+  not in a run with nobody there to answer. Set `PROJECT_STANDARDS_ASK=off` to turn it off.
+- **[project-standards]** 0.9.0: the `rust` skill states the limit of four nesting levels, how
+  they are counted, and what to do instead. Before, only Clippy knew it.
+
 ### Fixed
 
 - **[Release]** a run of `release.yml` started by hand signs, attests, and publishes

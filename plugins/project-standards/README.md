@@ -62,6 +62,13 @@ node skills/project-start/scripts/audit.mjs <repository>
 [Audit reference](skills/project-start/references/audit.md) lists the checks and
 how to record an exception.
 
+## The hook
+
+The plugin has one hook. When an agent ends its turn with a question for you in
+text, the hook sends it back once, to ask through the question tool. Quoted text,
+code, and tables do not count. To turn it off, set `PROJECT_STANDARDS_ASK=off` in
+the `env` part of your Claude Code settings.
+
 ## Change a preference
 
 [The decision log](skills/project-start/references/decisions.md) says which rules
