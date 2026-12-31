@@ -22,6 +22,13 @@ Guidance for coding agents in this repository.
 - **No credentials** in the repository, configuration, fixtures, or output.
 - **No real content in fixtures.** Everything under `fixtures/` is invented.
 
+## Code navigation (LSP)
+
+- For questions about code symbols, use the LSP tool where names are ambiguous. ToolSearch with "select:LSP" loads it. Check its first answer with a text search.
+- Before using LSP, set the working directory to the root of the repository or worktree that holds the code.
+- Use one LSP instance per repository or worktree. Never let one instance span repositories.
+- To work in another repository, use a separate session or subagent rooted there. If you cannot, say so and use text search.
+
 ## Gates
 
 `<just check>` runs everything CI requires. Run it before every commit and
