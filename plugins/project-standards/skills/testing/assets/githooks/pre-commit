@@ -9,5 +9,9 @@ if [ -z "${GLOBAL_HOOK_RAN:-}" ] && [ -n "$global" ] && [ -x "$global/pre-commit
     GLOBAL_HOOK_RAN=1 "$global/pre-commit" "$@"
 fi
 
+# Git tells a hook which repository and index to use. A test that makes a repository
+# of its own would then write to this one, so clear that first.
+while read -r name; do unset "$name"; done < <(git rev-parse --local-env-vars)
+
 # Use whichever task runner the project has.
 if [ -f justfile ]; then JUST_TIME=true exec just check; else exec npm run check; fi

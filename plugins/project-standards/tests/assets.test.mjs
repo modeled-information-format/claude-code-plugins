@@ -106,6 +106,41 @@ test("each hook runs the global hook of its name once, before its own checks", (
   }
 });
 
+test("tests that use Git in a hook do not touch the repository that is being committed to", () => {
+  const root = mkdtempSync(join(work, "worktree-"));
+  const env = Object.fromEntries(Object.entries({ ...process.env, GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" }).filter(([name]) => !/^GIT_(DIR|INDEX_FILE|WORK_TREE|PREFIX)$/.test(name)));
+  writeFileSync(join(root, "gitconfig"), "[user]\n\tname = Marlin\n\temail = marlin\n[commit]\n\tgpgsign = false\n");
+  const git = (cwd, ...args) => {
+    const ran = spawnSync("git", args, { cwd, env, encoding: "utf8" });
+    assert.equal(ran.status, 0, ran.stderr);
+    return ran.stdout.trim();
+  };
+  const main = join(root, "main");
+  const linked = join(root, "linked");
+  mkdirSync(join(main, ".githooks"), { recursive: true });
+  for (const hook of ["pre-commit", "pre-merge-commit"]) cpSync(join(skills, "testing/assets/githooks", hook), join(main, ".githooks", hook));
+  // A project whose tests make a repository of their own, as many do.
+  writeFileSync(join(main, "check.sh"), 'set -e\nd="$(mktemp -d "$1/other-XXXX")"\ncd "$d"\ngit init -q .\necho stray > stray.txt\ngit add stray.txt\ngit commit -q --no-verify -m stray\n');
+  writeFileSync(join(main, "package.json"), JSON.stringify({ private: true, scripts: { check: `bash check.sh "${root}"` } }));
+  git(main, "init", "-q", "-b", "main");
+  git(main, "add", ".");
+  git(main, "commit", "-q", "-m", "first");
+  git(main, "config", "core.hooksPath", ".githooks");
+  git(main, "worktree", "add", "-q", "-b", "work", linked);
+  writeFileSync(join(linked, "tide.txt"), "low\n");
+  git(linked, "add", "tide.txt");
+  git(linked, "commit", "-q", "-m", "second");
+  assert.equal(git(linked, "log", "--format=%s"), "second\nfirst");
+  assert.doesNotMatch(git(linked, "ls-files"), /stray/);
+  // The same for a merge.
+  writeFileSync(join(main, "harbor.txt"), "open\n");
+  git(main, "add", "harbor.txt");
+  git(main, "commit", "-q", "-m", "third");
+  git(linked, "merge", "-q", "--no-edit", "main");
+  assert.doesNotMatch(git(linked, "log", "--format=%s"), /stray/);
+  assert.doesNotMatch(git(linked, "ls-files"), /stray/);
+});
+
 test("the levels grow, and what is slow is not in the first", () => {
   const { scripts } = JSON.parse(asset("typescript/assets/package.json"));
   const steps = (level) => scripts[level].replace("node scripts/steps.mjs ", "").split(" ");
@@ -135,6 +170,11 @@ test("the npm steps show their times, and stop at the first that fails", () => {
   assert.match(failed.stderr, /FAILED  bad  \d+\.\d s\nnot run: last/);
   assert.doesNotMatch(failed.stderr, /passed  last/);
   assert.equal(run().status, 2);
+  const env = { ...process.env, PATH: root };
+  delete env.npm_execpath;
+  const missing = spawnSync(process.execPath, [join(skills, "typescript/assets/steps.mjs"), "good"], { cwd: root, encoding: "utf8", env });
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /could not run npm: .*ENOENT/);
 });
 
 test("the manifest version is read from each kind of project", () => {

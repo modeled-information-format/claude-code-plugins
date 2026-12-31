@@ -230,7 +230,7 @@ const checks = [
     level: "advice",
     when: (repo) => hasRust(repo) || hasNode(repo) || hasPython(repo),
     run(repo) {
-      const has = (level) => new RegExp(`^${level}\\b[^\\n]*:`, "m").test(repo.read("justfile")) || (hasNode(repo) && Boolean(json(repo, "package.json")?.scripts?.[level]));
+      const has = (level) => new RegExp(`^@?${level}(?:[ \\t][^\\n:]*)?:(?!=)`, "m").test(repo.read("justfile")) || (hasNode(repo) && Boolean(json(repo, "package.json")?.scripts?.[level]));
       const path = hasNode(repo) ? "package.json" : "justfile";
       if (!has("check")) return [{ path, message: "there is no `check` command for the checks that run at every commit" }];
       return has("gate") ? [] : [{ path, message: "there is no `gate` command, so the long checks are not kept apart from those of every commit" }];

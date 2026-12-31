@@ -21,6 +21,12 @@ Releases before this file was added, up to 0.7.2, are described on the
 - **[project-standards]** 0.12.0: the Git hook templates run `check` at each commit, and
   **nothing at push**. The audit gives advice where a project has no `gate` command.
 
+### Fixed
+
+- **[project-standards]** 0.12.0: the Git hook templates clear the variables that Git sets for
+  a hook. In a linked worktree, a test that made a repository of its own could commit to
+  yours instead. **Copy the hooks again** in a project that has the earlier ones.
+
 ## [0.13.0] - 2026-12-31
 
 ### Added
