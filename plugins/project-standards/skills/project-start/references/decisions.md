@@ -65,7 +65,8 @@ something they said.
 | 56 | A question for the owner in text is sent back once, to be asked through the question tool. The hook is on wherever the plugin is, and `PROJECT_STANDARDS_ASK=off` turns it off | Owner, 2026-12-30. The switch: Derived |
 | 57 | The `rust` skill states the nesting limit that `clippy.toml` holds | Owner, 2026-12-30, after a test: 9 of 12 tasks broke the limit without the line, and none with it |
 | 58 | `session-review` counts repeated problems with a script, keeps the decisions, and compares the rate before and since a fix. A hook keeps the count fresh, and only after the owner has run the first scan. The skill is short: advice alone made no difference in three tests | Owner, 2026-12-30: a lasting tool, scripts wherever possible. The thresholds: Derived |
-| 59 | Everything else in these skills | Derived |
+| 59 | `AGENTS.md` has a "Code navigation (LSP)" section wherever there is code, and an agent offers it where it is missing. It adds the section only with the user's consent. The full text is in the template | Owner, 2026-12-31. The first rule was tested: in 5 of 5 sessions an agent still used LSP after compaction, and in 0 of 5 without it. The answers were no better, and cost about 8% more. The other three rules are the owner's, not tested. When to leave it out, and what follows a no: Derived |
+| 60 | Everything else in these skills | Derived |
 
 ## Gaps filled
 

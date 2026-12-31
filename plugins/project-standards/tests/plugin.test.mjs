@@ -90,6 +90,16 @@ test("nothing names a home folder or an email address", () => {
   }
 });
 
+test("the AGENTS.md template has the code navigation section that the skills tell an agent to offer", () => {
+  const section = read("skills/repo-layout/assets/AGENTS.md").split("## Code navigation (LSP)\n")[1].split("\n## ")[0];
+  assert.equal(section.match(/^- /gm).length, 4);
+  assert.match(section, /ToolSearch with "select:LSP"/);
+  for (const skill of ["repo-layout", "project-start"]) assert.ok(read(`skills/${skill}/SKILL.md`).includes('"Code navigation (LSP)"'), skill);
+  // Nothing is added to a user's files unasked.
+  assert.match(read("skills/repo-layout/SKILL.md"), /Get the user's consent first/);
+  assert.match(read("skills/project-start/SKILL.md"), /only with the user's consent/);
+});
+
 test("the rust skill states the nesting limit that clippy.toml holds", () => {
   const [, limit] = read("skills/rust/assets/clippy.toml").match(/^excessive-nesting-threshold = (\d+)$/m);
   const words = ["none", "one", "two", "three", "four", "five", "six"];

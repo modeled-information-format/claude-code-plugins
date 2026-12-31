@@ -40,6 +40,22 @@ text. Change that file, not this one.
 Two files with separate rules drift: one older repository ended up stating two
 different tool counts. If a repository has both, merge them into `AGENTS.md`.
 
+### The code navigation section
+
+An agent often overlooks its language server (LSP) tool, because the tool has to be
+loaded first. A rule in a file that every session reads is what reminds it.
+
+When a repository holds code and its `AGENTS.md` has no section on LSP, offer to add
+"Code navigation (LSP)" from [the template](assets/AGENTS.md).
+
+- **Get the user's consent first.** Show the section and name the file it would go in, ask
+  with the question tool, and change nothing before a yes. The same goes for creating a
+  missing `AGENTS.md`, and for the user's own `~/.claude/CLAUDE.md`.
+- On a yes, add it word for word, on a branch like any other change.
+- On a no, leave it, and do not ask again in that session. With nobody there to answer,
+  report that it is missing, and add nothing.
+- Leave a section that is already there as it is. Offer none where there is no code.
+
 ## Folders by project type
 
 | Type | Folders |

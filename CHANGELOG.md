@@ -9,6 +9,13 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Added
+
+- **[project-standards]** 0.11.0: the `AGENTS.md` template has a **"Code navigation (LSP)"
+  section**, which tells an agent when to use its language server tool and how to load it.
+  In a repository with code that lacks the section, an agent offers to add it, and does
+  so only with your consent.
+
 ## [0.12.0] - 2026-12-30
 
 ### Added
