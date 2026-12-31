@@ -9,6 +9,8 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-31
+
 ### Changed
 
 - **[project-standards]** 0.12.0: **checks have three levels, and the longest run least
