@@ -50,7 +50,9 @@ When a repository holds code and its `AGENTS.md` has no section on LSP, offer to
 
 - **Get the user's consent first.** Show the section and name the file it would go in, ask
   with the question tool, and change nothing before a yes. The same goes for creating a
-  missing `AGENTS.md`, and for the user's own `~/.claude/CLAUDE.md`.
+  missing `AGENTS.md` in an existing repository, and for the user's own `~/.claude/CLAUDE.md`.
+- A request to set up a new project already covers its `AGENTS.md`, this section
+  included. Say in the report that the section is there.
 - On a yes, add it word for word, on a branch like any other change.
 - On a no, leave it, and do not ask again in that session. With nobody there to answer,
   report that it is missing, and add nothing.

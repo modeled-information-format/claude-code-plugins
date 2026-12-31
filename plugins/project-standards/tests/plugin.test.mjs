@@ -98,6 +98,8 @@ test("the AGENTS.md template has the code navigation section that the skills tel
   // Nothing is added to a user's files unasked.
   assert.match(read("skills/repo-layout/SKILL.md"), /Get the user's consent first/);
   assert.match(read("skills/project-start/SKILL.md"), /only with the user's consent/);
+  // Setting up a new project is itself the request for its AGENTS.md.
+  assert.match(read("skills/repo-layout/SKILL.md"), /request to set up a new project already covers its `AGENTS\.md`/);
 });
 
 test("the rust skill states the nesting limit that clippy.toml holds", () => {
