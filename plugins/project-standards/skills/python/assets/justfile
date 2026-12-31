@@ -1,12 +1,18 @@
-# <project> task runner. `just check` is the full local gate.
+# <project> task runner. Levels: `check`, `gate`, `release`.
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # List recipes
 default:
     @just --list
 
-# Full gate: format, lints, types, tests with 90% coverage, workflows and scripts
+# Every commit: within 2 minutes. `just --time check` shows each step's time
 check: fmt-check lint types test scripts-lint
+
+# End of a phase, and CI: within 15 minutes. `coverage` runs the tests
+gate: fmt-check lint types coverage scripts-lint
+
+# Before a release only. Add the slow checks here: containers, platforms, evaluations
+release: gate
 
 fmt:
     uv run ruff format .
@@ -23,12 +29,16 @@ types:
 test:
     uv run pytest
 
+# Fails under 90% coverage
+coverage:
+    uv run pytest --cov --cov-fail-under=90
+
 # Workflows, action pins, and shell scripts
 scripts-lint:
     actionlint
     scripts/check-pins.sh
     git ls-files -z --cached --others --exclude-standard '*.sh' '.githooks/*' | xargs -0 shellcheck
 
-# Run the gates from Git: once per clone
+# Run `check` from Git: once per clone
 hooks:
     git config core.hooksPath .githooks

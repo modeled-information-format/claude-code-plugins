@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every gate before a merge commit.
+# The first level of checks, before a merge commit.
 set -euo pipefail
 
 # This folder replaces a global hooks folder, so run the global hook first. The
@@ -10,4 +10,4 @@ if [ -z "${GLOBAL_HOOK_RAN:-}" ] && [ -n "$global" ] && [ -x "$global/pre-merge-
 fi
 
 # Use whichever task runner the project has.
-if [ -f justfile ]; then exec just check; else exec npm run check; fi
+if [ -f justfile ]; then JUST_TIME=true exec just check; else exec npm run check; fi

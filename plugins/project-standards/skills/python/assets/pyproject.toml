@@ -25,7 +25,6 @@ strict = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."] # or ["src"] with a package folder
-addopts = "--cov --cov-fail-under=90"
 
 [tool.coverage.run]
 branch = true

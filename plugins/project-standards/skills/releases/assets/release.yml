@@ -21,8 +21,9 @@ jobs:
       - uses: actions/checkout@<full-sha> # vX.Y.Z
         with:
           persist-credentials: false
-      # A tag may point at a commit that never passed CI.
-      - run: just check
+      # A tag may point at a commit that never passed CI. This level holds `gate`
+      # and the slow checks, which run nowhere else.
+      - run: just --time release
       - name: Check the version and the changelog
         if: startsWith(github.ref, 'refs/tags/')
         env:

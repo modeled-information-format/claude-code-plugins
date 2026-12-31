@@ -91,9 +91,8 @@ test("each hook runs the global hook of its name once, before its own checks", (
   writeFileSync(join(root, "gitconfig"), `[core]\n\thooksPath = ${join(root, "global")}\n`);
   const env = { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, GIT_CONFIG_GLOBAL: join(root, "gitconfig") };
   for (const [hook, own, node] of [
-    ["pre-commit", "just fmt-check lint", "npm run lint"],
+    ["pre-commit", "just check", "npm run check"],
     ["pre-merge-commit", "just check", "npm run check"],
-    ["pre-push", "just check", "npm run check"],
   ]) {
     rmSync(join(root, "justfile"), { force: true });
     const path = join(skills, "testing/assets/githooks", hook);
@@ -105,6 +104,37 @@ test("each hook runs the global hook of its name once, before its own checks", (
     script(`global/${hook}`, "exit 1");
     assert.equal(spawnSync(path, [], { encoding: "utf8", env, cwd: root }).stdout, "", "a failing global hook must stop the commit");
   }
+});
+
+test("the levels grow, and what is slow is not in the first", () => {
+  const { scripts } = JSON.parse(asset("typescript/assets/package.json"));
+  const steps = (level) => scripts[level].replace("node scripts/steps.mjs ", "").split(" ");
+  const recipe = (language, level) => asset(`${language}/assets/justfile`).match(new RegExp(`^${level}: (.*)$`, "m"))[1].split(" ");
+  const pairs = [[steps("check"), steps("gate"), "test:coverage"], ...["rust", "python"].map((language) => [recipe(language, "check"), recipe(language, "gate"), "coverage"])];
+  for (const [check, gate, coverage] of pairs) {
+    assert.ok(!check.includes(coverage) && gate.includes(coverage));
+    // The coverage step runs the tests, so `gate` does not run them twice.
+    for (const step of check) assert.ok(step === "test" || gate.includes(step), step);
+  }
+  assert.equal(scripts.release, "npm run gate");
+  for (const language of ["rust", "python"]) assert.deepEqual(recipe(language, "release"), ["gate"]);
+  assert.match(asset("ci-security/assets/ci.yml"), /run: just --time gate$/m);
+  assert.match(asset("releases/assets/release.yml"), /run: just --time release$/m);
+});
+
+test("the npm steps show their times, and stop at the first that fails", () => {
+  const root = mkdtempSync(join(work, "steps-"));
+  const scripts = { good: 'node -e "0"', bad: 'node -e "process.exit(3)"', last: 'node -e "0"' };
+  writeFileSync(join(root, "package.json"), JSON.stringify({ private: true, scripts }));
+  const run = (...steps) => spawnSync(process.execPath, [join(skills, "typescript/assets/steps.mjs"), ...steps], { cwd: root, encoding: "utf8" });
+  const passed = run("good", "last");
+  assert.equal(passed.status, 0, passed.stderr);
+  assert.match(passed.stderr, /passed  good  \d+\.\d s\n[^]*passed  last  \d+\.\d s\nall passed in/);
+  const failed = run("good", "bad", "last");
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /FAILED  bad  \d+\.\d s\nnot run: last/);
+  assert.doesNotMatch(failed.stderr, /passed  last/);
+  assert.equal(run().status, 2);
 });
 
 test("the manifest version is read from each kind of project", () => {
@@ -151,7 +181,7 @@ test("a Node and a Python repository built from the templates pass the audit", (
   const keep = (pattern) => Object.fromEntries(Object.entries(good).filter(([path]) => !pattern.test(path)));
   const node = {
     ...keep(/Cargo|\.py$|pyproject|uv\.lock|justfile|crates|clippy|rustfmt|deny/),
-    ".github/workflows/ci.yml": ci.replace("just check", "npm ci && npm run check"),
+    ".github/workflows/ci.yml": ci.replace("just --time gate", "npm ci && npm run gate"),
     "package.json": asset("typescript/assets/package.json"),
     "vitest.config.ts": asset("typescript/assets/vitest.config.ts"),
     "tsconfig.json": asset("typescript/assets/tsconfig.app.json"),

@@ -32,7 +32,7 @@ The owner reviews the parts, and then says yes to **one** merge. Before you show
 | Which merge methods are allowed | `gh api repos/<owner>/<repo>`: `allow_squash_merge`, `allow_rebase_merge`, `allow_merge_commit`. It is a squash where that is allowed; otherwise name the other method when you show the groups |
 | How long one round of checks takes | `gh run list --event pull_request`: compare start and end |
 
-Every part runs the full checks, at the same time where there is room. All run once more if the stack has to be
+CI runs `gate` on every part, at the same time where there is room. All run once more if the stack has to be
 brought up to date before the merge. Show the groups in step 2, or with the open decisions when you fix what an audit found, in
 their order. Say that they become draft pull requests, and what that costs: "five parts to review, one
 merge, five rounds of checks at the same time, about 25 minutes". If you cannot find a fact, say so. One

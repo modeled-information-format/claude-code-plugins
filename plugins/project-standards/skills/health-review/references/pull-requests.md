@@ -25,7 +25,7 @@ six rounds of checks at the same time, about 25 minutes". If you cannot find a f
   `gh api repos/<owner>/<repo>/rules/branches/<default branch>`.
 - **Which merge methods are allowed?** `gh api repos/<owner>/<repo>`: `allow_squash_merge`, `allow_rebase_merge`,
   `allow_merge_commit`. It is a squash where that is allowed; otherwise name the other method in the plan.
-- **How long is one round of checks?** `gh run list --event pull_request`. Every part runs the full checks, and
+- **How long is one round of checks?** `gh run list --event pull_request`. CI runs `gate` on every part, and
   all run once more if the stack has to be brought up to date before the merge.
 
 ## While the review runs
@@ -43,7 +43,7 @@ of the fixes are in what it reads.
    gh stack checkout <part>                      # commit the fix, and put its hash in fixed_in
    gh stack rebase --upstack --no-trunk
    gh stack top
-   node "$H" moved <record> --repo <repo>        # before the gate, and before status
+   node "$H" moved <record> --repo <repo>        # before `check`, and before status
    ```
 
 4. **`moved` follows the commits that the record names** to their new places, and keeps the old ones. A commit
@@ -65,7 +65,7 @@ causes will follow one another.
 ## When it has finished
 
 1. Ask the owner before the push and the pull requests: show the groups, the files in each, and the cost.
-2. Run the `check` of `stacked-prs`, and the project's gate on each part.
+2. Run the `check` of `stacked-prs`, the project's own `check` on each part, and its `gate` once, on the top part.
 3. Publish as `stacked-prs` says. Say in each description what the part fixes. In the lowest, say also which
    levels ran, and what no review covered.
 4. Give the owner the list in order. Say that one merge delivers them all, and which checks have not run yet.

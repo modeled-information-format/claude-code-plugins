@@ -46,7 +46,8 @@ const BROKEN = [
   ["layout-gate", "no check command", (files) => {
     files.justfile = "coverage:\n    x --fail-under-lines 90\n";
     files["package.json"] = files["package.json"].replace('"check"', '"verify"');
-  }, /single `check`/],
+  }, /no `check` command/],
+  ["layout-gate", "no gate command", replace("justfile", "gate: lint coverage", ""), /no `gate` command/],
   ["layout-gitignore", "no ignore file", without(".gitignore"), /gitignore/],
   ["ci-install", "scripts with no install", set(".github/workflows/t.yml", "permissions: {}\nrun: npm test\n"), /npm ci/],
   ["ci-install", "npm install in place of npm ci", set(".github/workflows/t.yml", "permissions: {}\n# npm ci\nrun: npm install && npm test\n"), /npm ci/],

@@ -13,7 +13,7 @@ exception for each check it covers (see `references/audit.md` in
 `project-start`). In a repository that
 stands alone, start from [assets/ci.yml](assets/ci.yml),
 [assets/dependabot.yml](assets/dependabot.yml), and
-[assets/check-pins.sh](assets/check-pins.sh), which the full gate runs. Replace every `<full-sha>` with
+[assets/check-pins.sh](assets/check-pins.sh), which `check` runs. Replace every `<full-sha>` with
 one you have looked up.
 
 ## Workflows
@@ -42,7 +42,7 @@ one you have looked up.
 | Check | For | Failure |
 |---|---|---|
 | Pins, actionlint, ShellCheck | Every repository | Blocks |
-| The project's gate, coverage included | Every repository | Blocks |
+| The project's `gate`, coverage included | Every repository | Blocks |
 | Secret scanning: Gitleaks and TruffleHog | Every repository | Blocks on a live secret |
 | OSV | Any lockfile | Blocks |
 | Dependency review (high and above) | Public repositories with a lockfile | Blocks |
@@ -50,6 +50,9 @@ one you have looked up.
 | CodeQL: `actions` plus the languages | Public repositories | Through code scanning |
 | Trivy: images and configuration | Containers or infrastructure files | Images block at high |
 | OpenSSF Scorecard | Public, on a schedule | Never required |
+
+**Pull requests run `gate`, never `release`.** The slow checks of `release` run in the release
+workflow, by hand as a dry run or on the tag. A scan of images that takes long goes there too. See `testing`.
 
 Certain findings block; guesses go to code scanning for review.
 

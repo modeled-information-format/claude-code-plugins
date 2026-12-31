@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Quick checks before every commit. Git runs this hook, not pre-merge-commit,
-# for the commit that ends a merge with conflicts, so that one gets every gate.
+# The first level of checks, before every commit.
 set -euo pipefail
 
 # This folder replaces a global hooks folder, so run the global hook first. The
@@ -11,7 +10,4 @@ if [ -z "${GLOBAL_HOOK_RAN:-}" ] && [ -n "$global" ] && [ -x "$global/pre-commit
 fi
 
 # Use whichever task runner the project has.
-if git rev-parse --quiet --verify MERGE_HEAD >/dev/null; then
-    if [ -f justfile ]; then exec just check; else exec npm run check; fi
-fi
-if [ -f justfile ]; then exec just fmt-check lint; else exec npm run lint; fi
+if [ -f justfile ]; then JUST_TIME=true exec just check; else exec npm run check; fi

@@ -1046,6 +1046,20 @@ test("a defect is left only on a day when the owner said so, and status names it
   assert.match(report(record), /accept\. Leave it, said the owner\. \(2026-01-16\)/);
 });
 
+test("with two levels, the check follows each fix and the gate runs once, at the end", () => {
+  const levels = (check, gate, more = {}) => healthy({ bar: { ...healthy().bar, check: { command: "just check", passed_at: check }, gate: { command: "just gate", passed_at: gate } }, ...more });
+  assert.match(next(levels("c0", "c0", { passes: [] })).next, /^run the check at this commit.*the gate waits/);
+  assert.match(next(levels("c9", "c0", { passes: [] })).next, /^run a review/, "a review does not wait for the gate");
+  assert.deepEqual(next(levels("c9", "c0")), { may_stop: false, next: "run the gate at this commit, and fix what fails" });
+  assert.equal(next(levels("c9", "c9")).ready, true);
+  assert.equal(next(levels("c0", "c9")).ready, true, "the gate holds the check");
+  only(levels("c9", "c0"), /'just gate' has not passed/);
+  // A record with one command for everything asks for it each time, as before.
+  assert.match(next(levels(null, "c0", { passes: [], bar: { ...healthy().bar, check: { command: null, passed_at: null }, gate: { command: "x", passed_at: "c0" } } })).next, /^run the gate/);
+  assert.match(next(levels("abc", "c0")).next, /^correct the record for check/);
+  for (const check of ["just check", { command: 3 }]) assert.throws(() => validate(healthy({ bar: { ...healthy().bar, check } })), /bar\.check/);
+});
+
 test("a gate commit that is not a full hash is a mistake in the record", () => {
   const record = healthy({ bar: { ...healthy().bar, gate: { command: "x", passed_at: "abc" } } });
   only(record, /^gate: names the commit 'abc', which is not the full hash/);

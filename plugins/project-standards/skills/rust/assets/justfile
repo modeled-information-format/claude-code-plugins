@@ -1,12 +1,18 @@
-# <project> task runner. `just check` is the full local gate.
+# <project> task runner. Levels: `check`, `gate`, `release`.
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # List recipes
 default:
     @just --list
 
-# Full gate. `coverage` runs every test and needs cargo-llvm-cov.
-check: fmt-check lint coverage doc-build deny msrv scripts-lint
+# Every commit: within 2 minutes. `just --time check` shows each step's time
+check: fmt-check lint test scripts-lint
+
+# End of a phase, and CI: within 15 minutes. `coverage` runs the tests, and needs cargo-llvm-cov
+gate: fmt-check lint coverage doc-build deny msrv scripts-lint
+
+# Before a release only. Add the slow checks here: containers, platforms, generated projects
+release: gate
 
 test:
     cargo test --workspace --all-features
@@ -44,6 +50,6 @@ scripts-lint:
     scripts/check-pins.sh
     git ls-files -z --cached --others --exclude-standard '*.sh' '.githooks/*' | xargs -0 shellcheck
 
-# Run the gates from Git: once per clone
+# Run `check` from Git: once per clone
 hooks:
     git config core.hooksPath .githooks

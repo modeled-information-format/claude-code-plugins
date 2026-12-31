@@ -31,12 +31,14 @@ Guidance for coding agents in this repository.
 
 ## Gates
 
-`<just check>` runs everything CI requires. Run it before every commit and
-report the real result.
+The longest checks run least often. Report the level you ran and the real result.
+Never run `gate` or `release` inside a loop of fixes.
 
 | Command | Use |
 |---|---|
-| `<just check>` | Every gate |
+| `<just check>` | Before every commit, and after each batch of fixes |
+| `<just gate>` | The end of a phase, and once before a pull request. CI runs it |
+| `<just release>` | Before a release only |
 
 ## Documentation
 

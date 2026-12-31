@@ -27,8 +27,8 @@ jobs:
           persist-credentials: false
       # Install the toolchain, and the tools the gate calls (actionlint and
       # ShellCheck among them), at exact versions with verified checksums.
-      # In a Node project: npm ci, then npm run check.
-      - run: just check
+      # In a Node project: npm ci, then npm run gate.
+      - run: just --time gate
 
   secrets:
     runs-on: ubuntu-latest

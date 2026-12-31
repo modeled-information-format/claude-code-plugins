@@ -60,7 +60,7 @@ because somebody put it there for a reason.
 - Test reference pages against the code: every command, option, setting, error
   type, and exit code is on its page, and every one on the page exists. Check
   both directions. Run how-to examples as tests where you can.
-- Check that internal links resolve, in the full gate.
+- Check that internal links resolve, in `check`.
 - Say what does not work yet. Never describe planned behavior as present.
 
 ## Prose

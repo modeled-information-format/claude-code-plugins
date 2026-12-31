@@ -66,7 +66,8 @@ something they said.
 | 57 | The `rust` skill states the nesting limit that `clippy.toml` holds | Owner, 2026-12-30, after a test: 9 of 12 tasks broke the limit without the line, and none with it |
 | 58 | `session-review` counts repeated problems with a script, keeps the decisions, and compares the rate before and since a fix. A hook keeps the count fresh, and only after the owner has run the first scan. The skill is short: advice alone made no difference in three tests | Owner, 2026-12-30: a lasting tool, scripts wherever possible. The thresholds: Derived |
 | 59 | `AGENTS.md` has a "Code navigation (LSP)" section wherever there is code, and an agent offers it where it is missing. It adds the section only with the user's consent. The full text is in the template | Owner, 2026-12-31. The first rule was tested: in 5 of 5 sessions an agent still used LSP after compaction, and in 0 of 5 without it. The answers were no better, and cost about 8% more. The other three rules are the owner's, not tested. When to leave it out, and what follows a no: Derived |
-| 60 | Everything else in these skills | Derived |
+| 60 | Checks have three levels. `check`, within 2 minutes, runs at every commit and after review fixes. `gate`, within 15 minutes, runs at the end of a phase, once before a pull request or stack is published, and in CI. `release` has no limit and runs before a release only. After a failure, only the failed step, those that the fix touched, and those not yet run are run, except for `release` | Owner, 2026-12-31, after one full gate took 1 to 2 hours. Before that: one gate that ran everything, coverage included, before every commit (Derived). No hook at push, and running one long level at a time: Derived |
+| 61 | Everything else in these skills | Derived |
 
 ## Gaps filled
 
@@ -78,8 +79,7 @@ the rest. They are the weakest rules here. Correct them freely.
 | `$XDG_STATE_HOME` for logs, locks, and history, with `state_dir` | `config-and-folders` |
 | The project file is TOML at `.config/<tool>/config.toml` (earlier ones were YAML) | `config-and-folders` |
 | No credentials in command-line flags | `config-and-folders` |
-| `npm run check` as the one gate in a Node project | `typescript`, `testing` |
-| Coverage inside the local gate; line coverage for Rust | `rust`, `testing` |
+| Line coverage for Rust | `rust`, `testing` |
 | Move a shell script past about 100 lines to Python or Node | `shell` |
 | About 150 lines as the size of a `SKILL.md` | `claude-plugins` |
 | `persist-credentials: false` on every checkout | `ci-security` |

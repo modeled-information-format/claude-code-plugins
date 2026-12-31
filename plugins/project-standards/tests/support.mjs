@@ -70,7 +70,7 @@ export function goodFiles() {
     "AGENTS.md": "# AGENTS.md\n",
     "CLAUDE.md": "# CLAUDE.md\n\n@AGENTS.md\n",
     "CHANGELOG.md": "# Changelog\n\n## [Unreleased]\n",
-    justfile: "check: lint test\n\ncoverage:\n    cargo llvm-cov --fail-under-lines 90\n",
+    justfile: "check: lint test\n\ngate: lint coverage\n\ncoverage:\n    cargo llvm-cov --fail-under-lines 90\n",
     "docs/README.md": "# Documentation\n",
     "docs/how-to/add-a-tide.md": "---\ntitle: Add a tide\ndiataxis_type: how-to\n---\n",
     "docs/adr/README.md": "# Decisions\n",

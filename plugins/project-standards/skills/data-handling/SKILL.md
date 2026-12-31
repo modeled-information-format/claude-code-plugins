@@ -44,7 +44,7 @@ versions. A published version never changes: cut a new one.
 ## Sample data
 
 - **Only invented content** in fixtures, examples, and screenshots: no real
-  names, records, counts, or system details. Scan for it in the gate.
+  names, records, counts, or system details. Scan for it in `check`.
 - When real data lacks a property that a test needs, build an invented set that
   has it. Do not report the gap as a limit.
 

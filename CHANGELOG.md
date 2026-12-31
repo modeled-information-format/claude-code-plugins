@@ -9,6 +9,18 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Changed
+
+- **[project-standards]** 0.12.0: **checks have three levels, and the longest run least
+  often.** `check`, within 2 minutes, runs at every commit and after review fixes. `gate`,
+  within 15 minutes, runs at the end of a phase, once before a pull request or a stack is
+  published, and in CI. `release` runs before a release only. Until now, one command ran
+  everything, each time. After a failure, only the steps that need it are run again.
+- **[project-standards]** 0.12.0: `health-review` asks for `check` after each batch of fixes,
+  and for `gate` once, before it closes. A record without the new `bar.check` works as before.
+- **[project-standards]** 0.12.0: the Git hook templates run `check` at each commit, and
+  **nothing at push**. The audit gives advice where a project has no `gate` command.
+
 ## [0.13.0] - 2026-12-31
 
 ### Added
