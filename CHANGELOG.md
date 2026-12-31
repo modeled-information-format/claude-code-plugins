@@ -9,6 +9,8 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-31
+
 ### Added
 
 - **[project-standards]** 0.11.0: the `AGENTS.md` template has a **"Code navigation (LSP)"
