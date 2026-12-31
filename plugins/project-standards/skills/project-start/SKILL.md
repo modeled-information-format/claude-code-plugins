@@ -47,7 +47,7 @@ what the user asked: in a repository with code, audit; in an empty one, start.
 
 | From the first commit | Added when the project needs it |
 |---|---|
-| Root files, layout, and one `check` command | Release workflow: before the first release |
+| Root files, layout, and the `check` and `gate` commands | Release workflow and the `release` checks: before the first release |
 | Lints, types, tests, and 90% coverage | A page for each error type: when there are too many for one page |
 | CI with pinned actions, secret and dependency scanning, Dependabot | Tutorial and explanation pages: when there are users to teach |
 | Exit codes, output format, folders, and error shape, which are costly to change later | Settings file: when there is a setting worth keeping |
@@ -93,7 +93,7 @@ an existing repository before the owner has seen the list.
 | Agent rules | `AGENTS.md` holds them; `CLAUDE.md` only imports it with `@AGENTS.md`. Where there is code, it has the "Code navigation (LSP)" section: if it is missing, offer it, and add it only with the user's consent | `repo-layout` |
 | Root files | README, LICENSE (MIT where there is none), CONTRIBUTING, SECURITY, CHANGELOG, `.editorconfig`, markdownlint configuration, AGENTS, CLAUDE, one task runner | `repo-layout` |
 | Language | Rust for engines, tools, and servers; TypeScript for web and host-app plugins; Python for data and content tools; bash only to glue commands | `rust`, `typescript`, `python`, `shell` |
-| One gate | `just check`, or `npm run check`, runs everything CI requires | `testing` |
+| Checks | Three levels: `check` at every commit, `gate` at the end of a phase and in CI, `release` before a release only | `testing` |
 | Coverage | 90% in every language, enforced | `testing` |
 | Documentation | Diátaxis: `docs/{tutorials,how-to,reference,explanation}/`; the README opens with image, H1, and badges; pages change with the code | `documentation` |
 | Care of documents | Written, checked, and reviewed as MIF documents in ISO 24495-1:2023 plain language; scripts check facts before anyone reads; new work is followed to the pages it affects | `project-docs` |

@@ -17,7 +17,7 @@ end the review at the latest, and **the first pass with no important defect ends
 | 5. Close | | The owner has the facts and decides | |
 
 - **After a pass with no important defect, no other pass follows.** Fix the minor ones, run
-  the gate, and close. So a change with only minor defects takes one pass.
+  `gate` once, and close. So a change with only minor defects takes one pass.
 - **The findings still decide the effort.** It starts at `medium`. After three or more
   important defects the next pass has the same level, and after one or two it is one level
   up.

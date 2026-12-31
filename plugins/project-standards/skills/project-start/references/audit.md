@@ -46,7 +46,7 @@ lockfile, for example, needs a dependency scan.
 | `layout-security` | required | No `SECURITY.md` at the root. One in `.github/` does not count |
 | `layout-agents` | advice | No `AGENTS.md` |
 | `layout-claude-import` | advice | No `CLAUDE.md`, or one that does not import `@AGENTS.md` |
-| `layout-gate` | advice | No `check` recipe or script |
+| `layout-gate` | advice | No `check` or no `gate` recipe or script |
 | `layout-gitignore` | required | No `.gitignore` |
 | `docs-changelog` | required | No `CHANGELOG.md`, or no `[Unreleased]` section |
 | `docs-index` | advice | No `docs/README.md` |

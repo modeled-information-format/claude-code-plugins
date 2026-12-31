@@ -28,7 +28,8 @@ npm install --save-dev --save-exact 'typescript@<6.1' typescript-eslint eslint \
 - `"type": "module"`, and `node:` on built-in imports.
 - Bundle with esbuild. `tsc --noEmit` checks types, tests included.
 - Scripts are named `dev`, `build`, `typecheck`, `lint`, `test`,
-  `test:coverage`, and `check`, which runs the whole gate.
+  `test:coverage`, and the levels `check`, `gate`, and `release` (see `testing`). Copy
+  [assets/steps.mjs](assets/steps.mjs) to `scripts/`: it runs them and shows each step's time.
 - ESLint flat config with zero warnings allowed. Check which
   TypeScript versions `typescript-eslint` accepts before choosing one (in December
   2026: below 6.1, while 7.0 is current). If the project needs a newer compiler,

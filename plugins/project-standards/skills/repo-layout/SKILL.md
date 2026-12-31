@@ -20,7 +20,7 @@ argument-hint: "<the file or folder to place, or the repository to lay out>"
 | markdownlint configuration | At the root, under one of five names: `.markdownlint.json`, `.markdownlint.jsonc`, `.markdownlint.yaml`, `.markdownlint-cli2.jsonc`, or `.markdownlint-cli2.yaml`. Copied the same way |
 | `AGENTS.md` | Every rule an agent needs, from [the template](assets/AGENTS.md) |
 | `CLAUDE.md` | A short file that imports `@AGENTS.md` |
-| `justfile` or `package.json` | One task runner, with one command that runs the full gate |
+| `justfile` or `package.json` | One task runner, with the three levels of checks: `check`, `gate`, and `release`; see `testing` |
 | Lockfiles | Committed, for applications and libraries alike |
 | `.gitignore` | Build output, caches, environment files, and editor files |
 | `.githooks/` | Local checks; see `testing` |

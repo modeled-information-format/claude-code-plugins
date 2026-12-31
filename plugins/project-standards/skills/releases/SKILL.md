@@ -28,11 +28,13 @@ deploy that needs its own yes.
    it disagrees with a runbook, the workflow is right; fix the runbook.
 2. Open a pull request titled `chore(release): vX.Y.Z` that moves `[Unreleased]`
    into a dated section and updates every place the version is written. Merge it.
-3. After the owner's yes, push one signed, annotated tag on that commit:
+3. Run the `release` level (see `testing`), complete, on that commit: the workflow started by
+   hand does it. A slow check that fails after the tag is pushed has cost a version.
+4. After the owner's yes, push one signed, annotated tag on that commit:
    `git tag -s vX.Y.Z -m "vX.Y.Z" <commit>`.
-4. The workflow publishes. **Never run `gh release create` by hand as well.** The
+5. The workflow publishes. **Never run `gh release create` by hand as well.** The
    release is immutable, so one made by hand stays empty for good.
-5. Verify from a clean folder with the commands in `SECURITY.md`. A green
+6. Verify from a clean folder with the commands in `SECURITY.md`. A green
    pipeline is not the acceptance test.
 
 Start from [assets/release.yml](assets/release.yml), and copy

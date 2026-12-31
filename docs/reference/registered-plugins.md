@@ -56,7 +56,7 @@ Start with `/project-standards:project-start`. The plugin's [decision log](https
 | Field | Value |
 | --- | --- |
 | Source | [`plugins/project-standards`](https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/project-standards) in this repository |
-| Version | `0.11.0` |
+| Version | `0.12.0` |
 | Category | development |
 | License | MIT |
 | Keywords | standards, conventions, scaffolding, rust, typescript, python, security, audit |
