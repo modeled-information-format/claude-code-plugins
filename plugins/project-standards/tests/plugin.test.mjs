@@ -107,3 +107,27 @@ test("the rust skill states the nesting limit that clippy.toml holds", () => {
   const words = ["none", "one", "two", "three", "four", "five", "six"];
   assert.match(read("skills/rust/SKILL.md"), new RegExp(`Nest at most ${words[limit]} levels`));
 });
+
+test("a review of a repository asks the owner's two questions about its workload", () => {
+  const page = read("skills/project-start/references/workload.md");
+  assert.match(page, /Does it build the binary more often than it must\?/);
+  assert.match(page, /Does it try to do too many things\?/);
+  for (const path of ["skills/project-start/SKILL.md", "skills/project-start/references/audit.md", "skills/ci-security/SKILL.md"]) assert.match(read(path), /workload\.md\)/, path);
+});
+
+test("the full checks come before the release pull request is pushed, and before the tag", () => {
+  const steps = read("skills/releases/SKILL.md").split("## The tag is the release")[1].split("\n## ")[0];
+  const order = [/Run the `release` level/, /Push, and open a pull request/, /push one signed, annotated tag/, /runs the `release` level again, then attests/].map((step) => steps.search(step));
+  assert.ok(!order.includes(-1), String(order));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
+test("the release runbook runs the full checks before the push, and no command publishes by hand", () => {
+  const runbook = read("skills/releases/assets/release-runbook.md");
+  const order = ["just --time release\n", "git push -u origin", "git tag -s", "gh release download"].map((step) => runbook.indexOf(step));
+  assert.ok(!order.includes(-1), String(order));
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+  const commands = [...runbook.matchAll(/```bash\n([^]*?)```/g)].map((block) => block[1]).join("");
+  assert.doesNotMatch(commands, /gh release create/);
+  assert.match(read("skills/releases/SKILL.md"), /\]\(assets\/release-runbook\.md\)/);
+});

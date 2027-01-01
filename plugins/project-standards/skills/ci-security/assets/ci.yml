@@ -1,5 +1,7 @@
 ---
-# Every check a pull request needs. `gate` runs the same command as a developer.
+# The light checks of a pull request. `gate` runs the same command as a developer.
+# Nothing here builds, tests, or measures coverage: the release cycle does. The one
+# exception is Dependabot, whose pull requests nobody tests locally.
 name: ci
 
 "on":
@@ -29,6 +31,16 @@ jobs:
       # ShellCheck among them), at exact versions with verified checksums.
       # In a Node project: npm ci, then npm run gate.
       - run: just --time gate
+
+  dependabot-tests:
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@<full-sha> # vX.Y.Z
+        with:
+          persist-credentials: false
+      # Install the toolchain. In a Node project: npm ci, then npm test.
+      - run: just test
 
   secrets:
     runs-on: ubuntu-latest

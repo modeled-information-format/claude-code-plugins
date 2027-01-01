@@ -47,8 +47,8 @@ what the user asked: in a repository with code, audit; in an empty one, start.
 
 | From the first commit | Added when the project needs it |
 |---|---|
-| Root files, layout, and the `check` and `gate` commands | Release workflow and the `release` checks: before the first release |
-| Lints, types, tests, and 90% coverage | A page for each error type: when there are too many for one page |
+| Root files, layout, and the `check` and `gate` commands | Release workflow, and the slow checks of `release`: before the first release |
+| Lints, types, tests, and 90% coverage, which `release` enforces | A page for each error type: when there are too many for one page |
 | CI with pinned actions, secret and dependency scanning, Dependabot | Tutorial and explanation pages: when there are users to teach |
 | Exit codes, output format, folders, and error shape, which are costly to change later | Settings file: when there is a setting worth keeping |
 | `docs/README.md` and one reference page | Scorecard and CodeQL: when the repository is public |
@@ -80,6 +80,10 @@ when you must explain or fix its finding. Then read the repository for what the
 audit cannot see: test quality, error wording, module boundaries, placeholder
 pages that should go rather than be fixed, whether the documentation is true.
 
+**In every review of a repository, also ask the questions in
+[references/workload.md](references/workload.md)**, such as: does it build the binary more than it must?
+Does it try to do too many things? Answer each from evidence, and report the answers with the findings.
+
 Report in this order: checks that cannot fail, what exposes the project, then the
 rest grouped by the file or change that fixes them. Keep it in proportion: for a
 small or throwaway project, say which few are worth doing now, using the core
@@ -93,7 +97,7 @@ an existing repository before the owner has seen the list.
 | Agent rules | `AGENTS.md` holds them; `CLAUDE.md` only imports it with `@AGENTS.md`. Where there is code, it has the "Code navigation (LSP)" section: if it is missing, offer it, and add it only with the user's consent | `repo-layout` |
 | Root files | README, LICENSE (MIT where there is none), CONTRIBUTING, SECURITY, CHANGELOG, `.editorconfig`, markdownlint configuration, AGENTS, CLAUDE, one task runner | `repo-layout` |
 | Language | Rust for engines, tools, and servers; TypeScript for web and host-app plugins; Python for data and content tools; bash only to glue commands | `rust`, `typescript`, `python`, `shell` |
-| Checks | Three levels: `check` at every commit, `gate` at the end of a phase and in CI, `release` before a release only | `testing` |
+| Checks | Three levels: `check` at every commit, `gate` in CI with no build, tests, or coverage, `release` with everything and one build, in the release cycle only | `testing` |
 | Coverage | 90% in every language, enforced | `testing` |
 | Documentation | Diátaxis: `docs/{tutorials,how-to,reference,explanation}/`; the README opens with image, H1, and badges; pages change with the code | `documentation` |
 | Care of documents | Written, checked, and reviewed as MIF documents in ISO 24495-1:2023 plain language; scripts check facts before anyone reads; new work is followed to the pages it affects | `project-docs` |
@@ -107,7 +111,7 @@ an existing repository before the owner has seen the list.
 | MCP servers | Local standard input/output, prefixed tool names, read-only by default | `mcp-servers` |
 | Files and data | Atomic writes, same input gives same bytes, invented fixtures only, the data's creator decides on privacy | `data-handling` |
 | CI | Actions pinned to full commit SHAs, least privilege, scanners, secret scanning | `ci-security` |
-| Releases | A signed tag is the release: build, attest, verify, publish; provenance, SBOM, and each gate's verdict attested; changelog entry required; immutable | `releases` |
+| Releases | The full checks pass locally before the release pull request, and again in the workflow. A signed tag is the release: build once, attest, verify, publish; provenance, SBOM, and each gate's verdict attested; changelog entry required; immutable | `releases` |
 | Git | Branch and pull request, Conventional Commits, signed, squash merge, no approval count | `git-workflow` |
 | Dependent work | A stack of small pull requests, made with `gh stack`, checked before each risky step, and merged once with a squash for each part | `stacked-prs` |
 | Finished product | A review at medium effort, repeated only while it finds important defects, up to an agreed bar, with proof of what was read; start it when the owner has asked for it or told you to continue, and otherwise suggest it once | `health-review` |

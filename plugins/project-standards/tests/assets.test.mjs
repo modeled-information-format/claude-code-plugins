@@ -141,20 +141,48 @@ test("tests that use Git in a hook do not touch the repository that is being com
   assert.doesNotMatch(git(linked, "ls-files"), /stray/);
 });
 
-test("the levels grow, and what is slow is not in the first", () => {
+test("only the release level builds, tests, or measures coverage, and it builds once", () => {
   const { scripts } = JSON.parse(asset("typescript/assets/package.json"));
   const steps = (level) => scripts[level].replace("node scripts/steps.mjs ", "").split(" ");
   const recipe = (language, level) => asset(`${language}/assets/justfile`).match(new RegExp(`^${level}: (.*)$`, "m"))[1].split(" ");
-  const pairs = [[steps("check"), steps("gate"), "test:coverage"], ...["rust", "python"].map((language) => [recipe(language, "check"), recipe(language, "gate"), "coverage"])];
-  for (const [check, gate, coverage] of pairs) {
-    assert.ok(!check.includes(coverage) && gate.includes(coverage));
-    // The coverage step runs the tests, so `gate` does not run them twice.
-    for (const step of check) assert.ok(step === "test" || gate.includes(step), step);
+  const heavy = /^(test|test:coverage|coverage|build|doc-build|msrv)$/;
+  for (const [language, level] of [["typescript", steps], ...["rust", "python"].map((name) => [name, (of) => recipe(name, of)])]) {
+    const release = level("release");
+    for (const step of [...level("check"), ...level("gate")]) {
+      assert.doesNotMatch(step, heavy, language);
+      assert.ok(release.includes(step), `${language}: release lacks ${step}`);
+    }
+    // The coverage step runs the tests, so `release` does not run them twice.
+    assert.equal(release.filter((step) => /coverage/.test(step)).length, 1, language);
+    assert.ok(!release.includes("test"), language);
+    assert.equal(release.filter((step) => step === "build").length, language === "python" ? 0 : 1, language);
   }
-  assert.equal(scripts.release, "npm run gate");
-  for (const language of ["rust", "python"]) assert.deepEqual(recipe(language, "release"), ["gate"]);
+  // Clippy compiles, so a pull request does not wait for it.
+  assert.ok(!recipe("rust", "gate").includes("lint"));
+  assert.equal(asset("rust/assets/justfile").match(/cargo build/g).length, 1);
   assert.match(asset("ci-security/assets/ci.yml"), /run: just --time gate$/m);
-  assert.match(asset("releases/assets/release.yml"), /run: just --time release$/m);
+  assert.equal(asset("releases/assets/release.yml").match(/run: just --time release$/gm).length, 1);
+});
+
+test("no Rust step can rewrite the lock file, and the binary ships without every feature", () => {
+  const commands = asset("rust/assets/justfile").match(/^ {4}.*\bcargo (?:\+\S+ )?(?:test|llvm-cov|clippy|doc|check|build|deny)\b.*$/gm);
+  assert.equal(commands.length, 8);
+  for (const command of commands) assert.match(command, / --locked\b/, command);
+  assert.doesNotMatch(commands.find((command) => command.includes("cargo build")), /--all-features/);
+});
+
+test("the Python release level names the two versions that it tests", () => {
+  const justfile = asset("python/assets/justfile");
+  const version = (recipe) => justfile.match(new RegExp(`^${recipe}:\\n {4}uv run --isolated --python 3\\.(\\d+) pytest`, "m"))?.[1];
+  assert.equal(`>=3.${version("test-floor")}`, asset("python/assets/pyproject.toml").match(/^requires-python = "(.*)"$/m)[1]);
+  assert.ok(Number(version("coverage")) > Number(version("test-floor")));
+});
+
+test("the CI template runs tests for Dependabot only", () => {
+  const jobs = asset("ci-security/assets/ci.yml").split(/^ {2}(?=[\w-]+:$)/m);
+  const tested = jobs.filter((job) => /run: just test$/m.test(job));
+  assert.equal(tested.length, 1);
+  assert.match(tested[0], /^dependabot-tests:\n {4}if: .*user\.login == 'dependabot\[bot\]'/);
 });
 
 test("the npm steps show their times, and stop at the first that fails", () => {

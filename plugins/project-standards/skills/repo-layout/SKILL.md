@@ -77,7 +77,8 @@ The three type-specific skills hold the files that belong to each language.
   plans under `docs/plans/`, are product content. Ask before adding a new kind of non-code document.
 - **Put only invented data in `fixtures/`.** See `data-handling`.
 - **Generate, ignore, and never hand-edit build output.** When output must be
-  committed, such as a bundled plugin script, CI compares it with a fresh build.
+  committed, such as a bundled plugin script, build it in the commit that changes
+  its source, and let `release` compare it with a fresh build.
 - **Vendor outside files with a lock file** that records the source and its
   commit or SHA-256, and fail when they do not match.
 - **Never hard-code a path outside the repository.** Take it from an argument

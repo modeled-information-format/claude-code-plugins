@@ -40,7 +40,7 @@ the old value and add the new basis. Choices that outlive the build also become
 decision records (see `decision-records`).
 
 **`tasks.md`**: phases of checkbox tasks, each citing requirements. Every phase
-ends in a gate that can fail: the `gate` level of `testing`, and what this phase has to prove. If it fails, stop and report; do not start the
+ends in a gate that can fail: the `gate` level of `testing`, and the tests of what this phase has to prove. If it fails, stop and report; do not start the
 next phase.
 
 ## Rules

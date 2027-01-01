@@ -1,4 +1,5 @@
 # <project> task runner. Levels: `check`, `gate`, `release`.
+# `--locked` everywhere: a stale Cargo.lock fails, and no step rewrites it unseen
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # List recipes
@@ -6,24 +7,31 @@ default:
     @just --list
 
 # Every commit: within 2 minutes. `just --time check` shows each step's time
-check: fmt-check lint test scripts-lint
+check: fmt-check lint scripts-lint
 
-# End of a phase, and CI: within 15 minutes. `coverage` runs the tests, and needs cargo-llvm-cov
-gate: fmt-check lint coverage doc-build deny msrv scripts-lint
+# Before a pull request, and CI: within 5 minutes. Nothing here compiles
+gate: fmt-check deny scripts-lint
 
-# Before a release only. Add the slow checks here: containers, platforms, generated projects
-release: gate
+# The release cycle only: before the release pull request, and in the release workflow.
+# `coverage` runs the tests, and needs cargo-llvm-cov. Add the slow checks after `build`:
+# containers, platforms, generated projects. They use the binary that `build` made
+release: fmt-check lint deny scripts-lint coverage doc-build msrv build
+
+# The only build of the binary that ships, with the default features. If it ships with
+# others, name them: `--all-features` would put test and trial code into the release
+build:
+    cargo build --workspace --release --locked
 
 test:
-    cargo test --workspace --all-features
+    cargo test --workspace --all-features --locked
 
 # Run one test by name
 test-single NAME:
-    cargo test --workspace --all-features {{NAME}}
+    cargo test --workspace --all-features --locked {{NAME}}
 
 # Fails under 90% line coverage
 coverage:
-    cargo llvm-cov --workspace --all-features --fail-under-lines 90
+    cargo llvm-cov --workspace --all-features --locked --fail-under-lines 90
 
 fmt:
     cargo fmt --all
@@ -32,17 +40,17 @@ fmt-check:
     cargo fmt --all -- --check
 
 lint:
-    cargo clippy --workspace --all-targets --all-features -- -D warnings
+    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
 doc-build:
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 
 deny:
-    cargo deny check
+    cargo deny --locked check
 
 # Build on the minimum supported Rust version
 msrv:
-    cargo +1.95 check --workspace --all-features
+    cargo +1.95 check --workspace --all-features --locked
 
 # Workflows, action pins, and shell scripts
 scripts-lint:

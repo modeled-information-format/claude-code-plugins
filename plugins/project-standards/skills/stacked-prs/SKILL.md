@@ -45,7 +45,7 @@ Splitting finished work is harder than building it in parts. So name the parts f
 
 - One sentence says what each part does. If it needs "and", it is probably two parts.
 - What other parts need goes lowest. Tests and documents go with the code they belong to.
-- Each part is right by itself: it builds, and the project's `check` passes on it.
+- Each part is right by itself: it builds, and the project's `check` and the tests of what it changes pass on it.
 - Two to six parts suit most work. CI runs `gate` on each one, so say what that costs.
 
 ## 2. Build
@@ -82,7 +82,7 @@ puts every branch back; then ask. For a part in the middle, another order, or ot
 
 ## 3. Publish
 
-1. Run this script's `check`, the project's own `check` on every part, and its `gate` once, on the top part. Review the work as the project asks.
+1. Run this script's `check`, the project's own `check` and the tests of what changed on every part, and its `gate` once, on the top part. CI runs no tests. Review the work as the project asks.
 2. Show the owner the parts in order, and what merging will cost: the parts times one round of checks,
    which run at the same time where there is room. **Ask before the first push.** One yes covers the
    push and the drafts.

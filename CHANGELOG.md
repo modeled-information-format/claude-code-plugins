@@ -9,6 +9,31 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Added
+
+- **[project-standards]** 0.13.0: **a review of a repository asks whether it does more work than it
+  must**, such as: does it build the binary more often than it must? Does it try to do too many
+  things? Each answer comes with its evidence, and what to remove is your choice.
+- **[project-standards]** 0.13.0: `releases` has **a template for a release runbook**, as a MIF
+  document. Its first part runs the full checks before the release pull request is pushed.
+
+### Changed
+
+- **[project-standards]** 0.13.0: **the heavy checks move out of development and into the release
+  cycle.** `check` and `gate`, and so pull requests, no longer build, test, measure coverage, or
+  build documentation. `release` does all of it: on your computer before the release pull request
+  is pushed, and again in the release workflow before anything is attested. **To take this up,
+  copy the `justfile` or `package.json` levels and the two workflow templates again.**
+- **[project-standards]** 0.13.0: a release builds the binary once, and every later step uses that
+  file. A dry run of the release workflow is needed only before the first release, or when the
+  workflow or its tools changed.
+- **[project-standards]** 0.13.0: the Rust template builds what ships with the default features, and
+  uses `--locked` in every step. The Python template also tests the oldest supported version.
+- **[project-standards]** 0.13.0: the CI template tests pull requests from Dependabot, and no others.
+  `health-review` names the project's tests beside its `gate`, which no longer holds them.
+- Pull requests here no longer run the plugins' tests, except those from Dependabot.
+  `npm run release` runs the full checks, and `release.yml` runs it before it builds or signs.
+
 ## [0.14.0] - 2026-12-31
 
 ### Changed

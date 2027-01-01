@@ -142,8 +142,11 @@ jobs:
           done
 
   # --- tests of the plugins stored in this repository -------------------------
+  # Only for Dependabot, whose pull requests merge without a person. For every other
+  # change the tests are part of `npm run release`: see CONTRIBUTING.md, "Release".
   plugin-tests:
     name: plugin-tests
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     permissions:
       contents: read
