@@ -10,7 +10,7 @@ import { test } from "node:test";
 import { main } from "../skills/health-review/scripts/lib/cli.mjs";
 import { namesFrom, pair, printOf } from "../skills/health-review/scripts/lib/moves.mjs";
 import { validate } from "../skills/health-review/scripts/lib/record.mjs";
-import { commit as save, git as gitIn, NEEDS_PROGRAM, tidepool } from "./stack-support.mjs";
+import { commit as save, git as gitIn, NEEDS_PROGRAM, tidepool } from "../../project-process/tests/stack-support.mjs";
 
 for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_PREFIX"]) delete process.env[name];
 Object.assign(process.env, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" });

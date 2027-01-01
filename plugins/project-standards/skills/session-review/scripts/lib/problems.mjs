@@ -1,6 +1,6 @@
 // What counts as a problem, and when it could have happened. Add a detector here, with a test, and raise DETECTORS.
 
-import { asks } from "../../../../hooks/ask-through-tool.mjs";
+import { asks } from "./asks.mjs";
 
 /** Raise this when a detector changes, so that every log that still exists is read again. */
 export const DETECTORS = 1;

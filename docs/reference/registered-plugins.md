@@ -49,17 +49,31 @@ In Codex this plugin is named `attested-delivery`, the name in its own manifest,
 
 ## project-standards
 
-A project owner's standing decisions as skills: languages, layout, documentation, errors, configuration, testing, security, and releases, with a read-only audit for existing repositories.
+A project owner's standing decisions as skills: languages, layout, documentation, errors, configuration, testing, and security, with a read-only audit for existing repositories.
 
 Start with `/project-standards:project-start`. The plugin's [decision log](https://github.com/modeled-information-format/claude-code-plugins/blob/main/plugins/project-standards/skills/project-start/references/decisions.md) says which rules the owner decided and which were derived.
 
 | Field | Value |
 | --- | --- |
 | Source | [`plugins/project-standards`](https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/project-standards) in this repository |
-| Version | `0.14.0` |
+| Version | `0.15.0` |
 | Category | development |
 | License | MIT |
 | Keywords | standards, conventions, scaffolding, rust, typescript, python, security, audit |
+
+## project-process
+
+How the owner's work proceeds, as skills: Git and pull requests, stacked pull requests, planning, releases, and the care of a project's documents, with a hook that sends a question in text back to the question tool.
+
+It works without `project-standards`, and can be turned off by itself.
+
+| Field | Value |
+| --- | --- |
+| Source | [`plugins/project-process`](https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/project-process) in this repository |
+| Version | `0.1.0` |
+| Category | development |
+| License | MIT |
+| Keywords | process, git, pull-requests, releases, planning, documentation |
 
 ## mif-mcp
 

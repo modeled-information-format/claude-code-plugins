@@ -78,6 +78,24 @@
       ]
     },
     {
+      "name": "project-process",
+      "source": "./plugins/project-process",
+      "description": "How one owner's work proceeds, as skills: Git and pull requests, stacked pull requests, planning, releases, and the care of a project's documents, with a hook that sends a question in text back to the question tool.",
+      "author": {
+        "name": "modeled-information-format"
+      },
+      "category": "development",
+      "license": "MIT",
+      "keywords": [
+        "process",
+        "git",
+        "pull-requests",
+        "releases",
+        "planning",
+        "documentation"
+      ]
+    },
+    {
       "name": "mif-mcp",
       "source": "./plugins/mif-mcp",
       "description": "The mif-mcp server alone: MIF document validation, corpus search, whole-directory jobs, and the mif-docs document-genre skills delivered over MCP. Needs the mif-mcp binary on PATH.",

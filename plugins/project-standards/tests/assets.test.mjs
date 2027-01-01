@@ -12,13 +12,15 @@ import { audit } from "../skills/project-start/scripts/lib/audit.mjs";
 import { goodFiles, repoOf } from "./support.mjs";
 
 const skills = fileURLToPath(new URL("../skills/", import.meta.url));
+// The release templates are in project-process, and the audit here has to accept them.
+const releases = fileURLToPath(new URL("../../project-process/skills/releases/", import.meta.url));
 const asset = (path) => readFileSync(join(skills, path), "utf8");
 const work = mkdtempSync(join(tmpdir(), "project-standards-assets-"));
 after(() => rmSync(work, { recursive: true, force: true }));
 
 function notes(version, changelog) {
   mkdirSync(join(work, "scripts"), { recursive: true });
-  cpSync(join(skills, "releases/assets/release-notes.sh"), join(work, "scripts/release-notes.sh"));
+  cpSync(join(releases, "assets/release-notes.sh"), join(work, "scripts/release-notes.sh"));
   writeFileSync(join(work, "CHANGELOG.md"), changelog);
   return spawnSync("bash", [join(work, "scripts/release-notes.sh"), ...version], { encoding: "utf8" });
 }
@@ -101,7 +103,7 @@ test("only the release level builds, tests, or measures coverage, and it builds 
   assert.ok(!recipe("rust", "gate").includes("lint"));
   assert.equal(asset("rust/assets/justfile").match(/cargo build/g).length, 1);
   assert.match(asset("ci-security/assets/ci.yml"), /run: just --time gate$/m);
-  assert.equal(asset("releases/assets/release.yml").match(/run: just --time release$/gm).length, 1);
+  assert.equal(asset("../../project-process/skills/releases/assets/release.yml").match(/run: just --time release$/gm).length, 1);
 });
 
 test("no Rust step can rewrite the lock file, and the binary ships without every feature", () => {
@@ -157,7 +159,7 @@ test("the manifest version is read from each kind of project", () => {
   ]) {
     const root = mkdtempSync(join(work, "version-"));
     mkdirSync(join(root, "scripts"));
-    cpSync(join(skills, "releases/assets/manifest-version.sh"), join(root, "scripts/v.sh"));
+    cpSync(join(releases, "assets/manifest-version.sh"), join(root, "scripts/v.sh"));
     writeFileSync(join(root, name), text);
     const { status, stdout } = spawnSync("bash", [join(root, "scripts/v.sh")], { encoding: "utf8" });
     assert.deepEqual([status, stdout], version === null ? [4, ""] : [0, `${version}\n`], text);
@@ -165,7 +167,7 @@ test("the manifest version is read from each kind of project", () => {
 });
 
 test("a release run by hand from a tag cannot publish", () => {
-  const jobs = asset("releases/assets/release.yml").split(/^ {2}(?=\w+:$)/m);
+  const jobs = asset("../../project-process/skills/releases/assets/release.yml").split(/^ {2}(?=\w+:$)/m);
   const job = (name) => jobs.find((text) => text.startsWith(`${name}:`));
   assert.match(job("attest"), /if: github\.event_name == 'push' && startsWith/);
   assert.match(job("verify"), /needs: attest/);
@@ -218,7 +220,7 @@ test("a repository built from the templates passes the audit", () => {
     "scripts/build.sh": asset("shell/assets/script.sh"),
     "docs/adr/ADR-001-one-file.md": asset("decision-records/assets/ADR-000-template.md"),
     ".github/workflows/ci.yml": fill(asset("ci-security/assets/ci.yml")),
-    ".github/workflows/release.yml": fill(asset("releases/assets/release.yml")),
+    ".github/workflows/release.yml": fill(asset("../../project-process/skills/releases/assets/release.yml")),
     "AGENTS.md": asset("repo-layout/assets/AGENTS.md"),
     "SECURITY.md": asset("repo-layout/assets/SECURITY.md"),
   };

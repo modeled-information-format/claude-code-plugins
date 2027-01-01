@@ -31,9 +31,10 @@ python3 scripts/check_catalogs.py
 # The marketplace and each plugin stored here are valid.
 npm run validate
 
-# The tests of what you changed: one of these, or one test file. test:standards needs
-# the gh-stack extension, and test:scripts needs an authenticated gh.
+# The tests of what you changed: one of these, or one test file. test:standards and test:process
+# need the gh-stack extension, and test:scripts needs an authenticated gh.
 npm run test:standards
+npm run test:process
 npm run test:mif-mcp
 npm run test:scripts
 

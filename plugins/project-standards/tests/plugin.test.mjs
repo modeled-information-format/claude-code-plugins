@@ -1,4 +1,4 @@
-// Holds the plugin's text to its own rules: links, names, lists, and wording.
+// Holds the text of these plugins to its own rules: links, names, lists, and wording.
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -13,20 +13,25 @@ import { repoOf } from "./support.mjs";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8");
 const skills = readdirSync(join(root, "skills")).sort();
-const textFiles = readdirSync(root, { recursive: true, withFileTypes: true })
+// The plugins that were one. Their text keeps one set of rules, and a skill may name a skill of another.
+const PLUGINS = ["project-standards", "project-process"];
+const skillDirs = new Map(PLUGINS.flatMap((plugin) => readdirSync(join(root, "..", plugin, "skills")).map((skill) => [skill, `../${plugin}/skills/${skill}`])));
+/** A file of a skill, in whichever plugin holds it. */
+const page = (skill, file = "SKILL.md") => read(`${skillDirs.get(skill)}/${file}`);
+const textFiles = PLUGINS.flatMap((plugin) => readdirSync(join(root, "..", plugin), { recursive: true, withFileTypes: true }))
   .filter((entry) => entry.isFile() && /\.(md|mjs|json|ya?ml|toml|sh)$|justfile$/.test(entry.name))
   .map((entry) => relative(root, join(entry.parentPath, entry.name)))
   .filter((path) => !path.startsWith("evals/results/"));
 const markdown = textFiles.filter((path) => path.endsWith(".md"));
 
 test("each skill is named after its folder and says when to use it", () => {
-  for (const skill of skills) {
-    const keys = topKeys(frontMatter(read(`skills/${skill}/SKILL.md`)));
+  for (const skill of skillDirs.keys()) {
+    const keys = topKeys(frontMatter(page(skill)));
     assert.equal(keys.get("name"), skill);
     assert.match(keys.get("description"), /\bUse (when|whenever|at|before)\b/, skill);
-    assert.match(read(`skills/${skill}/SKILL.md`), /^argument-hint: ".*[<[].+[>\]]"$/m, `${skill}: no quoted argument-hint`);
+    assert.match(page(skill), /^argument-hint: ".*[<[].+[>\]]"$/m, `${skill}: no quoted argument-hint`);
     assert.ok(keys.get("description").length <= 1024, `${skill}: the description is over 1024 characters`);
-    assert.ok(read(`skills/${skill}/SKILL.md`).split("\n").length <= 160, `${skill}: SKILL.md is too long`);
+    assert.ok(page(skill).split("\n").length <= 160, `${skill}: SKILL.md is too long`);
   }
 });
 
@@ -34,8 +39,10 @@ test("the entry skill and the README name every skill, and no other", () => {
   const card = read("skills/project-start/SKILL.md").split("## The card")[1].split("\n## ")[0];
   const named = [...card.matchAll(/^\|.*\|([^|]+)\|$/gm)].flatMap((row) => [...row[1].matchAll(/`([a-z-]+)`/g)].map((found) => found[1]));
   assert.deepEqual([...new Set(named)].sort(), skills.filter((skill) => skill !== "project-start"));
-  const table = read("README.md").split("| Area | Skills |")[1].split("\n\n")[0];
-  assert.deepEqual([...table.matchAll(/`([a-z-]+)`/g)].map((found) => found[1]).sort(), skills);
+  for (const plugin of PLUGINS) {
+    const table = read(`../${plugin}/README.md`).split("| Area | Skills |")[1].split("\n\n")[0];
+    assert.deepEqual([...table.matchAll(/`([a-z-]+)`/g)].map((found) => found[1]).sort(), readdirSync(join(root, "..", plugin, "skills")).sort(), plugin);
+  }
 });
 
 test("the audit reference lists every check with its level, and no other", () => {
@@ -56,16 +63,16 @@ test("the texts name the five markdownlint file names the audit accepts, and no 
 
 test("the skills accept a plan in docs/specs or in docs/plans", () => {
   for (const skill of ["planning", "documentation", "repo-layout"]) {
-    const text = read(`skills/${skill}/SKILL.md`);
+    const text = page(skill);
     assert.match(text, /docs\/specs\/|^ {2}specs\//m, `${skill}: docs/specs`);
     assert.match(text, /docs\/plans\/|^ {2}plans\//m, `${skill}: docs/plans`);
   }
-  const planning = read("skills/planning/SKILL.md");
+  const planning = page("planning");
   for (const name of ["requirements.md", "design.md", "tasks.md", "prd.md"]) assert.ok(planning.includes(`\`${name}\``), name);
 });
 
 test("each check points at a skill that exists", () => {
-  for (const check of CHECKS) assert.ok(skills.includes(check.skill), `${check.id} names ${check.skill}`);
+  for (const check of CHECKS) assert.ok(skillDirs.has(check.skill), `${check.id} names ${check.skill}`);
 });
 
 test("every relative link opens a file", () => {
@@ -94,7 +101,7 @@ test("the AGENTS.md template has the code navigation section that the skills tel
   const section = read("skills/repo-layout/assets/AGENTS.md").split("## Code navigation (LSP)\n")[1].split("\n## ")[0];
   assert.equal(section.match(/^- /gm).length, 4);
   assert.match(section, /ToolSearch with "select:LSP"/);
-  for (const skill of ["repo-layout", "project-start"]) assert.ok(read(`skills/${skill}/SKILL.md`).includes('"Code navigation (LSP)"'), skill);
+  for (const skill of ["repo-layout", "project-start"]) assert.ok(page(skill).includes('"Code navigation (LSP)"'), skill);
   // Nothing is added to a user's files unasked.
   assert.match(read("skills/repo-layout/SKILL.md"), /Get the user's consent first/);
   assert.match(read("skills/project-start/SKILL.md"), /only with the user's consent/);
@@ -116,18 +123,18 @@ test("a review of a repository asks the owner's two questions about its workload
 });
 
 test("a release is merged, tagged, checked in full by the workflow, and only then attested", () => {
-  const steps = read("skills/releases/SKILL.md").split("## The tag is the release")[1].split("\n## ")[0];
+  const steps = page("releases").split("## The tag is the release")[1].split("\n## ")[0];
   const order = [/Push, and open a pull request/, /push one signed, annotated tag/, /runs the `release` level \(see `testing`\), then attests/].map((step) => steps.search(step));
   assert.ok(!order.includes(-1), String(order));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
 
 test("the release runbook goes from the push to the tag to the download, and no command publishes by hand", () => {
-  const runbook = read("skills/releases/assets/release-runbook.md");
+  const runbook = page("releases", "assets/release-runbook.md");
   const order = ["git push -u origin", "git tag -s", "gh release download"].map((step) => runbook.indexOf(step));
   assert.ok(!order.includes(-1), String(order));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   const commands = [...runbook.matchAll(/```bash\n([^]*?)```/g)].map((block) => block[1]).join("");
   assert.doesNotMatch(commands, /gh release create/);
-  assert.match(read("skills/releases/SKILL.md"), /\]\(assets\/release-runbook\.md\)/);
+  assert.match(page("releases"), /\]\(assets\/release-runbook\.md\)/);
 });
