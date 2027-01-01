@@ -38,11 +38,9 @@ first commit. Steps 1 and 2 then come before the stack is published, and 3 to 7 
 
 1. Update from `main`. **Nothing has to run before a commit or a push**: no checks, no tests, and no review.
    CI runs `gate` on the pull request.
-2. Fix every defect you know of in the work, small ones included, without asking.
-   Do not push a bug and ask whether to fix it.
-3. **If `health-review` has not covered the change, start it when the owner has asked for it
-   or told you to continue.** If they have done neither, suggest it once before the pull
-   request is opened, with one line on what it would cover.
+2. Fix the important defects in the work without asking. Fix minor ones in lines you are already
+   changing, and list the rest in the pull request.
+3. **Start `health-review` only when the owner asks for it.** Do not suggest it.
 4. Open it with `gh pr create --draft`, after checking that `gh` is signed in with the
    right account for that repository. Say what changes for the user, put breaking
    effects in bold, and say which tests you ran, if any: CI runs none.
@@ -51,7 +49,7 @@ first commit. Steps 1 and 2 then come before the stack is published, and 3 to 7 
    review is finished: suggest no other, and do not count the last round's fixes as a
    reason for one. The one exception is program code or workflows it did not cover:
    suggest `medium` for those files only.
-6. Fix every finding. If a review found three or more important defects, review the fixes
+6. Fix every important finding. List the minor ones and ask which to fix. If a review found three or more important defects, review the fixes
    with `low`, those commits only. If it found fewer, fix them and stop.
    Resolve every conversation: a pushed fix does not resolve one by itself.
 7. Watch CI yourself in the background and carry on when it ends. Do not ask the

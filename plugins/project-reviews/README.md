@@ -23,8 +23,7 @@ To turn it off for one project, add this to the project's `.claude/settings.loca
 |---|---|
 | Reviews | `health-review`, `session-review` |
 
-`health-review` can use much of your plan, so it starts when you have asked for it or told the agent to continue.
-Otherwise the agent suggests it once.
+`health-review` can use much of your plan, so it starts only when you ask for it. The agent does not suggest it.
 
 ## Find what keeps going wrong
 
