@@ -75,6 +75,20 @@ It works without `project-standards`, and can be turned off by itself.
 | License | MIT |
 | Keywords | process, git, pull-requests, releases, planning, documentation |
 
+## project-reviews
+
+Reviews that run only when asked for, as skills: a health review of a codebase or a change, and a review of what keeps going wrong across sessions, with a hook that reports new repeated problems.
+
+It works without the other two `project-` plugins, and can be turned off by itself.
+
+| Field | Value |
+| --- | --- |
+| Source | [`plugins/project-reviews`](https://github.com/modeled-information-format/claude-code-plugins/tree/main/plugins/project-reviews) in this repository |
+| Version | `0.1.0` |
+| Category | development |
+| License | MIT |
+| Keywords | code-review, quality, health-review, session-review |
+
 ## mif-mcp
 
 The `mif-mcp` server alone: MIF document validation, corpus search, whole-directory jobs, and the mif-docs document-genre skills delivered over MCP.

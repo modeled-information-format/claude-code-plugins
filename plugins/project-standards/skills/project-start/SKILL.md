@@ -110,12 +110,11 @@ an existing repository before the owner has seen the list.
 | MCP servers | Local standard input/output, prefixed tool names, read-only by default | `mcp-servers` |
 | Files and data | Atomic writes, same input gives same bytes, invented fixtures only, the data's creator decides on privacy | `data-handling` |
 | CI | Actions pinned to full commit SHAs, least privilege, scanners, secret scanning | `ci-security` |
-| Finished product | A review at medium effort, repeated only while it finds important defects, up to an agreed bar, with proof of what was read; start it when the owner has asked for it or told you to continue, and otherwise suggest it once | `health-review` |
-| Repeated problems | Counted from the session logs by a script; look for a rule to change or remove before one to add; the owner decides, and the count shows whether it helped | `session-review` |
 | Claude Code plugins | Skills, not commands; dependency-free Node scripts | `claude-plugins` |
 
-Git, pull requests, planning, releases, and the care of documents are in the `project-process` plugin.
-Where it is not installed, none of its rules apply.
+Git, pull requests, planning, releases, and the care of documents are in the `project-process` plugin. Reviews of
+a finished product and of repeated problems are in `project-reviews`. Where a plugin is not installed, none of its
+rules apply.
 
 ## Where a rule came from
 

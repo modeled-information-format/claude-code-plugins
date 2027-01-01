@@ -648,7 +648,7 @@ function problem(error) {
   const known = PROBLEMS.find(([type]) => error instanceof type);
   const [, slug, title, code, exitCode, fix] = known ?? [null, "internal", "The command failed", 500, 70, "report this with the command you ran"];
   return {
-    type: `https://github.com/modeled-information-format/claude-code-plugins/blob/main/plugins/project-standards/skills/health-review/references/record.md#${slug}`,
+    type: `https://github.com/modeled-information-format/claude-code-plugins/blob/main/plugins/project-reviews/skills/health-review/references/record.md#${slug}`,
     title,
     status: code,
     detail: error.message,

@@ -43,5 +43,5 @@ export function noticeOf(status, told) {
   const parts = [];
   if (status.hooks.length > 0) parts.push(`${status.hooks.length} hook(s) keep failing`);
   if (status.undecided.length > 0) parts.push(`${status.undecided.length} problem(s) repeat across projects`);
-  return { names, text: `Session review: ${parts.join(", and ")}. New: ${fresh.slice(0, 3).join(", ")}. To see them: /project-standards:session-review` };
+  return { names, text: `Session review: ${parts.join(", and ")}. New: ${fresh.slice(0, 3).join(", ")}. To see them: /project-reviews:session-review` };
 }
