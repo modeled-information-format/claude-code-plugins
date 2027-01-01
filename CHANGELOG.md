@@ -11,6 +11,11 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ### Changed
 
+- **[project-process]** 0.1.0: **`git-workflow` asks for less.** Important defects are still fixed without
+  asking. A minor one is fixed where its lines are already being changed, and is otherwise listed. For
+  review findings on an open pull request, you are asked which minor ones to fix.
+- **[project-reviews]** 0.1.0: **`health-review` is no longer suggested.** It starts only when you ask for
+  it. A review still fixes every confirmed defect.
 - **[project-standards]** 0.15.0: **the process skills moved to a new plugin, `project-process`** 0.1.0:
   `git-workflow`, `stacked-prs`, `planning`, `releases`, `project-docs`, and the question hook. What they
   ask has not changed. **To keep them, install it:**
