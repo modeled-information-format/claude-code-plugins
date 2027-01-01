@@ -9,6 +9,16 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Removed
+
+- **[project-standards]** 0.14.0: **the rules about when `check`, `gate`, and `release` must run are
+  gone.** One is left: the checks run once, on the finished work, before it merges to `main`. Nothing
+  is required at a commit, at the end of a phase, or on your computer before a release. The
+  release workflow still runs the full checks before it attests anything.
+- **[project-standards]** 0.14.0: the Git hook templates, the `hooks` recipe, and the audit's
+  `hooks-present` advice. **Hooks that you copied keep running: to stop them, run
+  `git config --unset core.hooksPath` in each clone.** Remove any exception for `hooks-present`.
+
 ## [0.15.1] - 2027-01-01
 
 ### Removed

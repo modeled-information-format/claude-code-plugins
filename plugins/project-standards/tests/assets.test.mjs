@@ -81,66 +81,6 @@ test("the pin check refuses a tag, a short SHA, no reference, and a folded branc
   assert.equal(pins().status, 4);
 });
 
-test("each hook runs the global hook of its name once, before its own checks", () => {
-  const root = mkdtempSync(join(work, "hooks-"));
-  mkdirSync(join(root, "global"));
-  mkdirSync(join(root, "bin"));
-  const script = (path, text) => writeFileSync(join(root, path), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
-  script("bin/just", 'echo "just $*"');
-  script("bin/npm", 'echo "npm $*"');
-  writeFileSync(join(root, "gitconfig"), `[core]\n\thooksPath = ${join(root, "global")}\n`);
-  const env = { ...process.env, PATH: `${join(root, "bin")}:${process.env.PATH}`, GIT_CONFIG_GLOBAL: join(root, "gitconfig") };
-  for (const [hook, own, node] of [
-    ["pre-commit", "just check", "npm run check"],
-    ["pre-merge-commit", "just check", "npm run check"],
-  ]) {
-    rmSync(join(root, "justfile"), { force: true });
-    const path = join(skills, "testing/assets/githooks", hook);
-    script(`global/${hook}`, "echo global");
-    const ran = spawnSync(path, [], { encoding: "utf8", env, cwd: root });
-    assert.equal(ran.stdout, `global\n${node}\n`, ran.stderr);
-    writeFileSync(join(root, "justfile"), "");
-    assert.equal(spawnSync(path, [], { encoding: "utf8", env, cwd: root }).stdout, `global\n${own}\n`);
-    script(`global/${hook}`, "exit 1");
-    assert.equal(spawnSync(path, [], { encoding: "utf8", env, cwd: root }).stdout, "", "a failing global hook must stop the commit");
-  }
-});
-
-test("tests that use Git in a hook do not touch the repository that is being committed to", () => {
-  const root = mkdtempSync(join(work, "worktree-"));
-  const env = Object.fromEntries(Object.entries({ ...process.env, GIT_CONFIG_GLOBAL: join(root, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" }).filter(([name]) => !/^GIT_(DIR|INDEX_FILE|WORK_TREE|PREFIX)$/.test(name)));
-  writeFileSync(join(root, "gitconfig"), "[user]\n\tname = Marlin\n\temail = marlin\n[commit]\n\tgpgsign = false\n");
-  const git = (cwd, ...args) => {
-    const ran = spawnSync("git", args, { cwd, env, encoding: "utf8" });
-    assert.equal(ran.status, 0, ran.stderr);
-    return ran.stdout.trim();
-  };
-  const main = join(root, "main");
-  const linked = join(root, "linked");
-  mkdirSync(join(main, ".githooks"), { recursive: true });
-  for (const hook of ["pre-commit", "pre-merge-commit"]) cpSync(join(skills, "testing/assets/githooks", hook), join(main, ".githooks", hook));
-  // A project whose tests make a repository of their own, as many do.
-  writeFileSync(join(main, "check.sh"), 'set -e\nd="$(mktemp -d "$1/other-XXXX")"\ncd "$d"\ngit init -q .\necho stray > stray.txt\ngit add stray.txt\ngit commit -q --no-verify -m stray\n');
-  writeFileSync(join(main, "package.json"), JSON.stringify({ private: true, scripts: { check: `bash check.sh "${root}"` } }));
-  git(main, "init", "-q", "-b", "main");
-  git(main, "add", ".");
-  git(main, "commit", "-q", "-m", "first");
-  git(main, "config", "core.hooksPath", ".githooks");
-  git(main, "worktree", "add", "-q", "-b", "work", linked);
-  writeFileSync(join(linked, "tide.txt"), "low\n");
-  git(linked, "add", "tide.txt");
-  git(linked, "commit", "-q", "-m", "second");
-  assert.equal(git(linked, "log", "--format=%s"), "second\nfirst");
-  assert.doesNotMatch(git(linked, "ls-files"), /stray/);
-  // The same for a merge.
-  writeFileSync(join(main, "harbor.txt"), "open\n");
-  git(main, "add", "harbor.txt");
-  git(main, "commit", "-q", "-m", "third");
-  git(linked, "merge", "-q", "--no-edit", "main");
-  assert.doesNotMatch(git(linked, "log", "--format=%s"), /stray/);
-  assert.doesNotMatch(git(linked, "ls-files"), /stray/);
-});
-
 test("only the release level builds, tests, or measures coverage, and it builds once", () => {
   const { scripts } = JSON.parse(asset("typescript/assets/package.json"));
   const steps = (level) => scripts[level].replace("node scripts/steps.mjs ", "").split(" ");
@@ -277,7 +217,6 @@ test("a repository built from the templates passes the audit", () => {
     "pyproject.toml": asset("python/assets/pyproject.toml"),
     "scripts/build.sh": asset("shell/assets/script.sh"),
     "docs/adr/ADR-001-one-file.md": asset("decision-records/assets/ADR-000-template.md"),
-    ".githooks/pre-commit": asset("testing/assets/githooks/pre-commit"),
     ".github/workflows/ci.yml": fill(asset("ci-security/assets/ci.yml")),
     ".github/workflows/release.yml": fill(asset("releases/assets/release.yml")),
     "AGENTS.md": asset("repo-layout/assets/AGENTS.md"),

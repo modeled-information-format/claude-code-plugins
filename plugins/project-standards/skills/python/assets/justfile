@@ -5,13 +5,13 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# Every commit: within 2 minutes. `just --time check` shows each step's time
+# Once before the merge: within 2 minutes. `just --time check` shows each step's time
 check: fmt-check lint types scripts-lint
 
-# CI on every pull request, and the end of a phase: within 5 minutes. No build, tests, or coverage
+# CI on every pull request: within 5 minutes. No build, tests, or coverage
 gate: fmt-check lint types scripts-lint
 
-# The release cycle only: before the release pull request, and in the release workflow.
+# The release workflow runs it.
 # `coverage` runs the tests. Add the slow checks here: containers, platforms, evaluations.
 # If something is built, build it in one recipe, and let the later ones use that file
 release: fmt-check lint types scripts-lint coverage test-floor
@@ -44,7 +44,3 @@ scripts-lint:
     actionlint
     scripts/check-pins.sh
     git ls-files -z --cached --others --exclude-standard '*.sh' '.githooks/*' | xargs -0 shellcheck
-
-# Run `check` from Git: once per clone
-hooks:
-    git config core.hooksPath .githooks

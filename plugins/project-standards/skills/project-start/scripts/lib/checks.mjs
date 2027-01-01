@@ -232,7 +232,7 @@ const checks = [
     run(repo) {
       const has = (level) => new RegExp(`^@?${level}(?:[ \\t][^\\n:]*)?:(?!=)`, "m").test(repo.read("justfile")) || (hasNode(repo) && Boolean(json(repo, "package.json")?.scripts?.[level]));
       const path = hasNode(repo) ? "package.json" : "justfile";
-      if (!has("check")) return [{ path, message: "there is no `check` command for the checks that run at every commit" }];
+      if (!has("check")) return [{ path, message: "there is no `check` command for format, lint, and types" }];
       return has("gate") ? [] : [{ path, message: "there is no `gate` command, so pull requests have no light level of their own, apart from the heavy checks of a release" }];
     },
   },
@@ -552,13 +552,6 @@ const checks = [
         return [{ path, message: "this attests, and no sign of verification is in sight; verify every attestation in a job that publishing needs" }];
       });
     },
-  },
-  {
-    id: "hooks-present",
-    skill: "testing",
-    level: "advice",
-    when: (repo) => hasRust(repo) || hasNode(repo) || hasPython(repo),
-    run: (repo) => missing(repo, ".githooks/pre-commit", "there are no local hooks in .githooks; turning them on replaces a global core.hooksPath"),
   },
 
   // Rust

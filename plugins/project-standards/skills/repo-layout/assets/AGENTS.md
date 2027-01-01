@@ -31,14 +31,14 @@ Guidance for coding agents in this repository.
 
 ## Gates
 
-Development stays light, and the heavy checks belong to the release cycle. Report the
-level you ran and the real result. Never run `release` inside a loop of fixes.
+The checks run once, on the finished work, before it merges to `main`: `<just check>`, and the
+tests of what changed. Nothing else is required. Report what you ran and the real result.
 
-| Command | Use |
+| Command | What it is |
 |---|---|
-| `<just check>` | Before every commit, and after each batch of fixes, with the tests of what changed |
-| `<just gate>` | CI runs it on every pull request. Also at the end of a phase. No build, tests, or coverage |
-| `<just release>` | Everything, with one build: before the release pull request is pushed. The release workflow runs it again |
+| `<just check>` | Format, lint, and types |
+| `<just gate>` | CI runs it on every pull request. No build, tests, or coverage |
+| `<just release>` | Everything, with one build. The release workflow runs it |
 
 ## Documentation
 
