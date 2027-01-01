@@ -11,8 +11,8 @@ audit follow it: the file names, folder names, and README opening here are that
 guide's.
 
 How the work proceeds (Git, pull requests, planning, releases, and the care of documents) is in
-[project-process](../project-process/README.md). Each plugin works without the other, so turn it off where you
-do not want its rules.
+[project-process](../project-process/README.md). Health and session reviews are in [project-reviews](../project-reviews/README.md).
+Each plugin works without the others, so turn one off where you do not want its rules.
 
 ## Install
 
@@ -34,8 +34,7 @@ Ask for the work as usual. Claude loads the skills that fit: writing Rust loads
 
 To call one yourself, type its name and an argument, such as
 `/project-standards:project-start audit .`. Each skill shows a hint of what it
-accepts. `health-review` can use much of your plan, so it starts when you have asked for
-it or told the agent to continue. Otherwise the agent suggests it once.
+accepts.
 
 | Area | Skills |
 |---|---|
@@ -43,7 +42,7 @@ it or told the agent to continue. Otherwise the agent suggests it once.
 | Languages | `rust`, `typescript`, `python`, `shell` |
 | Repository | `repo-layout`, `documentation`, `decision-records` |
 | Interfaces | `cli-design`, `config-and-folders`, `error-reporting`, `mcp-servers`, `observability`, `data-handling` |
-| Quality | `testing`, `ci-security`, `health-review`, `session-review` |
+| Quality | `testing`, `ci-security` |
 | Claude Code | `claude-plugins` |
 
 The audit also runs by itself. It only reads files, and needs Git and Node 22 or
@@ -55,16 +54,6 @@ node skills/project-start/scripts/audit.mjs <repository>
 
 [Audit reference](skills/project-start/references/audit.md) lists the checks and
 how to record an exception.
-
-## Find what keeps going wrong
-
-Type `/project-standards:session-review`. A script counts the problems that repeat
-across your Claude Code sessions: broken lint rules, failing hooks, and questions asked in
-text. You choose one, agree the fix, and later see whether it helped. The counts stay on
-your computer, in `~/.local/state/session-review`, and hold no message text.
-
-After your first scan, a hook repeats it daily in the background and tells you once about
-each new problem. To turn the hook off, set `PROJECT_STANDARDS_REVIEW=off`.
 
 ## Change a preference
 

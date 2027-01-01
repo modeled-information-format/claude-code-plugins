@@ -96,6 +96,22 @@
       ]
     },
     {
+      "name": "project-reviews",
+      "source": "./plugins/project-reviews",
+      "description": "Reviews that run only when asked for, as skills: a health review of a codebase or a change, and a review of what keeps going wrong across sessions, with a hook that reports new repeated problems.",
+      "author": {
+        "name": "modeled-information-format"
+      },
+      "category": "development",
+      "license": "MIT",
+      "keywords": [
+        "code-review",
+        "quality",
+        "health-review",
+        "session-review"
+      ]
+    },
+    {
       "name": "mif-mcp",
       "source": "./plugins/mif-mcp",
       "description": "The mif-mcp server alone: MIF document validation, corpus search, whole-directory jobs, and the mif-docs document-genre skills delivered over MCP. Needs the mif-mcp binary on PATH.",

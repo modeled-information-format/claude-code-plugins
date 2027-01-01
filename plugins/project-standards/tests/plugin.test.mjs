@@ -14,7 +14,7 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8");
 const skills = readdirSync(join(root, "skills")).sort();
 // The plugins that were one. Their text keeps one set of rules, and a skill may name a skill of another.
-const PLUGINS = ["project-standards", "project-process"];
+const PLUGINS = ["project-standards", "project-process", "project-reviews"];
 const skillDirs = new Map(PLUGINS.flatMap((plugin) => readdirSync(join(root, "..", plugin, "skills")).map((skill) => [skill, `../${plugin}/skills/${skill}`])));
 /** A file of a skill, in whichever plugin holds it. */
 const page = (skill, file = "SKILL.md") => read(`${skillDirs.get(skill)}/${file}`);

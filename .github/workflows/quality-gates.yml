@@ -178,7 +178,6 @@ jobs:
         run: >-
           node --test --experimental-test-coverage
           --test-coverage-include='skills/**/*.mjs'
-          --test-coverage-include='hooks/*.mjs'
           --test-coverage-lines=90
           --test-coverage-branches=90
           --test-coverage-functions=90
@@ -186,6 +185,19 @@ jobs:
 
       - name: Test project-process (90% coverage)
         working-directory: plugins/project-process
+        env:
+          GH_STACK_PROGRAM: ${{ runner.temp }}/gh-stack
+        run: >-
+          node --test --experimental-test-coverage
+          --test-coverage-include='skills/**/*.mjs'
+          --test-coverage-include='hooks/*.mjs'
+          --test-coverage-lines=90
+          --test-coverage-branches=90
+          --test-coverage-functions=90
+          tests/*.test.mjs
+
+      - name: Test project-reviews (90% coverage)
+        working-directory: plugins/project-reviews
         env:
           GH_STACK_PROGRAM: ${{ runner.temp }}/gh-stack
         run: >-
