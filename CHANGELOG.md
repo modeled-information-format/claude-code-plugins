@@ -27,6 +27,10 @@ Releases before this file was added, up to 0.7.2, are described on the
 - **[project-standards]** 0.13.0: a release builds the binary once, and every later step uses that
   file. A dry run of the release workflow is needed only before the first release, or when the
   workflow or its tools changed.
+- **[project-standards]** 0.13.0: the Rust template builds what ships with the default features, and
+  uses `--locked` in every step. The Python template also tests the oldest supported version.
+- **[project-standards]** 0.13.0: the CI template tests pull requests from Dependabot, and no others.
+  `health-review` names the project's tests beside its `gate`, which no longer holds them.
 - Pull requests here no longer run the plugins' tests, except those from Dependabot.
   `npm run release` runs the full checks, and `release.yml` runs it before it builds or signs.
 

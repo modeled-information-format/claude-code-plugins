@@ -47,8 +47,8 @@ argument-hint: "<the plugin or skill to create or review>"
   in its first comment. Set a timeout.
 - Never put npm `overrides` in a plugin's root `package.json`: Claude Code then
   skips installing its packages. Keep tools that need them in their own folder.
-- Bundle an MCP server to one file, commit it, and compare it with a fresh build
-  in CI. See `mcp-servers`.
+- Bundle an MCP server to one file, and commit it together with the source it is built from. The
+  `release` level compares it with a fresh build. See `mcp-servers`.
 
 ## Evals
 

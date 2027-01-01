@@ -25,10 +25,12 @@
   integrations list.
 - **A homepage with `template: splash` shows no sidebar.** Any link a visitor
   needs from there goes in `hero.actions`, after the page's own actions.
-- `npm ci && npm run build` passes in CI, with an internal link check.
+- `npm ci && npm run build` passes, with an internal link check: on your computer before each pull
+  request that changes the site, in the `release` level, and in the deploy job.
 - **Deploy on merge to `main`.** The deploy job uses the `github-pages`
   environment and the concurrency group `pages`, and does not cancel a running
-  deploy. A pull request builds the site and deploys nothing. The yes to the
+  deploy. CI does not build the site on a pull request. If the build fails in
+  the deploy job, nothing is deployed and the old site stays. The yes to the
   merge covers this deploy, so the question about merging says that it deploys
   the site (see `releases`). The cost: the site can run ahead of the latest
   release, so a page says so when it describes something that is not released

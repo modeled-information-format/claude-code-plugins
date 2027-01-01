@@ -14,7 +14,7 @@ gate: fmt-check lint types scripts-lint
 # The release cycle only: before the release pull request, and in the release workflow.
 # `coverage` runs the tests. Add the slow checks here: containers, platforms, evaluations.
 # If something is built, build it in one recipe, and let the later ones use that file
-release: fmt-check lint types scripts-lint coverage
+release: fmt-check lint types scripts-lint coverage test-floor
 
 fmt:
     uv run ruff format .
@@ -30,6 +30,10 @@ types:
 
 test:
     uv run pytest
+
+# The oldest Python that `requires-python` allows, in an environment of its own
+test-floor:
+    uv run --isolated --python 3.11 pytest
 
 # Fails under 90% coverage
 coverage:

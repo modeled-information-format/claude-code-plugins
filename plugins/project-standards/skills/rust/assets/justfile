@@ -1,4 +1,5 @@
 # <project> task runner. Levels: `check`, `gate`, `release`.
+# `--locked` everywhere: a stale Cargo.lock fails, and no step rewrites it unseen
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # List recipes
@@ -16,20 +17,21 @@ gate: fmt-check deny scripts-lint
 # containers, platforms, generated projects. They use the binary that `build` made
 release: fmt-check lint deny scripts-lint coverage doc-build msrv build
 
-# The only build of the binary that ships
+# The only build of the binary that ships, with the default features. If it ships with
+# others, name them: `--all-features` would put test and trial code into the release
 build:
-    cargo build --workspace --all-features --release --locked
+    cargo build --workspace --release --locked
 
 test:
-    cargo test --workspace --all-features
+    cargo test --workspace --all-features --locked
 
 # Run one test by name
 test-single NAME:
-    cargo test --workspace --all-features {{NAME}}
+    cargo test --workspace --all-features --locked {{NAME}}
 
 # Fails under 90% line coverage
 coverage:
-    cargo llvm-cov --workspace --all-features --fail-under-lines 90
+    cargo llvm-cov --workspace --all-features --locked --fail-under-lines 90
 
 fmt:
     cargo fmt --all
@@ -38,17 +40,17 @@ fmt-check:
     cargo fmt --all -- --check
 
 lint:
-    cargo clippy --workspace --all-targets --all-features -- -D warnings
+    cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
 doc-build:
-    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features
+    RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 
 deny:
     cargo deny check
 
 # Build on the minimum supported Rust version
 msrv:
-    cargo +1.95 check --workspace --all-features
+    cargo +1.95 check --workspace --all-features --locked
 
 # Workflows, action pins, and shell scripts
 scripts-lint:

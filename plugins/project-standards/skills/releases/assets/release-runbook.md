@@ -96,9 +96,10 @@ gh run list --branch main --limit 5
    ```
 
    Expected: a run of the release workflow starts. Never run `gh release create` by hand.
-5. Watch the run:
+5. Find the run that the tag started, and watch it:
 
    ```bash
+   gh run list --workflow <release.yml> --branch vX.Y.Z --limit 1
    gh run watch <run id> --exit-status
    ```
 

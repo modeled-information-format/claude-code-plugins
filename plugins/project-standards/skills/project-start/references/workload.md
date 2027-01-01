@@ -20,7 +20,7 @@ could not find out. Do not start a long run only to time it: read past runs with
 
 | Ask | Look at | If the answer is bad |
 |---|---|---|
-| Does a pull request run what belongs to a release? | Builds, documentation, tests, and coverage in the workflows that pull requests start | Move them to `release` (see `testing`) |
+| Does a pull request run what belongs to a release? | Builds, documentation, tests, and coverage in the workflows that pull requests start. Tests for Dependabot only are right | Move them to `release` (see `testing`) |
 | Does the same check run more than once on the same commit? | The same tool in a hook, a recipe, and several workflows; tests run alone and again for coverage | Keep the one that blocks at the right moment |
 | Do the full checks run before the release pull request is pushed, and again before anything is attested? | The release steps in `CONTRIBUTING.md`, and what the jobs that attest need | See `releases` |
 | Is there a release runbook, and does it match the workflow? | `docs/runbooks/release.md`, read beside the release workflow and the `release` level | Offer the template of `releases`, or correct the page |

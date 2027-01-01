@@ -65,7 +65,7 @@ causes will follow one another.
 ## When it has finished
 
 1. Ask the owner before the push and the pull requests: show the groups, the files in each, and the cost.
-2. Run the `check` of `stacked-prs`, the project's own `check` on each part, and its `gate` once, on the top part.
+2. Run the `check` of `stacked-prs`, the project's own `check` and the tests of what changed on each part, and its `gate` once, on the top part.
 3. Publish as `stacked-prs` says. Say in each description what the part fixes. In the lowest, say also which
    levels ran, and what no review covered.
 4. Give the owner the list in order. Say that one merge delivers them all, and which checks have not run yet.

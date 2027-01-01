@@ -89,7 +89,8 @@ Semantic Versioning. Below 1.0, a minor version may break; say so in the entry.
 One version for a whole workspace. A tag with `-` in it is a prerelease.
 
 A published version never changes. Fix forward with a new one; never re-run a
-release for an existing tag, and never edit a released schema or snapshot.
+release that was published, and never edit a released schema or snapshot.
+Where a tag's run failed for an outside cause and published nothing, re-run its failed jobs.
 Release upstream first, then update what depends on it.
 
 Follow the platform where it has its own form: Obsidian plugins use a bare

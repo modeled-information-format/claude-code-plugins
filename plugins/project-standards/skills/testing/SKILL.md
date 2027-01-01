@@ -30,7 +30,8 @@ They are recipes in the `justfile`, or npm scripts: `just check`, `npm run gate`
 - `gate` is the same command on your computer and in CI. Only checks that need GitHub or the
   network, such as CodeQL, secret scanning, and the decision record validator, run in CI alone.
 - **While you work, run the tests of what you changed**, by name. No level does it for you
-  before the release, so say which you ran. Never run `release` inside a loop of fixes.
+  before the release, so say which you ran. If you changed a documentation site, or the source of a
+  committed bundle, build that too: it goes live when the change merges. Never run `release` inside a loop of fixes.
 - **After a failure, do not start again from the top.** Fix it, then run the failed step, every
   step whose input the fix touched, and those that had not run yet. If you cannot tell what a
   step reads, run it. Report which steps ran on which commit. The exception is `release`: one

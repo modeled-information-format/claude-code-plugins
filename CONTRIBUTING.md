@@ -30,10 +30,15 @@ python3 scripts/check_catalogs.py
 # The marketplace and each plugin stored here are valid.
 npm run validate
 
-# The tests of what you changed: one of these, or one test file.
+# The tests of what you changed: one of these, or one test file. test:standards needs
+# the gh-stack extension, and test:scripts needs an authenticated gh.
 npm run test:standards
 npm run test:mif-mcp
 npm run test:scripts
+
+# The site builds, if you changed docs/, src/, the Astro configuration, or a dependency.
+# It deploys when the change merges, and CI does not build it first.
+npm ci && npm run build
 ```
 
 CI keeps pull requests light. It runs the scans and validation in
@@ -66,7 +71,7 @@ tests you ran. The full checks belong to a release.
 
    If a step fails, fix it and commit, then finish with one complete run on the last commit.
 3. Push, and open the pull request `chore(release): vX.Y.Z`. Name the commit that passed.
-4. After the merge, compare: `git diff --quiet <checked commit> <merged commit>`. If they
+4. After the merge, run `git fetch origin`, then compare: `git diff --quiet <checked commit> <merged commit>`. If they
    differ, run the full checks again on the merged commit.
 5. Start `release.yml` by hand, as a dry run, only if that workflow or a tool it installs
    changed since the last release.

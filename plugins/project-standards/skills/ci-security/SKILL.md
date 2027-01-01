@@ -53,7 +53,7 @@ one you have looked up.
 
 **Pull requests run `gate`, never `release`.** Builds, documentation, tests, coverage, and scans of
 images run in the release cycle: locally before the release pull request, then in the release
-workflow. See `testing` and `releases`. Ask of every job whether it must run here, and whether it
+workflow. See `testing` and `releases`. The exception is a pull request from Dependabot. Ask of every job whether it must run here, and whether it
 builds what another job has built: [the questions](../project-start/references/workload.md).
 
 Certain findings block; guesses go to code scanning for review.
@@ -81,7 +81,9 @@ Dependencies use permissive licenses or MPL-2.0. GPL and AGPL are not allowed.
 
 Weekly, for GitHub Actions and every ecosystem in the repository, with the prefix
 `chore(deps)` and all actions in one group. Patch updates may merge themselves
-once checks pass. A person merges the rest.
+once checks pass. A person merges the rest. Nobody runs the tests of these pull requests
+locally, so CI does, for Dependabot only: the `dependabot-tests` job of the template. Make it a
+required check. It is skipped for everyone else, which GitHub counts as passed.
 
 ## Repository settings
 

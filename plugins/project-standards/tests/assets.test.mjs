@@ -164,6 +164,20 @@ test("only the release level builds, tests, or measures coverage, and it builds 
   assert.equal(asset("releases/assets/release.yml").match(/run: just --time release$/gm).length, 1);
 });
 
+test("no Rust step can rewrite the lock file, and the binary ships without every feature", () => {
+  const commands = asset("rust/assets/justfile").match(/^ {4}.*\bcargo (?:\+\S+ )?(?:test|llvm-cov|clippy|doc|check|build)\b.*$/gm);
+  assert.equal(commands.length, 7);
+  for (const command of commands) assert.match(command, / --locked\b/, command);
+  assert.doesNotMatch(commands.find((command) => command.includes("cargo build")), /--all-features/);
+});
+
+test("the CI template runs tests for Dependabot only", () => {
+  const jobs = asset("ci-security/assets/ci.yml").split(/^ {2}(?=[\w-]+:$)/m);
+  const tested = jobs.filter((job) => /run: just test$/m.test(job));
+  assert.equal(tested.length, 1);
+  assert.match(tested[0], /^dependabot-tests:\n {4}if: .*user\.login == 'dependabot\[bot\]'/);
+});
+
 test("the npm steps show their times, and stop at the first that fails", () => {
   const root = mkdtempSync(join(work, "steps-"));
   const scripts = { good: 'node -e "0"', bad: 'node -e "process.exit(3)"', last: 'node -e "0"' };

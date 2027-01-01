@@ -43,7 +43,7 @@ first commit. Steps 1 to 3 then come before the stack is published, and 4 to 8 h
    Do not push a bug and ask whether to fix it.
 3. **Review every change before it is pushed**, however small. Commit, then run
    `/code-review low --include-nits --max-findings all` on the branch. Check each
-   finding against the code, fix every one that is real, and run `check` again. After
+   finding against the code, fix every one that is real, and run `check` and the tests of what changed again. After
    three or more important ones, repeat it. **Then run `gate`, once**, just before the push. A change that `health-review` covered has
    had this. A clean result means ready for a pull request, not ready to merge.
 4. **If `health-review` has not covered the change, start it when the owner has asked for it
@@ -60,7 +60,7 @@ first commit. Steps 1 to 3 then come before the stack is published, and 4 to 8 h
    reason for one. The one exception is program code or workflows it did not cover:
    suggest `medium` for those files only.
 7. Fix every finding. If a review found three or more important defects, review the fixes
-   with `low`, those commits only. If it found fewer, fix them, run `check`, and stop: CI runs `gate`.
+   with `low`, those commits only. If it found fewer, fix them, run `check` and the tests of what changed, and stop: CI runs `gate`, which has no tests.
    Resolve every conversation: a pushed fix does not resolve one by itself.
 8. Watch CI yourself in the background and carry on when it ends. Do not ask the
    owner to report it. Mark the pull request ready once CI is done and the owner has
