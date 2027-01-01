@@ -82,7 +82,7 @@ puts every branch back; then ask. For a part in the middle, another order, or ot
 
 ## 3. Publish
 
-1. Run this script's `check`, the project's own `check` and the tests of what changed on every part, and its `gate` once, on the top part. CI runs no tests. Review the work as the project asks.
+1. Run this script's `check`, which looks only at the stack. Nothing else has to run before the push: CI runs `gate` on every part.
 2. Show the owner the parts in order, and what merging will cost: the parts times one round of checks,
    which run at the same time where there is room. **Ask before the first push.** One yes covers the
    push and the drafts.

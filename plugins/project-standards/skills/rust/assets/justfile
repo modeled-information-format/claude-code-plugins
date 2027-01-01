@@ -9,7 +9,7 @@ default:
 # Every commit: within 2 minutes. `just --time check` shows each step's time
 check: fmt-check lint scripts-lint
 
-# Before a pull request, and CI: within 5 minutes. Nothing here compiles
+# CI on every pull request, and the end of a phase: within 5 minutes. Nothing here compiles
 gate: fmt-check deny scripts-lint
 
 # The release cycle only: before the release pull request, and in the release workflow.
