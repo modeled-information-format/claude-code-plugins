@@ -165,10 +165,17 @@ test("only the release level builds, tests, or measures coverage, and it builds 
 });
 
 test("no Rust step can rewrite the lock file, and the binary ships without every feature", () => {
-  const commands = asset("rust/assets/justfile").match(/^ {4}.*\bcargo (?:\+\S+ )?(?:test|llvm-cov|clippy|doc|check|build)\b.*$/gm);
-  assert.equal(commands.length, 7);
+  const commands = asset("rust/assets/justfile").match(/^ {4}.*\bcargo (?:\+\S+ )?(?:test|llvm-cov|clippy|doc|check|build|deny)\b.*$/gm);
+  assert.equal(commands.length, 8);
   for (const command of commands) assert.match(command, / --locked\b/, command);
   assert.doesNotMatch(commands.find((command) => command.includes("cargo build")), /--all-features/);
+});
+
+test("the Python release level names the two versions that it tests", () => {
+  const justfile = asset("python/assets/justfile");
+  const version = (recipe) => justfile.match(new RegExp(`^${recipe}:\\n {4}uv run --isolated --python 3\\.(\\d+) pytest`, "m"))?.[1];
+  assert.equal(`>=3.${version("test-floor")}`, asset("python/assets/pyproject.toml").match(/^requires-python = "(.*)"$/m)[1]);
+  assert.ok(Number(version("coverage")) > Number(version("test-floor")));
 });
 
 test("the CI template runs tests for Dependabot only", () => {

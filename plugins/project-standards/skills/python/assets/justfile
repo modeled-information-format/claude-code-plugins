@@ -35,9 +35,9 @@ test:
 test-floor:
     uv run --isolated --python 3.11 pytest
 
-# Fails under 90% coverage
+# Fails under 90% coverage. Runs on the current Python: raise the number with each release
 coverage:
-    uv run pytest --cov --cov-fail-under=90
+    uv run --isolated --python 3.14 pytest --cov --cov-fail-under=90
 
 # Workflows, action pins, and shell scripts
 scripts-lint:

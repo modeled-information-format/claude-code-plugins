@@ -19,7 +19,7 @@ Copy [assets/pyproject.toml](assets/pyproject.toml) and
 mypy, and the workflow and script checks. `just release` adds pytest with coverage. See `testing`.
 
 - uv with a committed `uv.lock`. Python 3.11 or later as the floor; test the
-  floor and the current release in the `release` level: `coverage` runs on the current one, and `test-floor` on the floor. Do not raise the floor of an existing script by
+  floor and the current release in the `release` level: `coverage` names the current one, and `test-floor` the floor. Without `--python`, uv may pick an older one. Do not raise the floor of an existing script by
   accident: `tomllib` needs 3.11, so import it only once there is a settings file
   to read, and say what is needed if it is missing. Do not claim a version that no level runs.
 - Where CI cannot use uv: `pip install --require-hashes -r requirements.txt`.

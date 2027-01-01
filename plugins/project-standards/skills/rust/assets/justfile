@@ -46,7 +46,7 @@ doc-build:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --all-features --locked
 
 deny:
-    cargo deny check
+    cargo deny --locked check
 
 # Build on the minimum supported Rust version
 msrv:
