@@ -6,13 +6,19 @@ default:
     @just --list
 
 # Every commit: within 2 minutes. `just --time check` shows each step's time
-check: fmt-check lint test scripts-lint
+check: fmt-check lint scripts-lint
 
-# End of a phase, and CI: within 15 minutes. `coverage` runs the tests, and needs cargo-llvm-cov
-gate: fmt-check lint coverage doc-build deny msrv scripts-lint
+# Before a pull request, and CI: within 5 minutes. Nothing here compiles
+gate: fmt-check deny scripts-lint
 
-# Before a release only. Add the slow checks here: containers, platforms, generated projects
-release: gate
+# The release cycle only: before the release pull request, and in the release workflow.
+# `coverage` runs the tests, and needs cargo-llvm-cov. Add the slow checks after `build`:
+# containers, platforms, generated projects. They use the binary that `build` made
+release: fmt-check lint deny scripts-lint coverage doc-build msrv build
+
+# The only build of the binary that ships
+build:
+    cargo build --workspace --all-features --release --locked
 
 test:
     cargo test --workspace --all-features

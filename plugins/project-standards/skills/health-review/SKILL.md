@@ -110,7 +110,7 @@ there is no log, say so.
 
 Record every pass, incomplete ones too, since each counts against the budget. Tell the owner in a line or
 two what it found and fixed, and how many passes are left; the list waits for the end. **A spent budget ends the passes, not the fixing**: fix everything
-found, run `gate`, then close.
+found, run `gate` and the tests of what changed, then close.
 
 ## 3. Check every finding
 

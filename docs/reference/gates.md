@@ -12,7 +12,7 @@ provenance:
     '@type': prov:Activity
   trustLevel: user_stated
   agentVersion: 2.1.209
-modified: '2026-12-23T00:00:00Z'
+modified: '2026-12-31T00:00:00Z'
 ---
 # Gates reference
 
@@ -41,6 +41,19 @@ directly.
 | pin-check | (assert every `uses:` is a 40-char SHA) | `pin-check.yml` | **hard** (required check) | — |
 | Manifest validation | `claude plugin validate` | inline (canonical) | **hard** | — |
 | Style | `style-gate` (the org [style guide](https://github.com/modeled-information-format/.github/blob/main/STYLE-GUIDE.md)) | `reusable-style-gate.yml` | **hard**, on pull requests | — |
+
+### Tests and builds
+
+Pull requests do not run the plugins' tests, coverage, the audit, or a site build. These
+checks are `npm run release`, which runs at two points in a release:
+
+| Where | When |
+| --- | --- |
+| On a computer | Before the release pull request is pushed |
+| The `full-checks` job of `release.yml` | On the version tag, before anything is built or signed, and in a dry run |
+
+The one exception is a pull request from Dependabot, which merges without a person: the
+`plugin-tests` job of `quality-gates.yml` runs the tests and the audit on it.
 
 ### What each gate scans
 

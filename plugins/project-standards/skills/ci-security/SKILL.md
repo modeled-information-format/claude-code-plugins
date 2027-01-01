@@ -42,7 +42,7 @@ one you have looked up.
 | Check | For | Failure |
 |---|---|---|
 | Pins, actionlint, ShellCheck | Every repository | Blocks |
-| The project's `gate`, coverage included | Every repository | Blocks |
+| The project's `gate`: no build, documentation, tests, or coverage | Every repository | Blocks |
 | Secret scanning: Gitleaks and TruffleHog | Every repository | Blocks on a live secret |
 | OSV | Any lockfile | Blocks |
 | Dependency review (high and above) | Public repositories with a lockfile | Blocks |
@@ -51,8 +51,10 @@ one you have looked up.
 | Trivy: images and configuration | Containers or infrastructure files | Images block at high |
 | OpenSSF Scorecard | Public, on a schedule | Never required |
 
-**Pull requests run `gate`, never `release`.** The slow checks of `release` run in the release
-workflow, by hand as a dry run or on the tag. A scan of images that takes long goes there too. See `testing`.
+**Pull requests run `gate`, never `release`.** Builds, documentation, tests, coverage, and scans of
+images run in the release cycle: locally before the release pull request, then in the release
+workflow. See `testing` and `releases`. Ask of every job whether it must run here, and whether it
+builds what another job has built: [the questions](../project-start/references/workload.md).
 
 Certain findings block; guesses go to code scanning for review.
 

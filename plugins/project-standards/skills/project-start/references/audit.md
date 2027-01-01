@@ -77,7 +77,7 @@ lockfile, for example, needs a dependency scan.
 | `plugin-overrides` | required | npm `overrides` beside a Claude Code plugin manifest |
 
 The audit does not check repository settings on GitHub, whether a pinned SHA
-exists, whether links work, whether the tests are any good, whether a README says
+exists, whether links work, [whether the project does more work than it must](workload.md), whether the tests are any good, whether a README says
 anything useful past its opening, what a required file says, whether a lint
 configuration matches the copy it came from, whether decision record numbers run
 in sequence, the colors and versions of a documentation site, or whether

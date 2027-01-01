@@ -13,9 +13,9 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "lint:repo": "actionlint && scripts/check-pins.sh && git ls-files -z --cached --others --exclude-standard '*.sh' '.githooks/*' | xargs -0 shellcheck",
-    "check": "node scripts/steps.mjs lint typecheck test lint:repo",
-    "gate": "node scripts/steps.mjs lint typecheck test:coverage build lint:repo",
-    "release": "npm run gate",
+    "check": "node scripts/steps.mjs lint typecheck lint:repo",
+    "gate": "node scripts/steps.mjs lint typecheck lint:repo",
+    "release": "node scripts/steps.mjs lint typecheck lint:repo test:coverage build",
     "hooks": "git config core.hooksPath .githooks"
   }
 }

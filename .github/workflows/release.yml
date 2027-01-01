@@ -3,7 +3,7 @@ name: Release
 
 # Attested delivery pipeline for the Claude Code plugin marketplace.
 #
-# Flow: build marketplace tarball → attest-build-provenance → CycloneDX SBOM →
+# Flow: full checks (`npm run release`) → build marketplace tarball → attest-build-provenance → CycloneDX SBOM →
 #       seam-attest each gate verdict (SAST/SCA/IaC-license + ShellCheck/Semgrep/
 #       secrets/manifest) bound to the tarball digest → cosign keyless-sign the
 #       marketplace.json catalog → OpenVEX → fail-closed verify → tag-gated publish.
@@ -12,7 +12,10 @@ name: Release
 # validated and carries provenance + SBOM + gate-verdict attestations (and a
 # signed catalog) that re-verify. A tag publishes nothing unattested.
 #
-# Dry-run: workflow_dispatch builds, generates the SBOM and runs the gates. It
+# The full checks also run on a computer before the release pull request. Pull requests
+# run only the light gates. The tarball is built once; every later job downloads it.
+#
+# Dry-run: workflow_dispatch runs the full checks, builds, generates the SBOM and runs the gates. It
 # never signs, attests, verifies or publishes, on any ref: those jobs and steps need
 # the push of a tag, so a run by hand on a version tag publishes nothing either.
 # scripts/release-workflow.test.mjs lists what such a run may do. CONTRIBUTING.md,
@@ -51,9 +54,46 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "Resolved: ${NAME} ${VERSION}"
 
+  # Everything heavy, before anything is built or signed. CONTRIBUTING.md, "Release",
+  # has the same command to run before the release pull request.
+  full-checks:
+    name: Full checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+      # The tests run the real gh-stack against a stand-in for GitHub. The checksum pins it.
+      - name: Get gh-stack
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA256: 957e822cfa7e435cd84a297cd96c419b58e51e3ac58be249762c24bd9e45099b
+        run: |
+          gh release download v0.3.0 --repo github/gh-stack --pattern linux-amd64 --output "$RUNNER_TEMP/gh-stack"
+          echo "$SHA256  $RUNNER_TEMP/gh-stack" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/gh-stack"
+      - name: Install Claude Code CLI (pinned)
+        env:
+          CLAUDE_VERSION: 2.1.185
+        run: npm install -g "@anthropic-ai/claude-code@${CLAUDE_VERSION}"
+      - name: Install dependencies
+        run: npm ci
+      - name: Run the full checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_STACK_PROGRAM: ${{ runner.temp }}/gh-stack
+        run: npm run release
+
   build:
     name: Build Artifact
-    needs: [meta]
+    needs: [meta, full-checks]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -250,7 +290,7 @@ jobs:
   # --- cosign keyless sign the marketplace.json catalog blob ------------------
   sign-catalog:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
-    needs: [meta]
+    needs: [meta, full-checks]
     permissions: { id-token: write, contents: read }
     uses: modeled-information-format/.github/.github/workflows/reusable-cosign-sign.yml@4541f4e633aefa059d32972929176d47585636b5
     with:

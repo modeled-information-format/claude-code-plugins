@@ -15,6 +15,12 @@ const workflow = readFileSync(new URL("../.github/workflows/release.yml", import
 const DRY_RUN = [
   "meta: Checkout repository",
   "meta: Resolve artifact name and version",
+  "full-checks: Checkout repository",
+  "full-checks: Set up Node.js",
+  "full-checks: Get gh-stack",
+  "full-checks: Install Claude Code CLI (pinned)",
+  "full-checks: Install dependencies",
+  "full-checks: Run the full checks",
   "build: Checkout repository",
   "build: Build marketplace tarball",
   "build: Record subject (name + digest) for the seam",
@@ -95,6 +101,11 @@ test("a run by hand does only the dry run, on any ref", () => {
   for (const ref of [tag.ref, "refs/heads/main", "refs/heads/v1.2.3"]) {
     assert.deepEqual(running(workflow, { ...byHand, ref }), DRY_RUN, ref);
   }
+});
+
+test("nothing is built or signed before the full checks pass, and the tarball is built once", () => {
+  for (const job of ["build", "sign-catalog"]) assert.match(workflow, new RegExp(`^ {2}${job}:\\n(?: {4}.*\\n)*? {4}needs: \\[meta, full-checks\\]$`, "m"), job);
+  assert.equal(workflow.match(/git archive/g).length, 1);
 });
 
 test("each guard counts: without any one of them a run by hand does more", () => {

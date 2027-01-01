@@ -1,5 +1,6 @@
 ---
-# Every check a pull request needs. `gate` runs the same command as a developer.
+# The light checks of a pull request. `gate` runs the same command as a developer.
+# Nothing here builds, tests, or measures coverage: the release cycle does.
 name: ci
 
 "on":

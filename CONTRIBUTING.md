@@ -21,33 +21,27 @@ When a plugin stored here changes, raise the `version` in its
 
 ## Check before you open a pull request
 
+Run the tests of what you changed, and the quick checks:
+
 ```bash
 # The two catalogs agree.
 python3 scripts/check_catalogs.py
 
-# Admission refuses a pin that is not the commit of the verified release, and a source
-# that does not name one repository. Needs an authenticated gh.
-node --test scripts/admission-pin.test.mjs scripts/check-catalogs.test.mjs
-
 # The marketplace and each plugin stored here are valid.
-claude plugin validate .
-for plugin in plugins/*/; do claude plugin validate "$plugin"; done
+npm run validate
 
-# The plugins' tests.
-(cd plugins/project-standards && node --test tests/*.test.mjs)
-(cd plugins/mif-mcp && node --test tests/*.test.mjs)
-
-# The release workflow publishes only for a pushed version tag.
-node --test scripts/release-workflow.test.mjs
-
-# The site builds.
-npm ci && npm run build
+# The tests of what you changed: one of these, or one test file.
+npm run test:standards
+npm run test:mif-mcp
+npm run test:scripts
 ```
 
-CI runs the same checks, the quality gates in
+CI keeps pull requests light. It runs the scans and validation in
 [Gates](docs/reference/gates.md), and the org `style-gate`, which holds every
 repository to the
 [style guide](https://github.com/modeled-information-format/.github/blob/main/STYLE-GUIDE.md).
+It does not run the plugins' tests, except for Dependabot, so say in the pull request which
+tests you ran. The full checks belong to a release.
 
 ## Pull requests
 
@@ -60,12 +54,31 @@ repository to the
 
 ## Release
 
-Pushing a version tag, such as `v1.2.3`, starts
-[`release.yml`](.github/workflows/release.yml), which signs, attests, verifies, and
-publishes the release.
+1. On a branch, move `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) into a dated section,
+   and commit.
+2. Run the full checks on that commit, before you push it: every test with coverage, the
+   catalogs, the validation, the audit, and the site build. They need an authenticated
+   `gh`, the `gh-stack` extension, and `claude`.
+
+   ```bash
+   npm ci && npm run release
+   ```
+
+   If a step fails, fix it and commit, then finish with one complete run on the last commit.
+3. Push, and open the pull request `chore(release): vX.Y.Z`. Name the commit that passed.
+4. After the merge, compare: `git diff --quiet <checked commit> <merged commit>`. If they
+   differ, run the full checks again on the merged commit.
+5. Start `release.yml` by hand, as a dry run, only if that workflow or a tool it installs
+   changed since the last release.
+6. Once the owner has approved it, push a signed version tag, such as `v1.2.3`, on the merged
+   commit. It starts [`release.yml`](.github/workflows/release.yml), which runs the full checks
+   again, then builds once, signs, attests, verifies, and publishes the release.
+
+The security scans, such as Semgrep and Trivy, are not in `npm run release`. They run in CI on
+each pull request, and again in `release.yml`.
 
 A run of that workflow started by hand is a dry run, on a branch and on a version
-tag alike. It builds the tarball, generates the SBOM, and runs the gates. It signs,
+tag alike. It runs the full checks, builds the tarball, generates the SBOM, and runs the gates. It signs,
 attests, verifies, and publishes nothing.
 
 Do not start it on the tag `v0.11.0` or an older one. GitHub takes the workflow file from

@@ -36,7 +36,9 @@ argument-hint: "[task or pull request number]"
 first commit. Steps 1 to 3 then come before the stack is published, and 4 to 8 hold for each part, except that
 `stacked-prs` says how to update it, how to open its drafts, and when to mark them ready.
 
-1. Update from `main`, then run `check`. The levels are in `testing`.
+1. Update from `main`, then run `check` and the tests of what changed. The levels are in `testing`.
+   CI runs no tests, so say which you ran. **A release pull request needs the full `release` level
+   first**: see `releases`.
 2. Fix every defect you know of in the work, small ones included, without asking.
    Do not push a bug and ask whether to fix it.
 3. **Review every change before it is pushed**, however small. Commit, then run

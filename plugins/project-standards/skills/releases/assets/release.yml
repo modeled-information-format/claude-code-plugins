@@ -1,5 +1,6 @@
 ---
-# A pushed version tag is the release: build, attest, verify, then publish.
+# A pushed version tag is the release: check, build once, attest, verify, then publish.
+# The same `release` level ran on a computer before the release pull request.
 # This is the floor, for a repository that stands alone: provenance and an SBOM.
 # Where the owner has central workflows that sign, attest each gate's verdict,
 # and verify, call those by SHA in place of the attest and verify jobs.
@@ -21,8 +22,7 @@ jobs:
       - uses: actions/checkout@<full-sha> # vX.Y.Z
         with:
           persist-credentials: false
-      # A tag may point at a commit that never passed CI. This level holds `gate`
-      # and the slow checks, which run nowhere else.
+      # Every heavy check, and the only build of what ships. Pull requests run neither.
       - run: just --time release
       - name: Check the version and the changelog
         if: startsWith(github.ref, 'refs/tags/')
@@ -38,8 +38,9 @@ jobs:
             exit 1
           fi
           scripts/release-notes.sh "$version"
-      # Build into dist/ reproducibly, with an SBOM and checksums.txt. For several
-      # platforms, make this a matrix and gather the files in one later job.
+      # Package what `release` built into dist/, reproducibly, with an SBOM and
+      # checksums.txt. Do not build again, here or in a later job. For several
+      # platforms, build each once in a matrix and gather the files in one later job.
       - uses: actions/upload-artifact@<full-sha> # vX.Y.Z
         with:
           name: dist
