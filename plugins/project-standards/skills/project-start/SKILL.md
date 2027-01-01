@@ -30,7 +30,8 @@ what the user asked: in a repository with code, audit; in an empty one, start.
    Rust command-line tool needs `rust`, `cli-design`, `config-and-folders`, and
    `error-reporting`; a static site needs `documentation` and little else. Open
    `repo-layout`, `testing`, `ci-security`, and `documentation` when you reach that
-   part, and `releases` only when there is something to release. Do not load
+   part, and the `releases` skill of
+   `project-process`, where installed, only when there is something to release. Do not load
    skills for parts that do not exist.
 4. Put the open choices to the owner in one round, recommendation first. Include
    the GitHub owner and repository name, which end up in permanent addresses. If
@@ -100,9 +101,7 @@ an existing repository before the owner has seen the list.
 | Checks | They run once, on the finished work, before it merges to `main`. Three levels are there as tools: `check`, `gate` in CI with no build, tests, or coverage, `release` with everything and one build, in the release workflow | `testing` |
 | Coverage | 90% in every language, enforced | `testing` |
 | Documentation | Diátaxis: `docs/{tutorials,how-to,reference,explanation}/`; the README opens with image, H1, and badges; pages change with the code | `documentation` |
-| Care of documents | Written, checked, and reviewed as MIF documents in ISO 24495-1:2023 plain language; scripts check facts before anyone reads; new work is followed to the pages it affects | `project-docs` |
 | Decisions | Structured MADR in `docs/adr/ADR-NNN-kebab-title.md`, full form, validated | `decision-records` |
-| Plans | Requirements in EARS form, design, then phased tasks with gates, in `docs/specs/<topic>/` or `docs/plans/<topic>/` | `planning` |
 | Command line | Verb subcommands, long flags, `--format pretty\|json`, published exit codes | `cli-design` |
 | User files | XDG folders on every platform, macOS included | `config-and-folders` |
 | Configuration | Command line, then project file (only if needed), then user TOML, then built-in; unknown keys are errors | `config-and-folders` |
@@ -111,12 +110,12 @@ an existing repository before the owner has seen the list.
 | MCP servers | Local standard input/output, prefixed tool names, read-only by default | `mcp-servers` |
 | Files and data | Atomic writes, same input gives same bytes, invented fixtures only, the data's creator decides on privacy | `data-handling` |
 | CI | Actions pinned to full commit SHAs, least privilege, scanners, secret scanning | `ci-security` |
-| Releases | The full checks pass in the workflow before anything is attested. A signed tag is the release: build once, attest, verify, publish; provenance, SBOM, and each gate's verdict attested; changelog entry required; immutable | `releases` |
-| Git | Branch and pull request, Conventional Commits, signed, squash merge, no approval count | `git-workflow` |
-| Dependent work | A stack of small pull requests, made with `gh stack`, checked before each risky step, and merged once with a squash for each part | `stacked-prs` |
 | Finished product | A review at medium effort, repeated only while it finds important defects, up to an agreed bar, with proof of what was read; start it when the owner has asked for it or told you to continue, and otherwise suggest it once | `health-review` |
 | Repeated problems | Counted from the session logs by a script; look for a rule to change or remove before one to add; the owner decides, and the count shows whether it helped | `session-review` |
 | Claude Code plugins | Skills, not commands; dependency-free Node scripts | `claude-plugins` |
+
+Git, pull requests, planning, releases, and the care of documents are in the `project-process` plugin.
+Where it is not installed, none of its rules apply.
 
 ## Where a rule came from
 

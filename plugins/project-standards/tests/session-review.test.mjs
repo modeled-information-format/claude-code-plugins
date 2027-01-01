@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { asks as hookAsks } from "../../project-process/hooks/ask-through-tool.mjs";
+import { asks } from "../skills/session-review/scripts/lib/asks.mjs";
 import { failure, lint } from "../skills/session-review/scripts/lib/problems.mjs";
 import { memoryOf } from "../skills/session-review/scripts/lib/rules.mjs";
 
@@ -348,4 +350,15 @@ test("wrong use exits with 2 and says what is needed", (t) => {
   const early = it.call("status");
   assert.equal(early.status, 1);
   assert.match(early.stderr, /run scan first/);
+});
+
+test("the count of questions in text uses the same words as the question hook", () => {
+  for (const text of ["Should I publish it?", "It is your call.", "Let me know which one fits.", "The table is ready.", "Run `tides --port?` next.", "> Which port?", "I recorded your decision in the notes."])
+    assert.equal(asks(text), hookAsks(text), text);
+  const body = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+  const rule = (path, from, to) => body(path).split(from)[1].split(to)[0].trim();
+  assert.equal(
+    rule("../skills/session-review/scripts/lib/asks.mjs", "// No space before", "\n}\n"),
+    rule("../../project-process/hooks/ask-through-tool.mjs", "// No space before", "\n}\n"),
+  );
 });

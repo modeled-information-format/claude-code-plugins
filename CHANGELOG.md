@@ -9,6 +9,13 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+### Changed
+
+- **[project-standards]** 0.15.0: **the process skills moved to a new plugin, `project-process`** 0.1.0:
+  `git-workflow`, `stacked-prs`, `planning`, `releases`, `project-docs`, and the question hook. What they
+  ask has not changed. **To keep them, install it:**
+  `claude plugin install project-process@modeled-information-format`.
+
 ## [0.16.0] - 2027-01-01
 
 ### Changed

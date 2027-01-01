@@ -10,12 +10,13 @@
     "build": "astro build",
     "preview": "astro preview",
     "test:standards": "cd plugins/project-standards && node --test --experimental-test-coverage --test-coverage-include='skills/**/*.mjs' --test-coverage-include='hooks/*.mjs' --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-functions=90 tests/*.test.mjs",
+    "test:process": "cd plugins/project-process && node --test --experimental-test-coverage --test-coverage-include='skills/**/*.mjs' --test-coverage-include='hooks/*.mjs' --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-functions=90 tests/*.test.mjs",
     "test:mif-mcp": "cd plugins/mif-mcp && node --test --experimental-test-coverage --test-coverage-include='hooks/**/*.mjs' --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-functions=90 tests/*.test.mjs",
     "test:scripts": "node --test scripts/*.test.mjs",
     "catalogs": "python3 scripts/check_catalogs.py --manifests",
     "validate": "claude plugin validate . && for plugin in plugins/*/; do claude plugin validate \"$plugin\" || exit 1; done",
     "audit": "node plugins/project-standards/skills/project-start/scripts/audit.mjs . --format pretty",
-    "release": "node plugins/project-standards/skills/typescript/assets/steps.mjs catalogs validate audit test:scripts test:mif-mcp test:standards build"
+    "release": "node plugins/project-standards/skills/typescript/assets/steps.mjs catalogs validate audit test:scripts test:mif-mcp test:standards test:process build"
   },
   "dependencies": {
     "astro": "7.5.3",

@@ -1,13 +1,13 @@
 ---
 name: documentation
-description: The owner's documentation standard - Diátaxis structure, README, CHANGELOG, plain-language prose, diagrams, and documentation sites. To audit, review, set up, update, or clean up a project's documentation, use project-docs instead. Use whenever writing or editing a page, deciding whether something is a tutorial, how-to, reference, or explanation, writing a changelog entry or README, setting up an Astro or Starlight site, or when a code change alters behavior that a page describes. Also use for wording choices in help text, errors, and pull requests.
+description: The owner's documentation standard - Diátaxis structure, README, CHANGELOG, plain-language prose, diagrams, and documentation sites. To audit, review, set up, update, or clean up a project's documentation, use project-docs instead, where it is installed. Use whenever writing or editing a page, deciding whether something is a tutorial, how-to, reference, or explanation, writing a changelog entry or README, setting up an Astro or Starlight site, or when a code change alters behavior that a page describes. Also use for wording choices in help text, errors, and pull requests.
 argument-hint: "<the page to write or the docs folder to review>"
 ---
 
 # Documentation
 
 **To audit, review, set up, update, or clean up a project's documentation, load the `project-docs` skill now
-and follow it.** It holds the procedure and the scripts. This page holds only the standard for a page.
+and follow it, where the `project-process` plugin is installed.** It holds the procedure and the scripts. This page holds only the standard for a page.
 
 ## Structure: Diátaxis
 

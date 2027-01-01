@@ -882,7 +882,7 @@ test("an action's inputs written on one line are read", () => {
 
 test("every workflow of this repository, and every workflow template, is read whole", () => {
   const here = import.meta.dirname;
-  const folders = [join(here, "../../../.github/workflows"), join(here, "../skills/ci-security/assets"), join(here, "../skills/releases/assets")];
+  const folders = [join(here, "../../../.github/workflows"), join(here, "../skills/ci-security/assets"), join(here, "../../project-process/skills/releases/assets")];
   const files = folders.flatMap((folder) => readdirSync(folder).filter((name) => /\.ya?ml$/.test(name)).map((name) => join(folder, name)));
   assert.ok(files.length > 5);
   for (const file of files) {
