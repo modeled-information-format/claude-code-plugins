@@ -9,6 +9,16 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.15.1] - 2027-01-01
+
+### Removed
+
+- **[project-standards]** 0.13.1: **nothing has to run before a push any more.** `git-workflow`,
+  `testing`, `stacked-prs`, and `health-review` no longer ask for `check`, the tests, a `low` code
+  review, and `gate` before a pull request or a stack is pushed. CI runs `gate` on each pull request.
+  A release pull request still needs the full `release` level first, and the commit hooks still run
+  `check`.
+
 ## [0.15.0] - 2026-12-31
 
 ### Added

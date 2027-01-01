@@ -59,7 +59,7 @@ yes covers the plan, the push, and the drafts, but not the merge.
 
 ## Open the drafts, and merge once
 
-Follow the project's rules for reviews before a push, for the account, and for who must say yes. Then publish
+Follow the project's rules for the account and for who must say yes. Then publish
 as `stacked-prs` says.
 
 - In each description, say what readers can do now that they could not do before, and which findings it

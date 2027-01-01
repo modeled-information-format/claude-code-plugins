@@ -14,7 +14,7 @@ ran at every step, waiting took more time than the work.
 | Level | When | Holds | Limit |
 |---|---|---|---|
 | `check` | Every commit, and after each batch of fixes | Format, lint, types, document and script lint | 2 minutes |
-| `gate` | Once before a pull request or a stack is published, at the end of a phase, and in CI on every pull request | The steps of `check` that compile nothing, and licenses. **No build, documentation, tests, or coverage** | 5 minutes |
+| `gate` | In CI on every pull request, and at the end of a phase | The steps of `check` that compile nothing, and licenses. **No build, documentation, tests, or coverage** | 5 minutes |
 | `release` | In the release cycle only: on your computer before the release pull request is pushed, and in the release workflow before anything is attested | Everything: both levels above, all tests with coverage, the documentation build, the lowest supported version, conformance, every feature set, containers, several platforms, generated projects | None |
 
 They are recipes in the `justfile`, or npm scripts: `just check`, `npm run gate`.
@@ -90,7 +90,7 @@ to reach it. Exclude only generated code and thin entry points, by name.
 
 Copy [assets/githooks/](assets/githooks/) to `.githooks/` and add a `hooks`
 recipe that runs `git config core.hooksPath .githooks`. They run `check` at each commit and
-merge. Nothing runs at push: CI runs `gate`. No hook manager to install.
+merge. Nothing has to run before a push: CI runs `gate`. No hook manager to install.
 
 This setting replaces a global hooks folder for the repository. If `git config
 --global core.hooksPath` prints one, tell the owner before turning these on. Each

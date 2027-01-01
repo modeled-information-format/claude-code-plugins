@@ -37,7 +37,7 @@ level you ran and the real result. Never run `release` inside a loop of fixes.
 | Command | Use |
 |---|---|
 | `<just check>` | Before every commit, and after each batch of fixes, with the tests of what changed |
-| `<just gate>` | The end of a phase, and once before a pull request. CI runs it. No build, tests, or coverage |
+| `<just gate>` | CI runs it on every pull request. Also at the end of a phase. No build, tests, or coverage |
 | `<just release>` | Everything, with one build: before the release pull request is pushed. The release workflow runs it again |
 
 ## Documentation

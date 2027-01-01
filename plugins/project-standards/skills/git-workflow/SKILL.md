@@ -33,36 +33,29 @@ argument-hint: "[task or pull request number]"
 ## Pull requests
 
 **Where parts of the work build on each other, plan the parts first and use `stacked-prs`**, before the
-first commit. Steps 1 to 3 then come before the stack is published, and 4 to 8 hold for each part, except that
+first commit. Steps 1 and 2 then come before the stack is published, and 3 to 7 hold for each part, except that
 `stacked-prs` says how to update it, how to open its drafts, and when to mark them ready.
 
-1. Update from `main`, then run `check` and the tests of what changed. The levels are in `testing`.
-   CI runs no tests, so say which you ran. **A release pull request needs the full `release` level
-   first**: see `releases`.
+1. Update from `main`. **Nothing has to run before a push**: no checks, no tests, and no review. CI runs
+   `gate` on the pull request. The one exception is a release pull request, which needs the full
+   `release` level first: see `releases`.
 2. Fix every defect you know of in the work, small ones included, without asking.
    Do not push a bug and ask whether to fix it.
-3. **Review every change before it is pushed**, however small. Commit, then run
-   `/code-review low --include-nits --max-findings all` on the branch. Check each
-   finding against the code, fix every one that is real, and run `check` and the tests of what changed again. After
-   three or more important ones, repeat it. **Then run `gate`, once**, just before the push. A change that `health-review` covered has
-   had this. A clean result means ready for a pull request, not ready to merge.
-4. **If `health-review` has not covered the change, start it when the owner has asked for it
+3. **If `health-review` has not covered the change, start it when the owner has asked for it
    or told you to continue.** If they have done neither, suggest it once before the pull
    request is opened, with one line on what it would cover.
-5. Open it with `gh pr create --draft`, after checking that `gh` is signed in with the
+4. Open it with `gh pr create --draft`, after checking that `gh` is signed in with the
    right account for that repository. Say what changes for the user, put breaking
-   effects in bold, and list the levels you ran and their results. Add one line on the
-   first review: "Low review before this pull request: N important and N minor defects
-   found, all fixed."
-6. **If the pull request is open and had no `health-review`, suggest `/code-review medium`
+   effects in bold, and say which tests you ran, if any: CI runs none.
+5. **If the pull request is open and had no `health-review`, suggest `/code-review medium`
    on it**, and run it on a yes. If a `health-review` reached its stopping point, the
    review is finished: suggest no other, and do not count the last round's fixes as a
    reason for one. The one exception is program code or workflows it did not cover:
    suggest `medium` for those files only.
-7. Fix every finding. If a review found three or more important defects, review the fixes
-   with `low`, those commits only. If it found fewer, fix them, run `check` and the tests of what changed, and stop: CI runs `gate`, which has no tests.
+6. Fix every finding. If a review found three or more important defects, review the fixes
+   with `low`, those commits only. If it found fewer, fix them and stop.
    Resolve every conversation: a pushed fix does not resolve one by itself.
-8. Watch CI yourself in the background and carry on when it ends. Do not ask the
+7. Watch CI yourself in the background and carry on when it ends. Do not ask the
    owner to report it. Mark the pull request ready once CI is done and the owner has
    had the review they chose.
 
