@@ -9,6 +9,8 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.17.0] - 2027-01-01
+
 ### Changed
 
 - **[project-process]** 0.1.0: **`git-workflow` asks for less.** Important defects are still fixed without
