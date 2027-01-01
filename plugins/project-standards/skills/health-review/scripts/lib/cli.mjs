@@ -443,7 +443,7 @@ function init(options, io) {
     subject: basename(resolve(options.target)),
     paths,
     base,
-    bar: { agreed: null, stage: options.stage ?? "finished", by: options.auto ? "auto" : "owner", ...change, max_passes: passes, check: { command: null, passed_at: null }, gate: { command: null, passed_at: null } },
+    bar: { agreed: null, stage: options.stage ?? "finished", by: options.auto ? "auto" : "owner", ...change, max_passes: passes, gate: { command: null, passed_at: null } },
     excluded: [],
     slices: [{ name: "unsorted", files }],
     seams: [],

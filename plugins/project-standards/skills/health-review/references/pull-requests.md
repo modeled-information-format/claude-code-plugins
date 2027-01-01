@@ -43,7 +43,7 @@ of the fixes are in what it reads.
    gh stack checkout <part>                      # commit the fix, and put its hash in fixed_in
    gh stack rebase --upstack --no-trunk
    gh stack top
-   node "$H" moved <record> --repo <repo>        # before `check`, and before status
+   node "$H" moved <record> --repo <repo>        # before status
    ```
 
 4. **`moved` follows the commits that the record names** to their new places, and keeps the old ones. A commit

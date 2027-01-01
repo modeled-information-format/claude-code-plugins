@@ -14,8 +14,7 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
     "stage": "finished",
     "by": "owner",
     "max_passes": 5,
-    "check": { "command": "npm run check", "passed_at": "<full commit>" },
-    "gate": { "command": "npm run gate && npm test", "passed_at": "<full commit>" }
+    "gate": { "command": "npm run check && npm test", "passed_at": "<full commit>" }
   },
   "excluded": [{ "path": "src/generated/", "reason": "generated from the schema" }],
   "slices": [{ "name": "storage", "files": ["src/store.ts"] }],
@@ -53,9 +52,8 @@ writes. An unknown value is an error, so a typing mistake cannot pass for health
 | `bar.older` | Only with `bar.steps`: which defects from before the change are fixed here, `important`, `all`, or `list` for none |
 | `bar.by` | `owner` where the owner agrees the plan and answers questions, `auto` where they started it with `--auto` |
 | `bar.max_passes` | How many passes the owner agreed to. Only the owner raises it |
-| `bar.check` | The quick level, which `status` asks for after each batch of fixes. Leave its `command` at `null` where the project has one command for everything: `status` then asks for the gate each time |
-| `bar.gate.command` | The project's `gate` and all its tests, since `gate` alone runs none: `just gate test`, or `npm run gate && npm test` |
-| `bar.gate.passed_at` | The commit at which the gate last passed. With a `bar.check`, `status` asks for it only when nothing else is open. After a failure, it has passed once the failed step, those that the fix touched, and those not yet run have passed |
+| `bar.gate.command` | What runs once, at the close: the project's `check` and all its tests, such as `just check test`, or `npm run check && npm test` |
+| `bar.gate.passed_at` | The commit at which the gate last passed. `status` asks for it only when nothing else is open. It ignores `bar.check`, which records from before 0.14.0 have. After a failure, it has passed once the failed step, those that the fix touched, and those not yet run have passed |
 | `bar.gate.none` | `true` where the project has no gate, which ends the review before its first pass. Leave it out otherwise |
 | `moved[]` | Only `moved` writes it, after a rebase: which commits took the place of others, as `same`, with the same change, or `changed`, and which are `lost`. A pass keeps the commit that it read; `fixed_in` changes to the new name |
 | `commit`, `fixed_in` | Always the full hash. `status` names a short one, a branch, `HEAD`, or a commit that no longer exists |

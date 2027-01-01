@@ -12,7 +12,7 @@ name: Release
 # validated and carries provenance + SBOM + gate-verdict attestations (and a
 # signed catalog) that re-verify. A tag publishes nothing unattested.
 #
-# The full checks also run on a computer before the release pull request. Pull requests
+# The full checks run here, and need not run on a computer first. Pull requests
 # run only the light gates. The tarball is built once; every later job downloads it.
 #
 # Dry-run: workflow_dispatch runs the full checks, builds, generates the SBOM and runs the gates. It

@@ -64,8 +64,8 @@ looks for weak design, and pauses once `low` settles.
      with the owner's yes. Give `init` the default branch as `--base`.
    - **An existing codebase to improve:** a new branch from the synced default branch,
      with no `--base`. For a range `A..B`, a new branch from `B`, with `A` as `--base`.
-3. Do the setup steps that CI does, then run the project's `gate` **and all its tests**, once (`testing`): `gate` alone runs none. Put both in `bar.gate.command`. If it fails, or there
-   is none, put the repair you propose in the plan, and make it first once that is agreed.
+3. Put the project's `check` and all its tests in `bar.gate.command`. **They run once, at the close**, and not
+   now. If there is none, put the one you propose in the plan, and make it first once that is agreed.
 4. Run `init`, then put each file in a slice, by component, of at most about 30 files or
    8,000 lines. Exclude a file only with a reason, such as "generated".
 5. Put the slices where failure costs most first: security, data loss, releases.
@@ -140,7 +140,7 @@ test, untidy code. Never lower one to end a review sooner, or raise one to exten
 3. Add a test that fails without the fix. For a kind of defect that recurs, add a lint
    rule, or a line in the repository's `REVIEW.md`, which `/code-review` reads.
 4. Commit each fix in the part of the stack that holds its cause, by itself, and put the commit in `fixed_in`. After
-   a rebase, run `moved` before anything else. Never squash while the review runs. Then run `check` and the tests of what changed, not the gate: that waits for the close.
+   a rebase, run `moved` before anything else. Never squash while the review runs. Run no checks here: they wait for the close.
 5. Go back to step 2.
 
 After three rounds in a row at one level that each had to be repeated, look for the shared
