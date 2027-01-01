@@ -96,7 +96,6 @@ const BROKEN = [
   ["release-trigger", "a late upload", set(".github/workflows/r.yml", "permissions: {}\non:\n  release:\n    types: [published]\nx: gh release upload\n"), /already|after/],
   ["release-attest", "a publish with no attestation", set(".github/workflows/r.yml", "permissions: {}\non:\n  push:\n    tags: [v*]\njobs:\n  publish:\n    steps:\n      - run: gh release create v1\n"), /no sign of attestation/],
   ["release-attest", "an attestation that nothing verifies", set(".github/workflows/r.yml", `permissions: {}\njobs:\n  publish:\n    steps:\n      - uses: actions/attest@${"0".repeat(40)}\n      - run: npm publish\n`), /no sign of verification/],
-  ["hooks-present", "no hooks", without(".githooks/pre-commit"), /hooks/],
   ["rust-workspace", "a single package", replace("Cargo.toml", "[workspace]\n", "[package]\n"), /virtual workspace/],
   ["rust-workspace", "an old edition and no minimum version", (files) => {
     files["Cargo.toml"] = files["Cargo.toml"].replace("2024", "2021").replace("rust-version", "other");

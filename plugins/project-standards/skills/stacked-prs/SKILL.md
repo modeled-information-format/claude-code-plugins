@@ -45,7 +45,7 @@ Splitting finished work is harder than building it in parts. So name the parts f
 
 - One sentence says what each part does. If it needs "and", it is probably two parts.
 - What other parts need goes lowest. Tests and documents go with the code they belong to.
-- Each part is right by itself: it builds, and the project's `check` and the tests of what it changes pass on it.
+- Each part is right by itself: it builds without the parts above it.
 - Two to six parts suit most work. CI runs `gate` on each one, so say what that costs.
 
 ## 2. Build

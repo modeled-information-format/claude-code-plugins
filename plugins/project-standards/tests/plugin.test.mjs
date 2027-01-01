@@ -115,16 +115,16 @@ test("a review of a repository asks the owner's two questions about its workload
   for (const path of ["skills/project-start/SKILL.md", "skills/project-start/references/audit.md", "skills/ci-security/SKILL.md"]) assert.match(read(path), /workload\.md\)/, path);
 });
 
-test("the full checks come before the release pull request is pushed, and before the tag", () => {
+test("a release is merged, tagged, checked in full by the workflow, and only then attested", () => {
   const steps = read("skills/releases/SKILL.md").split("## The tag is the release")[1].split("\n## ")[0];
-  const order = [/Run the `release` level/, /Push, and open a pull request/, /push one signed, annotated tag/, /runs the `release` level again, then attests/].map((step) => steps.search(step));
+  const order = [/Push, and open a pull request/, /push one signed, annotated tag/, /runs the `release` level \(see `testing`\), then attests/].map((step) => steps.search(step));
   assert.ok(!order.includes(-1), String(order));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
 
-test("the release runbook runs the full checks before the push, and no command publishes by hand", () => {
+test("the release runbook goes from the push to the tag to the download, and no command publishes by hand", () => {
   const runbook = read("skills/releases/assets/release-runbook.md");
-  const order = ["just --time release\n", "git push -u origin", "git tag -s", "gh release download"].map((step) => runbook.indexOf(step));
+  const order = ["git push -u origin", "git tag -s", "gh release download"].map((step) => runbook.indexOf(step));
   assert.ok(!order.includes(-1), String(order));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   const commands = [...runbook.matchAll(/```bash\n([^]*?)```/g)].map((block) => block[1]).join("");

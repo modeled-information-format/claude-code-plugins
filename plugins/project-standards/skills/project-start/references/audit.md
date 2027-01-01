@@ -64,7 +64,6 @@ lockfile, for example, needs a dependency scan.
 | `ci-sample-vex` | required | A template's sample vulnerability still in `.vex/` |
 | `ci-node-version` | required | A Node version that floats, such as `lts/*` |
 | `release-attest` | advice | A workflow that publishes a release, a package, or an image with no attestation step in sight, or one that attests with no verification step in sight |
-| `hooks-present` | advice | No `.githooks/pre-commit` |
 | `rust-workspace` | required | Not a virtual workspace, another edition, or no `rust-version` |
 | `rust-lints` | required | `unsafe` not forbidden, lints not denied, or a crate that does not inherit them |
 | `rust-files` | required | No `Cargo.lock`, `clippy.toml`, `rustfmt.toml`, or `deny.toml` |

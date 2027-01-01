@@ -1,6 +1,6 @@
 ---
 name: testing
-description: The owner's testing strategy for any language - three levels of checks (check, gate, release) with time limits, one build for each release, 90% coverage, invented fixtures, regression tests, conformance kits, golden and parity tests, evaluations, and Git hooks. Use whenever writing or reviewing tests, deciding what to test, fixing a bug, setting up a test runner, coverage, or Git hooks, when checks take too long, or before calling any change done.
+description: The owner's testing strategy for any language - three levels of checks (check, gate, release) with time limits, one build for each release, 90% coverage, invented fixtures, regression tests, conformance kits, golden and parity tests, and evaluations. Use whenever writing or reviewing tests, deciding what to test, fixing a bug, setting up a test runner or coverage, or when checks take too long.
 argument-hint: "<the file, bug, or behavior to test>"
 ---
 
@@ -8,14 +8,15 @@ argument-hint: "<the file, bug, or behavior to test>"
 
 ## Three levels
 
-**Development stays light. The heavy work belongs to the release cycle.** When everything
-ran at every step, waiting took more time than the work.
+**The checks run once, on the finished work, before it merges to `main`: `check`, and the tests of
+what changed. Nothing else is required**, at a commit, a push, or the end of a phase. When checks
+ran at every step, waiting took more time than the work. The levels are tools, to use when they help.
 
-| Level | When | Holds | Limit |
+| Level | Who runs it | Holds | Limit |
 |---|---|---|---|
-| `check` | Every commit, and after each batch of fixes | Format, lint, types, document and script lint | 2 minutes |
-| `gate` | In CI on every pull request, and at the end of a phase | The steps of `check` that compile nothing, and licenses. **No build, documentation, tests, or coverage** | 5 minutes |
-| `release` | In the release cycle only: on your computer before the release pull request is pushed, and in the release workflow before anything is attested | Everything: both levels above, all tests with coverage, the documentation build, the lowest supported version, conformance, every feature set, containers, several platforms, generated projects | None |
+| `check` | You, once before the merge | Format, lint, types, document and script lint | 2 minutes |
+| `gate` | CI, on every pull request | The steps of `check` that compile nothing, and licenses. **No build, documentation, tests, or coverage** | 5 minutes |
+| `release` | The release workflow, before anything is attested | Everything: both levels above, all tests with coverage, the documentation build, the lowest supported version, conformance, every feature set, containers, several platforms, generated projects | None |
 
 They are recipes in the `justfile`, or npm scripts: `just check`, `npm run gate`.
 
@@ -29,9 +30,8 @@ They are recipes in the `justfile`, or npm scripts: `just check`, `npm run gate`
 - **Run the tests once in a release run**: the coverage step is the test run.
 - `gate` is the same command on your computer and in CI. Only checks that need GitHub or the
   network, such as CodeQL, secret scanning, and the decision record validator, run in CI alone.
-- **While you work, run the tests of what you changed**, by name. No level does it for you
-  before the release, so say which you ran. If you changed a documentation site, or the source of a
-  committed bundle, build that too: it goes live when the change merges. Never run `release` inside a loop of fixes.
+- No level runs the tests before the release, so say which you ran, if any. If you changed a documentation site, or the source of a
+  committed bundle, build that too: it goes live when the change merges.
 - **After a failure, do not start again from the top.** Fix it, then run the failed step, every
   step whose input the fix touched, and those that had not run yet. If you cannot tell what a
   step reads, run it. Report which steps ran on which commit. The exception is `release`: one
@@ -39,8 +39,7 @@ They are recipes in the `justfile`, or npm scripts: `just check`, `npm run gate`
 - Run one long level at a time on a computer, and keep the build folder between runs. A
   new folder, as for a generated project, compiles everything again.
 
-Run `check` and the tests of what changed before calling a change done, and `gate` before calling a phase done. Report the
-actual result and the level. Never claim one you did not run, and never weaken a test or a
+Report the actual result and the level. Never claim one you did not run, and never weaken a test or a
 rule to make one pass.
 
 A project with a single command uses it at each point where these skills name a level. If it breaks
@@ -85,14 +84,3 @@ to reach it. Exclude only generated code and thin entry points, by name.
 | A port, or a second engine | Compare with the original's output. List each known difference with its reason. Fail on one that is not listed, and on one that no longer happens |
 | Whole-file output | Compare byte for byte with a committed expected file, rewritten only by an explicit switch |
 | Search, ranking, or model quality | Set targets first. Tune on one split and report on another. Keep a fast fixed evaluation in `release`, and run the full one by hand before a release |
-
-## Git hooks
-
-Copy [assets/githooks/](assets/githooks/) to `.githooks/` and add a `hooks`
-recipe that runs `git config core.hooksPath .githooks`. They run `check` at each commit and
-merge. Nothing has to run before a push: CI runs `gate`. No hook manager to install.
-
-This setting replaces a global hooks folder for the repository. If `git config
---global core.hooksPath` prints one, tell the owner before turning these on. Each
-template runs the global hook of its own name first; a global hook of any other
-name, such as `commit-msg` or `pre-push`, needs a file here too.

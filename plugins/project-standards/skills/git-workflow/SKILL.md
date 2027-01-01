@@ -36,9 +36,8 @@ argument-hint: "[task or pull request number]"
 first commit. Steps 1 and 2 then come before the stack is published, and 3 to 7 hold for each part, except that
 `stacked-prs` says how to update it, how to open its drafts, and when to mark them ready.
 
-1. Update from `main`. **Nothing has to run before a push**: no checks, no tests, and no review. CI runs
-   `gate` on the pull request. The one exception is a release pull request, which needs the full
-   `release` level first: see `releases`.
+1. Update from `main`. **Nothing has to run before a commit or a push**: no checks, no tests, and no review.
+   CI runs `gate` on the pull request.
 2. Fix every defect you know of in the work, small ones included, without asking.
    Do not push a bug and ask whether to fix it.
 3. **If `health-review` has not covered the change, start it when the owner has asked for it
@@ -58,6 +57,9 @@ first commit. Steps 1 and 2 then come before the stack is published, and 3 to 7 
 7. Watch CI yourself in the background and carry on when it ends. Do not ask the
    owner to report it. Mark the pull request ready once CI is done and the owner has
    had the review they chose.
+
+**The checks run once, on the finished work, before it merges to `main`**: `check`, and the tests of
+what changed. Nothing else is required.
 
 Green checks and a finished review are separate facts. Look up the current state
 each time before reporting it. Wait only for reviewers that are actually set up.

@@ -9,6 +9,26 @@ Releases before this file was added, up to 0.7.2, are described on the
 
 ## [Unreleased]
 
+## [0.16.0] - 2027-01-01
+
+### Changed
+
+- **[project-standards]** 0.14.0: **`health-review` runs the project's checks once, when nothing else
+  is open**, and no longer at its start or after each batch of fixes. A record that has a `bar.check`
+  still works, and `status` ignores that field.
+- Releases of this repository no longer need a local `npm run release`. `release.yml` still runs the
+  full checks before it builds or signs anything.
+
+### Removed
+
+- **[project-standards]** 0.14.0: **the rules about when `check`, `gate`, and `release` must run are
+  gone.** One is left: the checks run once, on the finished work, before it merges to `main`. Nothing
+  is required at a commit, at the end of a phase, or on your computer before a release. The
+  release workflow still runs the full checks before it attests anything.
+- **[project-standards]** 0.14.0: the Git hook templates, the `hooks` recipe, and the audit's
+  `hooks-present` advice. **Hooks that you copied keep running: to stop them, run
+  `git config --unset core.hooksPath` in each clone.** Remove any exception for `hooks-present`.
+
 ## [0.15.1] - 2027-01-01
 
 ### Removed

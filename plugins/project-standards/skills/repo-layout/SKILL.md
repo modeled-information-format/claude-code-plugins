@@ -23,7 +23,6 @@ argument-hint: "<the file or folder to place, or the repository to lay out>"
 | `justfile` or `package.json` | One task runner, with the three levels of checks: `check`, `gate`, and `release`; see `testing` |
 | Lockfiles | Committed, for applications and libraries alike |
 | `.gitignore` | Build output, caches, environment files, and editor files |
-| `.githooks/` | Local checks; see `testing` |
 | `.github/` | Workflows and Dependabot; see `ci-security` |
 
 `CLAUDE.md` in full:

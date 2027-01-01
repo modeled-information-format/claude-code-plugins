@@ -53,8 +53,6 @@ export function validate(record) {
   if (!text(record.subject)) throw new InputError("subject is empty");
   if (typeof record.bar?.gate !== "object" || record.bar.gate === null) throw new InputError("bar.gate is missing");
   oneOf(record.bar.gate.none ?? false, text(record.bar.gate.command) ? [false] : [true, false], "bar.gate.none");
-  const check = record.bar.check ?? null;
-  if (check !== null && (typeof check !== "object" || !((check.command ?? null) === null || text(check.command)))) throw new InputError("bar.check needs a command, or null where the project has one command for everything");
   const limit = record.bar.max_passes ?? null;
   if (limit !== null && !(Number.isInteger(limit) && limit > 0)) throw new InputError(`bar.max_passes is '${limit}'; use a whole number above 0`);
   const agreed = record.bar.agreed ?? null;
@@ -136,8 +134,6 @@ const isExcluded = (record, path) => record.excluded.some((entry) => (entry.path
 
 const confirmedIn = (record, passes) => record.findings.filter((finding) => finding.check === "confirmed" && !isAccepted(finding) && !isListed(record, finding) && passes.some((pass) => pass.id === finding.pass));
 const isImportant = (finding) => finding.severity === "important";
-/** Whether the project has a quick level, so that the gate can wait until nothing else is open. */
-const hasLevels = (record) => text(record.bar.check?.command) && text(record.bar.gate.command);
 /** Whether a finding decides what comes next. In a change, a defect that was there before it does not. */
 const isCounted = (record, finding) => isImportant(finding) && !(isChange(record) && finding.origin === "older");
 
@@ -148,7 +144,7 @@ const isCounted = (record, finding) => isImportant(finding) && !(isChange(record
  *
  * `kind` says what settles it, and `nextStep` goes by nothing else, so that the two
  * cannot disagree: `check`, `fix`, or `ask` for a finding; `tree`, `record`, `plan`,
- * `quick`, `gate`, `budget`, or `stage`; `design` for a redesign; `unread` for last fixes that no
+ * `gate`, `budget`, or `stage`; `design` for a redesign; `unread` for last fixes that no
  * pass has read; and `pass` for a pass, with the `level` it takes and, in a change, its
  * `step` and `files`.
  *
@@ -176,11 +172,6 @@ export function gaps(record, repo) {
   // Running the gate again would not help where only the hash is wrong.
   else if (text(record.bar.gate.passed_at) && !repo.known(record.bar.gate.passed_at)) add("record", "gate", `names the commit '${record.bar.gate.passed_at}', which is not the full hash of a commit in this repository`);
   else if (record.bar.gate.passed_at !== repo.head) add("gate", "gate", `'${record.bar.gate.command}' has not passed at the current commit`);
-  if (hasLevels(record) && record.bar.gate.passed_at !== repo.head) {
-    const { command, passed_at: at } = record.bar.check;
-    if (text(at) && !repo.known(at)) add("record", "check", `names the commit '${at}', which is not the full hash of a commit in this repository`);
-    else if (at !== repo.head) add("quick", "check", `'${command}' has not passed at the current commit`);
-  }
   if (!repo.clean) add("tree", "tree", "there are uncommitted changes, which no pass has seen");
 
   const inScope = repo.files.filter((path) => !isExcluded(record, path));
@@ -257,9 +248,9 @@ export const isSettled = (record, found) => (record.bar.stage === "building" || 
  */
 export function nextStep(record, git) {
   const found = gaps(record, git);
-  const open = hasLevels(record) ? found.filter((gap) => gap.kind !== "gate") : found;
+  const open = text(record.bar.gate.command) ? found.filter((gap) => gap.kind !== "gate") : found;
   const step = stepFor(record, git, open);
-  // The long level runs once, when nothing else is open, and not after each batch of fixes.
+  // The gate runs once, when nothing else is open, and not after each batch of fixes.
   const isLast = step.ready || (isSettled(record, open) && closing(record, git) === null);
   return open.length < found.length && isLast ? { may_stop: false, next: "run the gate at this commit, and fix what fails" } : step;
 }
@@ -293,12 +284,10 @@ function stepFor(record, git, found) {
   const close = (why, more = "") => ({ ...stop(`share the facts and ask the owner how to close the review: ${why}${more}`), ready: true });
   if (found.length === 0) return close("it is healthy");
   // First, because a file that is not committed yet looks like one that is not in scope.
-  if (of("tree").length > 0) return go(`commit the changes, once the ${hasLevels(record) ? "check" : "gate"} passes`);
+  if (of("tree").length > 0) return go("commit the changes");
   if (of("record").length > 0) return go(correct());
   if (record.bar.gate.none === true) return stop("report that the project has no gate, and propose one");
   if (!text(record.bar.gate.command)) return auto ? go("put the project's gate command in bar.gate and go on; if the project has none, set bar.gate.none to true") : stop("put the project's gate command in bar.gate and go on; if it has none, propose one to the owner");
-  if (of("quick").length > 0) return go("run the check at this commit, and fix what fails; the gate waits until nothing else is open");
-  if (of("gate").length > 0) return go("run the gate at this commit, and fix what fails");
   if (record.bar.steps === "phase" && isSettled(record, found)) return close("this phase has settled, and one full read of all phases comes after the last one");
   if (isSettled(record, found)) return stop("report that it is settled");
   const limit = record.bar.max_passes ?? null;

@@ -17,15 +17,13 @@ This runbook takes `<project>` from finished work on `main` to a published, veri
 `.github/workflows/<release.yml>` does the publishing. If the two disagree, the workflow is
 right: correct this page.
 
-The full checks run twice: on your computer before the release pull request is pushed, and in
-the workflow before anything is attested. Ordinary pull requests run only the light `gate`.
+The full checks run once: in the workflow, before anything is attested. Ordinary pull requests run only the light `gate`.
 
 ## Before you start
 
 - You can push branches and version tags to `<owner>/<repo>`, and `gh auth status` shows the
   right account.
 - Git signs your commits and tags.
-- These tools are installed: `<each tool that just release calls>`.
 - `<Owner or role>` is available to approve the merge and the tag.
 
 ## When to release
@@ -49,21 +47,11 @@ gh run list --branch main --limit 5
    `<each file that holds it>`. Commit.
 
    Expected: `git status --short` prints nothing.
-3. **Run the full checks on that commit, before you push it:**
-
-   ```bash
-   git rev-parse HEAD
-   just --time release
-   ```
-
-   Expected: every step passes, in about `<time>`. If one fails, fix it and commit, then finish
-   with one complete run on the last commit. Do not push before it passes.
-4. Push, and open the pull request. Put the checked commit, the result, and the time of each
-   step in its description:
+3. Push, and open the pull request:
 
    ```bash
    git push -u origin chore/release-X.Y.Z
-   gh pr create --title "chore(release): vX.Y.Z" --body-file <file with the result>
+   gh pr create --title "chore(release): vX.Y.Z" --body <what this release brings>
    ```
 
    Expected: the required checks pass.
@@ -71,15 +59,7 @@ gh run list --branch main --limit 5
 ## Publish
 
 1. Get a yes to the merge, and merge.
-2. Compare what you checked with what was merged:
-
-   ```bash
-   git fetch origin
-   git diff --quiet <checked commit> <merged commit> && echo same
-   ```
-
-   Expected: `same`. If not, run `just --time release` again on the merged commit.
-3. Only before the first release, or if the workflow or a tool it installs changed since the
+2. Only before the first release, or if the workflow or a tool it installs changed since the
    last one, do a dry run. It publishes nothing:
 
    ```bash
@@ -87,7 +67,7 @@ gh run list --branch main --limit 5
    ```
 
    Expected: the run passes, and no release appears.
-4. Ask for a yes to the tag. Name the tag and the commit, say that the tag is signed, and say
+3. Ask for a yes to the tag. Name the tag and the commit, say that the tag is signed, and say
    that publishing cannot be undone. Then:
 
    ```bash
@@ -96,7 +76,7 @@ gh run list --branch main --limit 5
    ```
 
    Expected: a run of the release workflow starts. Never run `gh release create` by hand.
-5. Find the run that the tag started, and watch it:
+4. Find the run that the tag started, and watch it:
 
    ```bash
    gh run list --workflow <release.yml> --branch vX.Y.Z --limit 1
@@ -122,7 +102,7 @@ The release is done when all `<number>` files are there, each one verifies, and
 
 | What happened | Do |
 |---|---|
-| A check fails before the tag | Nothing is public. Fix it on the branch, and run the full checks again |
+| A check fails before the tag | Nothing is public. Fix it on the branch |
 | The tag's run fails, nothing is published, and the cause is outside the repository | `gh run rerun <run id> --failed` |
 | The tag's run fails, nothing is published, and the cause is in the repository | Leave the tag. Fix it, and release the next version |
 | The published release is faulty | It cannot be changed or taken back. Say so in its notes or in an advisory, then release a fixed version. `<How to withdraw it from the registry, such as cargo yank>` |

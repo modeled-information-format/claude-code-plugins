@@ -45,12 +45,8 @@ directly.
 ### Tests and builds
 
 Pull requests do not run the plugins' tests, coverage, the audit, or a site build. These
-checks are `npm run release`, which runs at two points in a release:
-
-| Where | When |
-| --- | --- |
-| On a computer | Before the release pull request is pushed |
-| The `full-checks` job of `release.yml` | On the version tag, before anything is built or signed, and in a dry run |
+checks are `npm run release`. The `full-checks` job of `release.yml` runs it on the version tag,
+before anything is built or signed, and in a dry run.
 
 The one exception is a pull request from Dependabot, which merges without a person: the
 `plugin-tests` job of `quality-gates.yml` runs the tests and the audit on it.

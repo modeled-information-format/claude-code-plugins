@@ -19,9 +19,10 @@ When a plugin stored here changes, raise the `version` in its
 [Registered plugins](docs/reference/registered-plugins.md), and add a line to
 [CHANGELOG.md](CHANGELOG.md) under `[Unreleased]`.
 
-## Check before you open a pull request
+## Check once, before the merge
 
-Run the tests of what you changed, and the quick checks:
+Run the tests of what you changed, and the quick checks, once, on the finished work. Nothing else
+is required, at a commit or a push:
 
 ```bash
 # The two catalogs agree.
@@ -61,23 +62,12 @@ tests you ran. The full checks belong to a release.
 
 1. On a branch, move `[Unreleased]` in [CHANGELOG.md](CHANGELOG.md) into a dated section,
    and commit.
-2. Run the full checks on that commit, before you push it: every test with coverage, the
-   catalogs, the validation, the audit, and the site build. They need an authenticated
-   `gh`, the `gh-stack` extension, and `claude`.
-
-   ```bash
-   npm ci && npm run release
-   ```
-
-   If a step fails, fix it and commit, then finish with one complete run on the last commit.
-3. Push, and open the pull request `chore(release): vX.Y.Z`. Name the commit that passed.
-4. After the merge, run `git fetch origin`, then compare: `git diff --quiet <checked commit> <merged commit>`. If they
-   differ, run the full checks again on the merged commit.
-5. Start `release.yml` by hand, as a dry run, only if that workflow or a tool it installs
+2. Push, and open the pull request `chore(release): vX.Y.Z`.
+3. Start `release.yml` by hand, as a dry run, only if that workflow or a tool it installs
    changed since the last release.
-6. Once the owner has approved it, push a signed version tag, such as `v1.2.3`, on the merged
-   commit. It starts [`release.yml`](.github/workflows/release.yml), which runs the full checks
-   again, then builds once, signs, attests, verifies, and publishes the release.
+4. Once the owner has approved it, push a signed version tag, such as `v1.2.3`, on the merged
+   commit. It starts [`release.yml`](.github/workflows/release.yml), which runs the full checks,
+   `npm run release`, then builds once, signs, attests, verifies, and publishes the release.
 
 The security scans, such as Semgrep and Trivy, are not in `npm run release`. They run in CI on
 each pull request, and again in `release.yml`.

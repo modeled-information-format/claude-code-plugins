@@ -1,6 +1,6 @@
 ---
 name: releases
-description: The owner's release standard - the full checks run locally before the release pull request and again in the release workflow, signed tags, Semantic Versioning, changelog gate, build once, attest, verify, then publish, immutable releases, SBOM and provenance, and the explicit approval that every publish needs. Use whenever preparing, versioning, tagging, or publishing anything, writing or editing a release or deploy workflow, bumping a version, publishing to a registry, or when the user says ship, cut, release, publish, or deploy.
+description: The owner's release standard - the full checks run once, in the release workflow, signed tags, Semantic Versioning, changelog gate, build once, attest, verify, then publish, immutable releases, SBOM and provenance, and the explicit approval that every publish needs. Use whenever preparing, versioning, tagging, or publishing anything, writing or editing a release or deploy workflow, bumping a version, publishing to a registry, or when the user says ship, cut, release, publish, or deploy.
 argument-hint: "<the version to prepare, or the release workflow to review>"
 ---
 
@@ -28,22 +28,15 @@ deploy that needs its own yes.
    it disagrees with a runbook, the workflow is right; fix the runbook.
 2. On a branch, move `[Unreleased]` into a dated section, update every place the
    version is written, and commit.
-3. **Run the `release` level (see `testing`) on your computer, complete, on that commit,
-   before you push it.** This is where the heavy work happens: no pull request ran it. Fix
-   what fails and commit, then finish with one complete run on the last commit.
-4. Push, and open a pull request titled `chore(release): vX.Y.Z`. Name the commit that passed
-   and the time of each step. Merge it on the owner's yes. If
-   `git diff --quiet <checked commit> <merged commit>` finds a difference, something else
-   came in: run the level again on the merged commit.
-5. Start the workflow by hand, as a dry run, only before the first release, or when the
-   workflow or a tool it installs changed since the last one. Your computer cannot show a
-   fault in the workflow itself.
-6. After the owner's yes, push one signed, annotated tag on the merged commit:
+3. Push, and open a pull request titled `chore(release): vX.Y.Z`. Merge it on the owner's yes.
+4. Start the workflow by hand, as a dry run, only before the first release, or when the
+   workflow or a tool it installs changed since the last one.
+5. After the owner's yes, push one signed, annotated tag on the merged commit:
    `git tag -s vX.Y.Z -m "vX.Y.Z" <commit>`.
-7. The workflow runs the `release` level again, then attests, verifies, and publishes.
+6. The workflow runs the `release` level (see `testing`), then attests, verifies, and publishes.
    **Never run `gh release create` by hand as well.** The release is immutable, so one made
    by hand stays empty for good.
-8. Verify from a clean folder with the commands in `SECURITY.md`. A green
+7. Verify from a clean folder with the commands in `SECURITY.md`. A green
    pipeline is not the acceptance test.
 
 Start from [assets/release.yml](assets/release.yml), and copy
